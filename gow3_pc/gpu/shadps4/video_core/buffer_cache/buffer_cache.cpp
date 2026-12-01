@@ -4320,10 +4320,14 @@ void BufferCache::SweepTracking() {
     semaphore->Refresh();
     {
         std::unique_lock lock{gpu_ranges_mutex};
-        std::erase_if(gpu_write_page_tick, [&](const auto& entry) {
-            return semaphore->IsFree(entry.second) &&
-                   !gpu_modified_ranges.Intersects(entry.first << 12, 4096);
-        });
+        for (auto it = gpu_write_page_tick.begin(); it != gpu_write_page_tick.end();) {
+            if (semaphore->IsFree(it->second) &&
+                !gpu_modified_ranges.Intersects(it->first << 12, 4096)) {
+                it = gpu_write_page_tick.erase(it);
+            } else {
+                ++it;
+            }
+        }
     }
     g_swept_pages += static_cast<u32>(std::erase_if(page_writes, [&](const auto& entry) {
         return std::ranges::all_of(entry.second, [&](const PageWrite& w) {

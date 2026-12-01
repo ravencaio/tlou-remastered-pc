@@ -350,6 +350,19 @@ void Liverpool::ProcessLoop(std::stop_token stoken) {
     if (clockid_t clock; pthread_getcpuclockid(pthread_self(), &clock) == 0) {
         Gow3Stats::gpu_thread_clock.store(static_cast<int>(clock));
     }
+    // GOW3_GPU_THREAD_PRIORITY and GOW3_GPU_THREAD_CORE on Linux too (see the Windows branch).
+    Gow3Threads::ApplyGpuThreadPriority("GPU command thread");
+    if (const char* env = std::getenv("GOW3_GPU_THREAD_CORE"); env && *env) {
+        const int core = std::atoi(env);
+        if (core >= 0 && core < CPU_SETSIZE) {
+            cpu_set_t set;
+            CPU_ZERO(&set);
+            CPU_SET(core, &set);
+            if (pthread_setaffinity_np(pthread_self(), sizeof(set), &set) == 0) {
+                std::printf("GPU command thread: logical processor %d\n", core);
+            }
+        }
+    }
 #else
     Gow3Stats::gpu_thread_id.store(GetCurrentThreadId());
     Gow3Profiler::Start(GetCurrentThreadId(), "GPU command thread");

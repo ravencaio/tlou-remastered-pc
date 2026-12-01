@@ -147,13 +147,24 @@ JOB_SLEEP = [(0xC87D63, "7304", "EB04"), (0xC87D96, "741B", "9090"), (0xC873E1, 
 # nobody, so part of a frame's work could wait up to 10 ms (uneven frame starts). The wait is
 # TLOU_JOB_SLEEP_MS (default 1; 10: the game's).
 def job_sleep_wait_patch():
+    changes = []
     try:
         ms = int(os.environ.get("TLOU_JOB_SLEEP_MS", "1"))
     except ValueError:
         ms = 1
-    if not 1 <= ms <= 127 or ms == 10:
-        return []
-    return [(0xC87D9F, "BA0A000000", "BA" + ms.to_bytes(4, "little").hex().upper())]
+    if 1 <= ms <= 127 and ms != 10:
+        changes.append((0xC87D9F, "BA0A000000", "BA" + ms.to_bytes(4, "little").hex().upper()))
+    # On 4C/4T CPUs (e.g. i5-3570), 6 NdJobWorkerThreads spinning 1000 times (cmp rax, 0x3e8 at
+    # 0xC87D71) before sleeping on the condition variable starves the GPU threads. Default to 16
+    # spins on <=4 hardware threads (1000 otherwise); TLOU_JOB_SPINS=<1..1000> overrides.
+    default_spins = 16 if (os.cpu_count() or 8) <= 4 else 1000
+    try:
+        spins = int(os.environ.get("TLOU_JOB_SPINS", str(default_spins)))
+    except ValueError:
+        spins = default_spins
+    if 1 <= spins < 1000:
+        changes.append((0xC87D71, "483DE8030000", "483D" + spins.to_bytes(4, "little").hex().upper()))
+    return changes
 # Every language in the game's menus (issue #156; TLOU_ALL_LANGUAGES=0 keeps the Americas set). The
 # executable holds one product config per regional release (product-config.cpp, registered at
 # 0x41340) and picks it by USER_DEFINED_PARAM_1 of param.sfo (552 here). Its language mask (+0x1b0)
@@ -621,6 +632,7 @@ def main():
     # cores with the game's six busy job workers in some sessions, for the whole session: 33-34
     # instead of 46-47 FPS in 5 of 11 runs. Above normal: 47 FPS in 4 runs of 4.
     env.setdefault("GOW3_GPU_THREAD_PRIORITY", "above")
+    env.setdefault("GOW3_GUEST_PRIORITY", "1")
     # A game thread's write into memory the GPU is still writing waits for that GPU work itself,
     # not on the GPU command thread (which stopped drawing meanwhile): 32-36 -> 41-47 FPS in the
     # bedroom (4 alternating runs, 22 Oct 2026). Sarah's hair shakes with and without it.

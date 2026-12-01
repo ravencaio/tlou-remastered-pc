@@ -20,6 +20,7 @@
 #else
 #include <sys/syscall.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <asm/prctl.h>
 #endif
 #define ERR(n) ((int32_t)(UINT32_C(0x80020000)|(n)))
@@ -46,6 +47,9 @@ typedef struct GuestThread {
     ThreadAttr attr;
     char name[32];
     int detached, finished, joined, host_owned;
+#ifndef _WIN32
+    volatile pid_t host_tid; /* Linux thread ID once started (0 before): setpriority target */
+#endif
 #ifdef _WIN32
     gow3_jmp_buf exit_jump; /* no SEH unwinding through guest frames */
 #else
@@ -299,8 +303,9 @@ static void set_host_name(const char *name) {
 /* gow3 diagnostics (16 Oct, a cloth flicker above 30 FPS): GOW3_GUEST_AFFINITY=1
  * pins guest threads to the PS4 cores they ask for (guest core i -> host logical CPU
  * i*GOW3_GUEST_CORE_STRIDE, default 2: one thread per physical core with SMT);
- * GOW3_GUEST_PRIORITY=1 maps PS4 priorities (256 high .. 767 low) to Windows ones. Both log the
- * requests. Off by default: priorities/affinity are only recorded. */
+ * GOW3_GUEST_PRIORITY=1 maps PS4 priorities (256 high .. 767 low) to Windows ones, and on Linux
+ * to nice values (below). Both log the requests. Off by default: priorities/affinity are only
+ * recorded. Affinity is Windows only. */
 #ifdef _WIN32
 static int guest_affinity_enabled(void) {
     static int value=-1;
@@ -337,11 +342,55 @@ static void apply_guest_scheduling(GuestThread *t,HANDLE h,const char *why) {
         fflush(stdout);
     }
 }
+#else
+/* Linux: GOW3_GUEST_PRIORITY=1 maps PS4 priorities to nice values, per thread (setpriority on a
+ * thread ID changes that thread only). With permission to raise priority (root, or RLIMIT_NICE
+ * allowing -10, e.g. a limits.conf entry or gamemode) the scale follows the Windows one:
+ * highest -10, above normal -5, normal 0, below normal 5. Without it nice cannot go below 0, so
+ * the scale moves up (0, 0, 5, 10): the GPU threads (gpu/shim/gow3_threads.h, nice 0 then)
+ * still run ahead of the guest's normal and low threads when they share cores. */
+static int guest_priority_enabled(void) {
+    static int value=-1;
+    if (value<0) { const char *e=getenv("GOW3_GUEST_PRIORITY"); value=e && e[0]=='1'; }
+    return value;
+}
+static int can_raise_priority(void) {
+    static int value=-1;
+    if (value<0) {
+        struct rlimit limit;
+        value=geteuid()==0 || (getrlimit(RLIMIT_NICE,&limit)==0 &&
+              (limit.rlim_cur==RLIM_INFINITY || limit.rlim_cur>=30));
+    }
+    return value;
+}
+static int host_nice(int prio) {
+    const int raise=can_raise_priority();
+    if (prio<=300) return raise ? -10 : 0;
+    if (prio<=500) return raise ? -5 : 0;
+    if (prio<=700) return raise ? 0 : 5;
+    return raise ? 5 : 10;
+}
+static void apply_guest_scheduling(GuestThread *t,const char *why) {
+    static volatile int logged;
+    const pid_t tid=t->host_tid;
+    if (!guest_priority_enabled() || !tid) return;
+    const int value=host_nice(t->attr.prio);
+    const int ok=setpriority(PRIO_PROCESS,(id_t)tid,value)==0;
+    if (__atomic_add_fetch(&logged,1,__ATOMIC_RELAXED)<=200) {
+        printf("Runtime: guest thread '%s' %s: prio %d -> nice %d%s\n",t->name,why,
+               t->attr.prio,value,ok ? "" : " (refused)");
+        fflush(stdout);
+    }
+}
 #endif
 static void *host_start(void *p) {
     GuestThread *t=p;
     attach(t);
     set_host_name(t->name);
+#ifndef _WIN32
+    t->host_tid=(pid_t)syscall(SYS_gettid);
+    apply_guest_scheduling(t,"started");
+#endif
 #ifdef _WIN32
     apply_guest_scheduling(t,GetCurrentThread(),"started");
     { /* gow3 diagnostics: GOW3_THREAD_IDS=1 logs the host thread ID (Windows' per-thread counters) */
@@ -435,6 +484,8 @@ static ABI int32_t thread_set_prio(GuestThread *t,int prio) {
     t->attr.prio=prio;
 #ifdef _WIN32
     if (!t->host_owned && !t->finished) apply_guest_scheduling(t,pthread_gethandle(t->host),"set prio");
+#else
+    if (!t->host_owned && !t->finished) apply_guest_scheduling(t,"set prio");
 #endif
     return 0;
 }
