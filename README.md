@@ -225,6 +225,15 @@ and press Play. Nothing else needs installing. After that, a shortcut with the g
 beside the launcher. `TLOU Game.exe` starts the game directly with the last settings selected in
 the launcher.
 
+### Preorder outfits
+
+For CUSA00552 with update 1.11, put your Joel and Ellie preorder DLC PKGs in
+the `dlc` subfolder of the selected game folder, beside the directory's
+`eboot.bin`. Complete the main campaign at least once on any difficulty.
+Both outfits then appear under **Bonuses → Unlocks → Skins**, bringing the
+total to 21 with both PKGs installed. Redeem them for free in that menu and
+equip them after loading a campaign chapter.
+
 ### From this repository
 
 Needs Python 3.10 or newer.
