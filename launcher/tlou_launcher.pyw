@@ -8,11 +8,13 @@ Usage: tlou_launcher.pyw [--seconds N] [--close-after S]   (for tests: a time li
 for the launcher's window; default none)
 """
 import ctypes
+import importlib
 import json
 import math
 import os
 from pathlib import Path
 import random
+import struct
 import subprocess
 import sys
 import threading
@@ -25,11 +27,14 @@ sys.path.insert(0, str(HERE))
 import updater  # noqa: E402  (launcher/updater.py: updates from the GitHub releases)
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "tools"))
-import gow3_data  # noqa: E402  (tools/gow3_data.py: the player data's root folder, GOW3_DATA_DIR)
 # The player data (settings, saves, logs, caches) lives outside the package's own folder:
 # analysis/ in a checkout, or GOW3_DATA_DIR (~/.local/share/tlou-remastered inside the AppImage,
 # whose filesystem is read-only).
-DATA = gow3_data.data_root(ROOT)
+try:
+    import gow3_data  # noqa: E402  (tools/gow3_data.py: the player data's root folder, GOW3_DATA_DIR)
+    DATA = gow3_data.data_root(ROOT)
+except ImportError:
+    DATA = Path(os.environ["GOW3_DATA_DIR"]).expanduser() if os.environ.get("GOW3_DATA_DIR") else ROOT / "analysis"
 ICON = HERE / "assets/icon.ico"   # made from the player's own picture, not in the repository
 GAME_ICON = "sce_sys/icon0.png"   # without it, the icon of the player's own dump, read at run time
 USER = DATA / "tlou-user"
@@ -2048,18 +2053,39 @@ for _code, _value in MERGED_TEXT.items():
     TEXTS[_code]["merged_old_exe"] = _value
 
 
-def merged_with_base_executable(game):
-    """tools/probe_tlou.py's check; False when it can't be loaded."""
+def _is_base_executable(eboot):
+    """Fallback check matching tools/probe_tlou.py: 1.00 eboot imports sceRemoteplayGetConnectionStatus."""
     try:
-        return tool("probe_tlou").merged_with_base_executable(Path(game))
-    except Exception:
-        return False
+        with open(eboot, "rb") as f:
+            tail = b""
+            while chunk := f.read(1 << 22):
+                if b"g3PNjYKWqnQ" in tail + chunk:
+                    return True
+                tail = chunk[-10:]
+    except OSError:
+        pass
+    return False
+
+
+def merged_with_base_executable(game):
+    """tools/probe_tlou.py's check; falls back to an inline check when it can't be loaded."""
+    game = Path(game)
+    try:
+        probe = tool("probe_tlou")
+    except (ImportError, OSError):
+        probe = None
+    if probe is not None and hasattr(probe, "merged_with_base_executable"):
+        try:
+            return bool(probe.merged_with_base_executable(game))
+        except OSError:
+            return False
+    return (game / "patch.psarc").is_file() and _is_base_executable(game / "eboot.bin")
 
 
 # The update folder (Folders window, and the warning on PLAY when the game would run without update 1.11).
 # Errors take the values shown: {} = a version, or the update's and the game's title ids.
 UPDATE_FOLDER_KEYS = ("update_folder update_no_files update_is_game update_not_update update_other_game update_version "
-               "update_none update_missing update_chosen_bad update_play_anyway").split()
+               "update_none update_missing update_chosen_bad update_play_anyway update_sfo_error").split()
 UPDATE_FOLDER_TEXT = {
     "pt": ["Atualização 1.11",
            "Esta pasta não tem eboot.bin e sce_sys\\param.sfo (nem numa pasta uroot dentro dela)",
@@ -2072,7 +2098,8 @@ UPDATE_FOLDER_TEXT = {
            "para durante o início. Escolha a pasta da atualização em Pastas, ou coloque-a ao lado do jogo com o "
            "nome {}-patch.",
            "A pasta da atualização não serve: {}.",
-           "Jogar mesmo assim? (Não abre a janela Pastas.)"],
+           "Jogar mesmo assim? (Não abre a janela Pastas.)",
+           "Não foi possível ler sce_sys\\param.sfo ({})"],
     "en": ["Update 1.11",
            "This folder has no eboot.bin and sce_sys\\param.sfo (nor a uroot folder inside with them)",
            "This is the game folder itself: choose the update's",
@@ -2083,7 +2110,8 @@ UPDATE_FOLDER_TEXT = {
            "Update 1.11 was not found.\n\nThe port only runs version 1.11's executable: without it the game stops "
            "during start. Choose the update's folder in Folders, or put it next to the game named {}-patch.",
            "The update folder can't be used: {}.",
-           "Play anyway? (No opens the Folders window.)"],
+           "Play anyway? (No opens the Folders window.)",
+           "Could not read sce_sys\\param.sfo ({})"],
     "es": ["Actualización 1.11",
            "Esta carpeta no tiene eboot.bin ni sce_sys\\param.sfo (ni una carpeta uroot dentro con ellos)",
            "Esta es la carpeta del propio juego: elige la de la actualización",
@@ -2095,7 +2123,8 @@ UPDATE_FOLDER_TEXT = {
            "ella el juego se detiene al iniciar. Elige la carpeta de la actualización en Carpetas, o ponla junto "
            "al juego con el nombre {}-patch.",
            "La carpeta de la actualización no sirve: {}.",
-           "¿Jugar de todos modos? (No abre la ventana Carpetas.)"],
+           "¿Jugar de todos modos? (No abre la ventana Carpetas.)",
+           "No se pudo leer sce_sys\\param.sfo ({})"],
     "fr": ["Mise à jour 1.11",
            "Ce dossier n'a pas d'eboot.bin ni de sce_sys\\param.sfo (ni de dossier uroot qui les contienne)",
            "C'est le dossier du jeu lui-même : choisissez celui de la mise à jour",
@@ -2107,7 +2136,8 @@ UPDATE_FOLDER_TEXT = {
            "elle, le jeu s'arrête au démarrage. Choisissez le dossier de la mise à jour dans Dossiers, ou placez-le "
            "à côté du jeu sous le nom {}-patch.",
            "Le dossier de la mise à jour ne convient pas : {}.",
-           "Jouer quand même ? (Non ouvre la fenêtre Dossiers.)"],
+           "Jouer quand même ? (Non ouvre la fenêtre Dossiers.)",
+           "Impossible de lire sce_sys\\param.sfo ({})"],
     "de": ["Update 1.11",
            "Dieser Ordner hat keine eboot.bin und sce_sys\\param.sfo (auch keinen uroot-Ordner damit)",
            "Das ist der Spielordner selbst: Wähle den des Updates",
@@ -2119,7 +2149,8 @@ UPDATE_FOLDER_TEXT = {
            "sie hält das Spiel beim Start an. Wähle den Ordner des Updates unter Ordner, oder lege ihn neben das "
            "Spiel mit dem Namen {}-patch.",
            "Der Update-Ordner ist nicht verwendbar: {}.",
-           "Trotzdem spielen? (Nein öffnet das Fenster Ordner.)"],
+           "Trotzdem spielen? (Nein öffnet das Fenster Ordner.)",
+           "sce_sys\\param.sfo konnte nicht gelesen werden ({})"],
     "it": ["Aggiornamento 1.11",
            "Questa cartella non ha eboot.bin e sce_sys\\param.sfo (né una cartella uroot che li contenga)",
            "Questa è la cartella del gioco: scegli quella dell'aggiornamento",
@@ -2131,7 +2162,8 @@ UPDATE_FOLDER_TEXT = {
            "di esso il gioco si ferma all'avvio. Scegli la cartella dell'aggiornamento in Cartelle, oppure mettila "
            "accanto al gioco con il nome {}-patch.",
            "La cartella dell'aggiornamento non va bene: {}.",
-           "Giocare comunque? (No apre la finestra Cartelle.)"],
+           "Giocare comunque? (No apre la finestra Cartelle.)",
+           "Impossibile leggere sce_sys\\param.sfo ({})"],
     "pl": ["Aktualizacja 1.11",
            "Ten folder nie ma eboot.bin i sce_sys\\param.sfo (ani folderu uroot z nimi)",
            "To jest folder samej gry: wybierz folder aktualizacji",
@@ -2143,7 +2175,8 @@ UPDATE_FOLDER_TEXT = {
            "zatrzymuje się podczas startu. Wybierz folder aktualizacji w oknie Foldery albo umieść go obok gry pod "
            "nazwą {}-patch.",
            "Folder aktualizacji nie nadaje się: {}.",
-           "Grać mimo to? (Nie otwiera okno Foldery.)"],
+           "Grać mimo to? (Nie otwiera okno Foldery.)",
+           "Nie udało się odczytać sce_sys\\param.sfo ({})"],
     "ru": ["Обновление 1.11",
            "В этой папке нет eboot.bin и sce_sys\\param.sfo (и нет папки uroot с ними)",
            "Это папка самой игры: выберите папку обновления",
@@ -2155,7 +2188,8 @@ UPDATE_FOLDER_TEXT = {
            "останавливается при запуске. Выберите папку обновления в окне «Папки» или положите её рядом с игрой "
            "под именем {}-patch.",
            "Папка обновления не подходит: {}.",
-           "Всё равно играть? («Нет» открывает окно «Папки».)"],
+           "Всё равно играть? («Нет» открывает окно «Папки».)",
+           "Не удалось прочитать sce_sys\\param.sfo ({})"],
     "ja": ["アップデート 1.11",
            "このフォルダーには eboot.bin と sce_sys\\param.sfo がありません (中の uroot フォルダーにもありません)",
            "これはゲーム本体のフォルダーです。アップデートのフォルダーを選んでください",
@@ -2167,7 +2201,8 @@ UPDATE_FOLDER_TEXT = {
            "ないとゲームは起動中に止まります。「フォルダー」でアップデートのフォルダーを選ぶか、ゲームの隣に "
            "{}-patch という名前で置いてください。",
            "アップデートのフォルダーは使えません: {}。",
-           "このままプレイしますか? (「いいえ」でフォルダーのウィンドウを開きます。)"],
+           "このままプレイしますか? (「いいえ」でフォルダーのウィンドウを開きます。)",
+           "sce_sys\\param.sfo を読み取れませんでした ({})"],
 }
 for _code, _values in UPDATE_FOLDER_TEXT.items():
     TEXTS[_code].update(zip(UPDATE_FOLDER_KEYS, _values))
@@ -2175,29 +2210,95 @@ for _code, _values in UPDATE_FOLDER_TEXT.items():
 
 def tool(name):
     """A module of tools/ (probe_tlou, install_update)."""
-    sys.path.insert(0, str(ROOT / "tools"))
+    tools_dir = str(ROOT / "tools")
+    sys.path.insert(0, tools_dir)
     try:
-        return __import__(name)
+        return importlib.import_module(name)
     finally:
-        sys.path.pop(0)
+        if sys.path and sys.path[0] == tools_dir:
+            sys.path.pop(0)
+
+
+def _read_sfo_native(path):
+    """Native PS4 param.sfo parser using struct (extracts CATEGORY, TITLE_ID, APP_VER, ...)."""
+    data = Path(path).read_bytes()
+    if len(data) < 20:
+        raise ValueError("param.sfo is too small")
+    magic, _, keys, values, count = struct.unpack_from("<IIIII", data, 0)
+    if magic != 0x46535000:
+        raise ValueError("Invalid param.sfo magic")
+    if 20 + count * 16 > len(data):
+        raise ValueError("Truncated param.sfo index table")
+    found = {}
+    for i in range(count):
+        key_at, kind, length, _, value_at = struct.unpack_from("<HHIII", data, 20 + i * 16)
+        key_start = keys + key_at
+        if key_start < keys or key_start >= len(data):
+            raise ValueError("param.sfo key offset out of bounds")
+        key_end = data.find(b"\x00", key_start)
+        if key_end == -1:
+            raise ValueError("Unterminated param.sfo key")
+        key = data[key_start:key_end].decode("ascii", "replace")
+        val_start = values + value_at
+        if val_start < values or val_start + length > len(data):
+            raise ValueError("param.sfo value out of bounds")
+        raw = data[val_start:val_start + length]
+        if kind == 0x0404:
+            if len(raw) < 4:
+                raise ValueError("Truncated integer entry in param.sfo")
+            found[key] = struct.unpack_from("<I", raw, 0)[0]
+        else:
+            found[key] = raw.rstrip(b"\x00").decode("utf-8", "replace")
+    return found
+
+
+def _sfo_reader():
+    """Return (sfo_values_fn, expected_error_types), falling back to _read_sfo_native if install_update is absent."""
+    try:
+        mod = tool("install_update")
+        fn = mod.sfo_values
+    except (ImportError, AttributeError, OSError):
+        return _read_sfo_native, (OSError, ValueError, struct.error)
+    err_type = getattr(mod, "UpdateError", None)
+    errors = (OSError, ValueError, struct.error) + (
+        (err_type,) if isinstance(err_type, type) and issubclass(err_type, Exception) else ()
+    )
+    return fn, errors
+
+
+def _update_root(folder):
+    """Return `folder` or its `uroot` subfolder when it holds eboot.bin and sce_sys/param.sfo."""
+    folder = Path(folder)
+    return next((candidate for candidate in (folder / "uroot", folder)
+                 if (candidate / "eboot.bin").is_file() and (candidate / "sce_sys/param.sfo").is_file()), None)
 
 
 def check_update_folder(folder, game):
     """(update folder, None) when `folder` (or its uroot) holds update 1.11 of the game in `game`,
     else (None, (text key, values))."""
-    folder = Path(folder)
-    root = next((candidate for candidate in (folder / "uroot", folder)
-                 if (candidate / "eboot.bin").is_file() and (candidate / "sce_sys/param.sfo").is_file()), None)
+    root = _update_root(folder)
     if root is None:
         return None, ("update_no_files",)
+    game_path = Path(game)
     try:
-        if root.resolve() == Path(game).resolve():
-            return None, ("update_is_game",)
-        sfo_values = tool("install_update").sfo_values
+        same_folder = root.resolve() == game_path.resolve()
+    except OSError:
+        same_folder = os.path.abspath(root) == os.path.abspath(game_path)
+    if same_folder:
+        return None, ("update_is_game",)
+    sfo_values, sfo_errors = _sfo_reader()
+    try:
         update = sfo_values(root / "sce_sys/param.sfo")
-        base = sfo_values(Path(game) / "sce_sys/param.sfo") if (Path(game) / "sce_sys/param.sfo").is_file() else {}
-    except Exception:
-        return None, ("update_no_files",)
+    except sfo_errors as error:
+        return None, ("update_sfo_error", str(error))
+    base_sfo = game_path / "sce_sys/param.sfo"
+    if base_sfo.is_file():
+        try:
+            base = sfo_values(base_sfo)
+        except sfo_errors:
+            base = {}
+    else:
+        base = {}
     if update.get("CATEGORY") != "gp":
         return None, ("update_not_update",)
     if base.get("TITLE_ID") and update.get("TITLE_ID") != base.get("TITLE_ID"):
@@ -2210,8 +2311,11 @@ def check_update_folder(folder, game):
 def found_update(game):
     """The update tools/probe_tlou.py finds next to the game folder without a chosen one, or None."""
     game = Path(game)
-    return next((candidate for candidate in (game.parent / (game.name + s) for s in ("-patch", "-update"))
-                 if (candidate / "eboot.bin").is_file() and (candidate / "sce_sys/param.sfo").is_file()), None)
+    for suffix in ("-patch", "-update"):
+        root = _update_root(game.parent / (game.name + suffix))
+        if root is not None:
+            return root
+    return None
 
 
 def update_problem(folders):

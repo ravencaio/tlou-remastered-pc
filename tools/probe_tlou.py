@@ -27,8 +27,9 @@ def find_update(game):
         return None
     candidates = [Path(chosen)] if chosen else [game.parent / (game.name + s) for s in UPDATE_SUFFIXES]
     for candidate in candidates:
-        if (candidate / "eboot.bin").is_file() and (candidate / "sce_sys/param.sfo").is_file():
-            return candidate.resolve()
+        for root in (candidate / "uroot", candidate):
+            if (root / "eboot.bin").is_file() and (root / "sce_sys/param.sfo").is_file():
+                return root.resolve()
     return None
 
 
