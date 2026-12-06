@@ -321,6 +321,14 @@ inline bool& ConstBufferUniform() {
     static bool on = false;
     return on;
 }
+/// gow3 6 Dec 2026 (experiment, GOW3_FS_CONTRACT=1): pixel shaders' float math without
+/// NoContraction, so the driver may fuse a multiply and an add (the PS4's v_mad_f32/v_mac_f32,
+/// translated as FPMul + FPAdd) into one FMA. GCN's v_mad is unfused, so results can differ in the
+/// last bit; vertex shaders stay exact (positions must match between passes).
+inline bool& FragmentContraction() {
+    static bool on = false;
+    return on;
+}
 /// The declared size of the flat buffer's uniform block (flat buffers hold a few hundred bytes;
 /// the host binds at most the device's maxUniformBufferRange, 64 KiB on NVIDIA and AMD).
 constexpr u32 FlatbufUniformBytes = 65536;

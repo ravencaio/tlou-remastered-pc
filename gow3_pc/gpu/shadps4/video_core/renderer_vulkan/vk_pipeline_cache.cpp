@@ -537,6 +537,11 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
             std::printf("GPU: constant-only guest buffers in uniform buffers: %s (GOW3_CONST_UBO)\n",
                         Shader::ConstBufferUniform() ? "on" : "off (needs the uniform flat buffer)");
         }
+        // gow3 6 Dec 2026 (FragmentContraction, runtime_info.h): experiment.
+        if (const char* fc_env = std::getenv("GOW3_FS_CONTRACT"); fc_env && fc_env[0] == '1') {
+            Shader::FragmentContraction() = true;
+            std::printf("GPU: pixel shader multiply-adds may fuse (GOW3_FS_CONTRACT)\n");
+        }
         std::printf("GPU: shader constants (flat user data) in %s buffers%s (GOW3_FLATBUF_UBO=%s)\n",
                     Shader::FlatbufUniform() ? "uniform" : "storage",
                     !ubo_env && ubo_amd ? ", AMD default" : "",

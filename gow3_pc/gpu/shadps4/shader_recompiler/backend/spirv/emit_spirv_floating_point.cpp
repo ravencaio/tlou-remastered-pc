@@ -7,6 +7,10 @@
 namespace Shader::Backend::SPIRV {
 
 Id Decorate(EmitContext& ctx, IR::Inst* inst, Id op) {
+    // gow3 6 Dec 2026: FragmentContraction (runtime_info.h).
+    if (ctx.hw_stage == HwStage::Fragment && FragmentContraction()) {
+        return op;
+    }
     ctx.Decorate(op, spv::Decoration::NoContraction);
     return op;
 }
