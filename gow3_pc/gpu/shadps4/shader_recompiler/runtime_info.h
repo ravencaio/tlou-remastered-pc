@@ -314,6 +314,13 @@ inline bool& FlatbufUniform() {
     static bool on = false;
     return on;
 }
+/// gow3 6 Dec 2026 (experiment, GOW3_CONST_UBO=1): guest buffers read only by scalar constant
+/// loads become uniform blocks too (with FlatbufUniform). A bound buffer over 64 KiB is only
+/// reported (BindBuffers): reads past it return 0.
+inline bool& ConstBufferUniform() {
+    static bool on = false;
+    return on;
+}
 /// The declared size of the flat buffer's uniform block (flat buffers hold a few hundred bytes;
 /// the host binds at most the device's maxUniformBufferRange, 64 KiB on NVIDIA and AMD).
 constexpr u32 FlatbufUniformBytes = 65536;

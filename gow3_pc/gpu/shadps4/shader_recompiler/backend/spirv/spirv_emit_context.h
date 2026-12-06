@@ -191,6 +191,7 @@ public:
     }
 
     Info& info;
+    bool define_uniform = false; ///< gow3: DefineBuffer declares a uniform block (DefineBuffers)
     const RuntimeInfo& runtime_info;
     const Profile& profile;
     HwStage hw_stage;

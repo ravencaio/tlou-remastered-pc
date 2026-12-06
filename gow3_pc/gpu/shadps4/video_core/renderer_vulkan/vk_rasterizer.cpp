@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstring>
 #include <mutex>
+#include <unordered_set>
 #include <optional>
 #include <thread>
 #include <filesystem>
@@ -6664,9 +6665,25 @@ void Rasterizer::BindBuffers(const Shader::Info& stage, const PreparedStage* pre
         set_write.descriptorType = BufferDescriptorType(desc);
         if (set_write.descriptorType == vk::DescriptorType::eUniformBuffer) {
             auto& info = buffer_infos.back();
-            info.range = std::min<vk::DeviceSize>(
-                info.range, std::min<u64>(instance.MaxUniformBufferRange(),
-                                          Shader::FlatbufUniformBytes));
+            const vk::DeviceSize limit = std::min<u64>(instance.MaxUniformBufferRange(),
+                                                       Shader::FlatbufUniformBytes);
+            // A guest constant buffer larger than a uniform block can hold: reads past the
+            // limit return 0 where the storage-buffer binding saw data. Report each once.
+            if (desc.buffer_type == Shader::BufferType::Guest && info.range != VK_WHOLE_SIZE &&
+                info.range > limit) {
+                static std::mutex mutex;
+                static std::unordered_set<u64> seen;
+                std::scoped_lock lock{mutex};
+                if (seen.size() < 32 && seen.insert(u64(stage.pgm_hash) << 8 | buffer_index).second) {
+                    std::printf("GPU: constant buffer of shader %08x slot %u is %llu bytes, "
+                                "a uniform block sees %llu\n",
+                                stage.pgm_hash, buffer_index,
+                                static_cast<unsigned long long>(info.range),
+                                static_cast<unsigned long long>(limit));
+                    std::fflush(stdout);
+                }
+            }
+            info.range = std::min<vk::DeviceSize>(info.range, limit);
         }
         set_write.pBufferInfo = &buffer_infos.back();
         ++binding.buffer;

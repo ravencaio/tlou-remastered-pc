@@ -29,10 +29,8 @@ class DescriptorHeap;
 /// gow3 23 Nov 2026: the descriptor type of a shader buffer binding; the flat buffer is a uniform
 /// buffer under Shader::FlatbufUniform (runtime_info.h), like its SPIR-V declaration.
 inline vk::DescriptorType BufferDescriptorType(const Shader::BufferResource& buffer) {
-    return buffer.buffer_type == Shader::BufferType::Flatbuf && !buffer.is_written &&
-                   Shader::FlatbufUniform()
-               ? vk::DescriptorType::eUniformBuffer
-               : vk::DescriptorType::eStorageBuffer;
+    return buffer.IsUniform() ? vk::DescriptorType::eUniformBuffer
+                              : vk::DescriptorType::eStorageBuffer;
 }
 
 class Pipeline {

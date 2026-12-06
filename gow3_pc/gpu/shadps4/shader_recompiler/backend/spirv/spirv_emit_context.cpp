@@ -852,7 +852,7 @@ EmitContext::BufferSpv EmitContext::DefineBuffer(bool is_written, bool is_cohere
     // gow3 23 Nov 2026 (FlatbufUniform, runtime_info.h): the flat buffer as a uniform block of a
     // fixed size (uniform blocks have no runtime arrays; the 4-byte stride needs
     // uniformBufferStandardLayout).
-    const bool uniform = buffer_type == BufferType::Flatbuf && !is_written && FlatbufUniform();
+    const bool uniform = define_uniform;
     // Define array type.
     const Id record_array_type{
         uniform ? TypeArray(data_type, ConstU32(FlatbufUniformBytes >> elem_shift))
@@ -930,6 +930,7 @@ void EmitContext::DefineBuffers() {
 
         // Define aliases depending on the shader usage.
         auto& spv_buffer = buffers.emplace_back(binding.buffer++, desc.buffer_type);
+        define_uniform = desc.IsUniform();
         if (True(desc.used_types & IR::Type::U64)) {
             spv_buffer.Alias(PointerType::U64) =
                 DefineBuffer(desc.is_written, is_coherent, 3, desc.buffer_type, U64);

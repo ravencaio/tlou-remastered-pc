@@ -116,7 +116,7 @@ struct FinishOnExit {
 constexpr static auto SpirvVersion1_6 = 0x00010600U;
 
 constexpr static std::array DescriptorHeapSizes = {
-    vk::DescriptorPoolSize{vk::DescriptorType::eUniformBuffer, 2048}, // gow3: flat buffers
+    vk::DescriptorPoolSize{vk::DescriptorType::eUniformBuffer, 8192}, // gow3: flat/const buffers
     vk::DescriptorPoolSize{vk::DescriptorType::eStorageBuffer, 8192},
     vk::DescriptorPoolSize{vk::DescriptorType::eSampledImage, 8192},
     vk::DescriptorPoolSize{vk::DescriptorType::eStorageImage, 1024},
@@ -531,6 +531,12 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         Shader::FlatbufUniform() = ubo_wanted &&
                                    instance.IsUniformBufferStandardLayoutSupported() &&
                                    instance.MaxUniformBufferRange() >= Shader::FlatbufUniformBytes;
+        // gow3 6 Dec 2026 (ConstBufferUniform, runtime_info.h): experiment.
+        if (const char* cu_env = std::getenv("GOW3_CONST_UBO"); cu_env && cu_env[0] == '1') {
+            Shader::ConstBufferUniform() = Shader::FlatbufUniform();
+            std::printf("GPU: constant-only guest buffers in uniform buffers: %s (GOW3_CONST_UBO)\n",
+                        Shader::ConstBufferUniform() ? "on" : "off (needs the uniform flat buffer)");
+        }
         std::printf("GPU: shader constants (flat user data) in %s buffers%s (GOW3_FLATBUF_UBO=%s)\n",
                     Shader::FlatbufUniform() ? "uniform" : "storage",
                     !ubo_env && ubo_amd ? ", AMD default" : "",
