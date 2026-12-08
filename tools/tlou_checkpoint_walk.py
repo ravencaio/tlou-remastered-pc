@@ -342,7 +342,9 @@ def main():
     env = tlou_replay.launcher_env()
     import os
     env = dict(os.environ, **env)
+    # GOW3_SHADER_PREP: the walk's cache starts from the current list, so the new one holds it.
     env.update(GOW3_GPU_CACHE_DIR=str(args.cache), GOW3_SEED_CACHE="0", GOW3_VARIANT_RECORD="1",
+               GOW3_SHADER_PREP="1",
                GOW3_START_TASK="@" + str(TARGET))
     for item in args.vars:
         key, _, value = item.partition("=")

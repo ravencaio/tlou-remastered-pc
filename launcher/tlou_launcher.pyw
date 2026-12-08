@@ -70,7 +70,7 @@ def resolution_label(size):
     return f"{width}x{height} ({width // gcd}:{height // gcd})"
 DEFAULT_SWITCHES = {"motion_blur": False, "job_sleep": True, "profile": False, "background_shaders": True,
                     "pro_shadows": False, "ambient_half": True, "quarter_depth": True, "low_vram": "auto",
-                    "volumetric_rays": False}
+                    "volumetric_rays": False, "shader_prep": False}
 # Video memory (GOW3_LOW_VRAM, gpu/shadps4/video_core/renderer_vulkan/vk_low_vram.h): auto turns the
 # low video memory mode on for cards of 3 GB or less; 2-3 GB forces it, 4 GB or more turns it off.
 LOW_VRAM = {"vram_auto": "auto", "vram_low": "on", "vram_normal": "off"}
@@ -1804,6 +1804,21 @@ EXTRA_SHADOWS_TEXT = {
 }
 for _code, _value in EXTRA_SHADOWS_TEXT.items():
     TEXTS[_code]["extra_shadows"] = _value
+# The whole-game shader list translated at a cache's first start (GOW3_SHADER_PREP,
+# gow3_pc/shaders/README.md). Off by default: about 3 minutes once.
+SHADER_PREP_TEXT = {
+    "pt": "Preparar shaders na primeira execução (cerca de 3 min)",
+    "en": "Prepare shaders at the first start (about 3 min)",
+    "es": "Preparar shaders al primer inicio (unos 3 min)",
+    "fr": "Préparer les shaders au premier lancement (environ 3 min)",
+    "de": "Shader beim ersten Start vorbereiten (ca. 3 Min.)",
+    "it": "Prepara gli shader al primo avvio (circa 3 min)",
+    "pl": "Przygotuj shadery przy pierwszym uruchomieniu (ok. 3 min)",
+    "ru": "Подготовить шейдеры при первом запуске (около 3 мин)",
+    "ja": "初回起動時にシェーダーを準備する（約3分）",
+}
+for _code, _value in SHADER_PREP_TEXT.items():
+    TEXTS[_code]["shader_prep"] = _value
 # Video memory (LOW_VRAM): the label and its three choices.
 VRAM_TEXT = {
     "pt": ("Memória de vídeo", "Automático", "2-3 GB (modo econômico)", "4 GB ou mais"),
@@ -2009,6 +2024,7 @@ INFO_TEXT = {
         "job_sleep": "As threads de trabalho do jogo dormem quando não há tarefa, em vez de ficarem girando: menos uso de CPU e calor, mesmo desempenho.",
         "profile": "Grava um perfil de desempenho para diagnóstico de problemas (cerca de 10% menos FPS). Deixe desligado para jogar.",
         "background_shaders": "Compila shaders novos em segundo plano: menos travadas, mas algum objeto pode aparecer um instante depois. Desligado: o jogo espera cada shader.",
+        "shader_prep": "Na próxima vez que o jogo abrir, traduz de uma vez os shaders do jogo inteiro a partir dos seus próprios arquivos do jogo (a tela de carregamento mostra Preparing shaders...). Leva cerca de 3 minutos, uma única vez, mais em CPUs lentos ou HDs; depois as áreas novas quase não param para compilar shaders. Desligado: cada shader é compilado quando o jogo o usa pela primeira vez.",
         "pro_shadows": "Sombras do sol e das luzes em resolução maior, como no PS4 Pro: mais nítidas e um pouco mais pesadas.",
         "volumetric_rays": "Calcula a luz volumétrica do sol, da lua, dos holofotes e das lanternas por raios da câmera, em vez das linhas do jogo: sem degraus nos feixes, sem halo em volta dos personagens e sem retângulos nas aberturas. Não é o visual do PS4 e custa um pouco mais de GPU.",
         "extra_shadows": "Molotovs, barris em chamas, lampiões de querosene e as luzes das bancadas de armas projetam sombras nos personagens e no cenário. Não é o visual do PS4 e pode pesar na GPU em cenas com várias dessas luzes. Também em Opções > PC SETTINGS no jogo.",
@@ -2029,6 +2045,7 @@ INFO_TEXT = {
         "job_sleep": "The game's worker threads sleep when they have nothing to do instead of spinning: less CPU use and heat, same performance.",
         "profile": "Records a performance profile to diagnose problems (about 10% fewer FPS). Keep it off to play.",
         "background_shaders": "Compiles new shaders in the background: fewer stutters, but an object may appear a moment late. Off: the game waits for each shader.",
+        "shader_prep": "The next time the game starts, it translates the shaders of the whole game at once from your own game files (the loading screen says Preparing shaders...). It takes about 3 minutes, once, longer on slow CPUs or hard drives; afterwards new areas barely stop to compile shaders. Off: each shader is compiled when the game first uses it.",
         "pro_shadows": "Sun and light shadows at a higher resolution, as on a PS4 Pro: sharper and a little heavier.",
         "volumetric_rays": "Computes the sun's, moon's, spotlights' and flashlights' volumetric light from camera rays instead of the game's lines: no steps in the beams, no halo around characters and no boxes at openings. Not the PS4's look, and it costs a little more GPU time.",
         "extra_shadows": "Molotovs, burning barrels, kerosene lanterns and workbench lamps cast shadows on characters and the scene. Not the PS4's look, and it can cost GPU time in scenes with several of these lights. Also in Options > PC SETTINGS in the game.",
@@ -2048,6 +2065,7 @@ INFO_TEXT = {
         "job_sleep": "Los hilos de trabajo del juego duermen cuando no tienen tareas en lugar de girar en vacío: menos uso de CPU y calor, mismo rendimiento.",
         "profile": "Graba un perfil de rendimiento para diagnosticar problemas (alrededor de un 10% menos de FPS). Déjalo desactivado para jugar.",
         "background_shaders": "Compila los shaders nuevos en segundo plano: menos tirones, pero un objeto puede aparecer un instante después. Desactivado: el juego espera cada shader.",
+        "shader_prep": "La próxima vez que se inicie el juego, traduce los shaders de todo el juego de una vez a partir de tus propios archivos del juego (la pantalla de carga muestra «Preparing shaders...»). Tarda unos 3 minutos, una sola vez; más en CPUs lentas o discos duros lentos. Después, las áreas nuevas apenas se detienen a compilar shaders. Desactivado: cada shader se compila la primera vez que el juego lo usa.",
         "pro_shadows": "Sombras del sol y de las luces a mayor resolución, como en PS4 Pro: más nítidas y algo más exigentes.",
         "volumetric_rays": "Calcula la luz volumétrica del sol, la luna, los focos y las linternas con rayos de cámara en lugar de las líneas del juego: sin escalones en los haces, sin halo alrededor de los personajes ni rectángulos en las aberturas. No es el aspecto de PS4 y cuesta algo más de GPU.",
         "extra_shadows": "Los cócteles molotov, barriles en llamas, lámparas de queroseno y las luces de las mesas de trabajo proyectan sombras sobre los personajes y el escenario. No es el aspecto de PS4 y puede costar GPU en escenas con varias de estas luces. También en Opciones > PC SETTINGS en el juego.",
@@ -2067,6 +2085,7 @@ INFO_TEXT = {
         "job_sleep": "Les threads de travail du jeu dorment quand ils n'ont rien à faire au lieu de tourner à vide : moins de CPU et de chaleur, mêmes performances.",
         "profile": "Enregistre un profil de performances pour diagnostiquer un problème (environ 10 % de FPS en moins). Laissez-le désactivé pour jouer.",
         "background_shaders": "Compile les nouveaux shaders en arrière-plan : moins de saccades, mais un objet peut apparaître un instant plus tard. Désactivé : le jeu attend chaque shader.",
+        "shader_prep": "Au prochain lancement du jeu, les shaders de tout le jeu sont traduits d'un coup à partir de vos propres fichiers de jeu (l'écran de chargement affiche « Preparing shaders... »). Cela prend environ 3 minutes, une seule fois, plus long sur les processeurs lents ou les disques durs lents ; ensuite, les nouvelles zones s'arrêtent à peine pour compiler les shaders. Désactivé : chaque shader est compilé la première fois que le jeu l'utilise.",
         "pro_shadows": "Ombres du soleil et des lumières en plus haute résolution, comme sur PS4 Pro : plus nettes et un peu plus gourmandes.",
         "volumetric_rays": "Calcule la lumière volumétrique du soleil, de la lune, des projecteurs et des lampes torches par des rayons de caméra au lieu des lignes du jeu : sans paliers dans les rayons, sans halo autour des personnages ni rectangles aux ouvertures. Ce n'est pas le rendu PS4 et cela coûte un peu plus de GPU.",
         "extra_shadows": "Les cocktails Molotov, les barils en feu, les lanternes à kérosène et les lampes d'établi projettent des ombres sur les personnages et le décor. Ce n'est pas le rendu PS4 et cela peut coûter du temps GPU dans les scènes avec plusieurs de ces lumières. Aussi dans Options > PC SETTINGS dans le jeu.",
@@ -2086,6 +2105,7 @@ INFO_TEXT = {
         "job_sleep": "Die Arbeits-Threads des Spiels schlafen, wenn sie nichts zu tun haben, statt zu kreisen: weniger CPU-Last und Wärme, gleiche Leistung.",
         "profile": "Zeichnet ein Leistungsprofil zur Fehlersuche auf (etwa 10 % weniger FPS). Zum Spielen ausgeschaltet lassen.",
         "background_shaders": "Kompiliert neue Shader im Hintergrund: weniger Ruckler, aber ein Objekt kann einen Moment später erscheinen. Aus: Das Spiel wartet auf jeden Shader.",
+        "shader_prep": "Beim nächsten Start des Spiels werden die Shader des gesamten Spiels auf einmal aus deinen eigenen Spieldateien übersetzt (der Ladebildschirm zeigt „Preparing shaders...“). Das dauert einmalig etwa 3 Minuten, auf langsamen CPUs oder Festplatten länger; danach stocken neue Bereiche kaum noch beim Kompilieren der Shader. Aus: Jeder Shader wird kompiliert, wenn das Spiel ihn zum ersten Mal verwendet.",
         "pro_shadows": "Sonnen- und Lichtschatten in höherer Auflösung wie auf der PS4 Pro: schärfer und etwas anspruchsvoller.",
         "volumetric_rays": "Berechnet das volumetrische Licht von Sonne, Mond, Scheinwerfern und Taschenlampen mit Kamerastrahlen statt mit den Linien des Spiels: keine Stufen in den Strahlen, kein Halo um Figuren, keine Rechtecke an Öffnungen. Nicht der PS4-Look und etwas mehr GPU-Last.",
         "extra_shadows": "Molotow-Cocktails, brennende Fässer, Kerosinlaternen und Werkbankleuchten werfen Schatten auf Figuren und Szenerie. Nicht der PS4-Look, und in Szenen mit mehreren dieser Lichter kann es etwas mehr GPU-Last kosten. Auch in Optionen > PC SETTINGS im Spiel.",
@@ -2105,6 +2125,7 @@ INFO_TEXT = {
         "job_sleep": "I thread di lavoro del gioco dormono quando non hanno nulla da fare invece di girare a vuoto: meno uso della CPU e calore, stesse prestazioni.",
         "profile": "Registra un profilo delle prestazioni per diagnosticare problemi (circa il 10% di FPS in meno). Lascialo disattivato per giocare.",
         "background_shaders": "Compila i nuovi shader in background: meno scatti, ma un oggetto può comparire un istante dopo. Disattivato: il gioco attende ogni shader.",
+        "shader_prep": "Al prossimo avvio del gioco, vengono tradotti in una volta sola gli shader di tutto il gioco a partire dai tuoi file di gioco (la schermata di caricamento mostra «Preparing shaders...»). Richiede circa 3 minuti, una sola volta, più a lungo su CPU lente o dischi lenti; in seguito le nuove aree si fermano appena per compilare gli shader. Disattivato: ogni shader viene compilato la prima volta che il gioco lo usa.",
         "pro_shadows": "Ombre del sole e delle luci a risoluzione più alta, come su PS4 Pro: più nitide e un po' più pesanti.",
         "volumetric_rays": "Calcola la luce volumetrica di sole, luna, fari e torce con raggi dalla telecamera invece che con le linee del gioco: niente gradini nei fasci, niente alone attorno ai personaggi né rettangoli nelle aperture. Non è l'aspetto PS4 e costa un po' più di GPU.",
         "extra_shadows": "Molotov, barili in fiamme, lanterne a cherosene e lampade da banco proiettano ombre su personaggi e scenario. Non è l'aspetto PS4 e in scene con più di queste luci può costare più GPU. Anche in Opzioni > PC SETTINGS nel gioco.",
@@ -2124,6 +2145,7 @@ INFO_TEXT = {
         "job_sleep": "Wątki robocze gry usypiają, gdy nie mają zadań, zamiast kręcić się w pętli: mniejsze użycie CPU i mniej ciepła, ta sama wydajność.",
         "profile": "Zapisuje profil wydajności do diagnozowania problemów (około 10% mniej FPS). Do gry zostaw wyłączone.",
         "background_shaders": "Kompiluje nowe shadery w tle: mniej przycięć, ale obiekt może pojawić się chwilę później. Wyłączone: gra czeka na każdy shader.",
+        "shader_prep": "Przy następnym uruchomieniu gry wszystkie shadery z całej gry są tłumaczone naraz na podstawie twoich własnych plików gry (ekran ładowania pokazuje „Preparing shaders...”). Trwa to około 3 minut, jednorazowo, dłużej na wolnych procesorach lub dyskach twardych; potem nowe obszary prawie nie zatrzymują się na kompilację shaderów. Wyłączone: każdy shader jest kompilowany, gdy gra po raz pierwszy go użyje.",
         "pro_shadows": "Cienie od słońca i świateł w wyższej rozdzielczości, jak na PS4 Pro: ostrzejsze i nieco bardziej wymagające.",
         "volumetric_rays": "Liczy światło wolumetryczne słońca, księżyca, reflektorów i latarek promieniami z kamery zamiast liniami gry: bez schodków w snopach, bez poświaty wokół postaci i prostokątów w otworach. To nie wygląd z PS4 i kosztuje trochę więcej GPU.",
         "extra_shadows": "Koktajle Mołotowa, płonące beczki, lampy naftowe i lampy warsztatowe rzucają cienie na postacie i scenerię. To nie wygląd z PS4, a w scenach z kilkoma takimi światłami może kosztować więcej GPU. Także w Opcje > PC SETTINGS w grze.",
@@ -2143,6 +2165,7 @@ INFO_TEXT = {
         "job_sleep": "Рабочие потоки игры засыпают, когда им нечего делать, вместо холостого вращения: меньше нагрузка на CPU и нагрев, та же производительность.",
         "profile": "Записывает профиль производительности для поиска проблем (примерно на 10% меньше FPS). Для игры оставьте выключенным.",
         "background_shaders": "Компилирует новые шейдеры в фоне: меньше подтормаживаний, но объект может появиться с небольшой задержкой. Выкл.: игра ждёт каждый шейдер.",
+        "shader_prep": "При следующем запуске игры шейдеры всей игры сразу обрабатываются на основе ваших собственных игровых файлов (на экране загрузки написано «Preparing shaders...»). Это занимает около 3 минут, один раз; дольше на медленных процессорах или жёстких дисках. Потом новые локации почти не останавливаются на компиляцию шейдеров. Выключено: каждый шейдер компилируется, когда игра впервые его использует.",
         "pro_shadows": "Тени от солнца и источников света в более высоком разрешении, как на PS4 Pro: чётче и немного тяжелее.",
         "volumetric_rays": "Считает объёмный свет солнца, луны, прожекторов и фонарей лучами из камеры вместо линий игры: без ступенек в лучах, без ореола вокруг персонажей и прямоугольников в проёмах. Это не вид PS4, и нагрузка на GPU немного выше.",
         "extra_shadows": "Коктейли Молотова, горящие бочки, керосиновые фонари и лампы на верстаках отбрасывают тени на персонажей и окружение. Это не вид PS4, и в сценах с несколькими такими источниками нагрузка на GPU может быть выше. Также в Настройки > PC SETTINGS в игре.",
@@ -2162,6 +2185,7 @@ INFO_TEXT = {
         "job_sleep": "ゲームのワーカースレッドが仕事のないときに空回りせず休止します：CPU使用率と発熱が減り、性能は変わりません。",
         "profile": "問題の診断用にパフォーマンスプロファイルを記録します（FPSが約10%低下）。プレイするときはオフにしてください。",
         "background_shaders": "新しいシェーダーをバックグラウンドでコンパイルします：カクつきは減りますが、オブジェクトの表示が少し遅れることがあります。オフ：ゲームが各シェーダーを待ちます。",
+        "shader_prep": "次回ゲーム起動時に、お手元のゲームファイルから全ゲーム分のシェーダーを一括で変換します（ロード画面に「Preparing shaders...」と表示されます）。初回のみ約3分かかり、CPUやハードディスクが遅い場合はさらに長くかかります。その後は、新しいエリアでシェーダーをコンパイルするための停止がほとんどなくなります。オフ：各シェーダーは、ゲームが初めて使用するときにコンパイルされます。",
         "pro_shadows": "太陽や照明の影をPS4 Proと同じく高い解像度で描画します：よりシャープになり、少し重くなります。",
         "volumetric_rays": "太陽・月・投光器・懐中電灯のボリュームライトを、ゲームのラインではなくカメラからのレイで計算します：光の筋の段差、キャラクターの周りのハロー、開口部の四角形がなくなります。PS4の見た目とは異なり、GPU負荷が少し増えます。",
         "extra_shadows": "火炎瓶、燃えるドラム缶、灯油ランプ、作業台のライトがキャラクターと背景に影を落とします。PS4の見た目とは異なり、これらの光が複数ある場面ではGPU負荷が増えることがあります。ゲーム内のオプション > PC SETTINGSにもあります。",
@@ -2702,6 +2726,8 @@ def game_env(switches, base=None, overrides=None, folders=None):
     env["TLOU_AMBIENT_SHADOWS"] = "half" if switches.get("ambient_half", True) else "quarter"
     env["GOW3_QUARTER_DEPTH"] = "1" if switches.get("quarter_depth", True) else "0"
     env["GOW3_VOLUMETRIC_RAYS"] = "1" if switches.get("volumetric_rays", False) else "0"
+    # The whole-game shader list (gow3_pc/shaders) translated at a cache's first start, ~3 min.
+    env["GOW3_SHADER_PREP"] = "1" if switches.get("shader_prep", False) else "0"
     env["GOW3_LOW_VRAM"] = {"on": "1", "off": "0"}.get(switches.get("low_vram", "auto"), "auto")
     if switches["background_shaders"]:
         # Draws are skipped while their pipeline compiles: it pauses less. It flashed white and
@@ -3469,17 +3495,19 @@ class Launcher(tk.Tk):
         self.job_sleep = self.check(panel, row + 1, self.t("job_sleep"), switches["job_sleep"])
         self.profile = self.check(panel, row + 2, self.t("profile"), switches["profile"])
         self.background_shaders = self.check(panel, row + 3, self.t("background_shaders"), switches["background_shaders"])
+        self.shader_prep = self.check(panel, row + 4, self.t("shader_prep"), switches.get("shader_prep", False))
         self.pro_shadows = tk.BooleanVar(value=switches["pro_shadows"])
         self.volumetric_rays = tk.BooleanVar(value=switches.get("volumetric_rays", False))
         self.extra_shadows = tk.BooleanVar(value=ini.get("fire_shadows", "0") == "1")
         tk.Button(panel, text=self.t("light_options"), command=self.open_light_options, bg=PANEL, fg=TEXT, bd=0,
                   cursor="hand2", activebackground="#222", activeforeground=ACCENT, font=("Segoe UI", 10),
-                  anchor="w", padx=8).grid(row=row + 4, column=0, columnspan=2, sticky="w", pady=2)
+                  anchor="w", padx=8).grid(row=row + 5, column=0, columnspan=2, sticky="w", pady=2)
         self.info(panel, row, "post_effects")
         self.info(panel, row + 1, "job_sleep")
         self.info(panel, row + 2, "profile")
         self.info(panel, row + 3, "background_shaders")
-        self.info(panel, row + 4, "light_options")
+        self.info(panel, row + 4, "shader_prep")
+        self.info(panel, row + 5, "light_options")
 
         self.play_button = tk.Button(self, text=self.t("play"), command=self.play, bg=ACCENT, fg=BG,
                                      activebackground=ACCENT_HOT, activeforeground=BG, bd=0, relief="flat",
@@ -3599,7 +3627,7 @@ class Launcher(tk.Tk):
                 "background_shaders": self.background_shaders.get(), "pro_shadows": self.pro_shadows.get(),
                 "ambient_half": self.ambient_half.get(), "quarter_depth": self.quarter_depth.get(),
                 "low_vram": self.vram_labels.get(self.low_vram.get(), "auto"),
-                "volumetric_rays": self.volumetric_rays.get()}
+                "volumetric_rays": self.volumetric_rays.get(), "shader_prep": self.shader_prep.get()}
 
     def change_vram(self):
         """Video memory: 2-3 GB also unticks the PS4 Pro's larger shadow maps."""

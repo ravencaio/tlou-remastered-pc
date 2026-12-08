@@ -1,6 +1,7 @@
 # Shader preparation files
 
-At the first start (and after the shader cache is cleared or its format changes) the port translates
+With `GOW3_SHADER_PREP=1` (the launcher's *Prepare shaders at the first start*, off by default), at
+the first start (and after the shader cache is cleared or its format changes) the port translates
 the shader variants listed here from **the player's own game files** and builds the shader cache a
 play session would have left, so the first visit to an area does not stop to translate shaders. The
 loading screen says *Preparing shaders...* meanwhile (about 3 minutes for this list on a 12-thread
@@ -27,7 +28,7 @@ and three routes, 1,429 variants) left 14 variants to translate on the universit
 
 ## Switches
 
-`GOW3_SHADER_PREP=0` (no preparation), `GOW3_SHADER_LIST=<file>`, `GOW3_SHADER_LOCATIONS=<file>`.
+`GOW3_SHADER_PREP=1` (preparation on; off by default), `GOW3_SHADER_LIST=<file>`, `GOW3_SHADER_LOCATIONS=<file>`.
 
 ## Making a new list
 

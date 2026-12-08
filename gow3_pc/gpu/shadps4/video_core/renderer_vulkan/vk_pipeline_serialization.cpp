@@ -2425,8 +2425,10 @@ void PipelineCache::ExportShaderList(const std::vector<VariantRecord::Inputs>& v
 }
 
 void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress) {
+    // Opt-in since 7 Dec 2026 (GOW3_SHADER_PREP=1, a launcher option): the whole-game list takes
+    // about 3 minutes at the first start.
     const char* env = std::getenv("GOW3_SHADER_PREP");
-    if ((env && env[0] == '0' && !env[1]) || !EmulatorSettings.IsPipelineCacheEnabled()) {
+    if (!env || env[0] != '1' || env[1] || !EmulatorSettings.IsPipelineCacheEnabled()) {
         return;
     }
     std::filesystem::path path;
