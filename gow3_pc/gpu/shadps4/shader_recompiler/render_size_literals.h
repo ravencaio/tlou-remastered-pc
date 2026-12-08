@@ -39,6 +39,11 @@ std::array<u32, 4> RenderSizeLiteralWords();
 /// GameRenderSize() when the guest code holds one of the four literals for that size, else 0.
 u32 RenderSizeLiterals(std::span<const u32> code);
 
+/// gow3 6 Dec 2026 (shader preparation, vk_shader_locations.h): for a shader read from the game's
+/// files, writes the literals of the game's render size where the game would at load (every
+/// instruction literal holding one of the 1080p ones). Returns how many it wrote.
+u32 WriteRenderSizeLiterals(std::span<u32> code);
+
 /// For a cached SPIR-V binary whose meta predates the render size record: whether it holds the
 /// literals of another render size (the 1080p ones, or a pair of q and 1/q that are not
 /// width / 4 or height / 4 of the current size).

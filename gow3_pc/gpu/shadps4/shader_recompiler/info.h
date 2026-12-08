@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <span>
 #include <vector>
 #include <boost/container/static_vector.hpp>
@@ -36,6 +37,12 @@ inline thread_local const Info* g_srt_walking = nullptr;
 /// gow3 diagnostics: set by the walker fault handler; after such a walk g_srt_fault_report runs.
 inline thread_local bool g_srt_walk_faulted = false;
 inline void (*g_srt_fault_report)(const Info& info) = nullptr;
+/// gow3 6 Dec 2026 (variant replay, vk_variant_record.h): while set, RefreshFlatBuf takes these
+/// values (what the walker produced when the translation was recorded) instead of walking guest
+/// memory.
+inline thread_local const std::vector<u32>* g_flatbuf_replay = nullptr;
+/// gow3: guest memory reads made while g_flatbuf_replay is set (a complete record makes none).
+inline thread_local u32 g_replay_guest_reads = 0;
 
 enum class Qualifier : u8 {
     None,
@@ -194,8 +201,10 @@ struct Info : InfoPersistent {
         VAddr pgm_base;
     };
     static constexpr u32 MaxUdSnapshots = 6;
-    static inline thread_local UdSnapshot ud_snapshots[MaxUdSnapshots];
-    static inline thread_local u32 num_ud_snapshots = 0;
+    /// constinit: no thread-local init routine (ThinLTO + PGO dropped it once: an undefined
+    /// symbol at link time, 7 Dec 2026).
+    static inline constinit thread_local UdSnapshot ud_snapshots[MaxUdSnapshots]{};
+    static inline constinit thread_local u32 num_ud_snapshots = 0;
 
     const UdSnapshot* Snapshot() const noexcept {
         for (u32 i = 0; i < num_ud_snapshots; ++i) {
@@ -238,6 +247,9 @@ struct Info : InfoPersistent {
         if (ptr_index != IR::NumScalarRegs) {
             std::memcpy(&base, &ud[ptr_index], sizeof(base));
             base = reinterpret_cast<const u32*>(VAddr(base) & 0xFFFFFFFFFFFFULL);
+            if (g_flatbuf_replay) [[unlikely]] {
+                ++g_replay_guest_reads;
+            }
         }
         std::memcpy(&data, base + dword_offset, sizeof(T));
         return data;
@@ -264,6 +276,11 @@ struct Info : InfoPersistent {
         flattened_ud_buf.resize(srt_info.flattened_bufsize_dw);
         ASSERT(user_data.size() <= NUM_USER_DATA_REGS);
         std::memcpy(flattened_ud_buf.data(), user_data.data(), user_data.size_bytes());
+        if (g_flatbuf_replay) [[unlikely]] {
+            const size_t n = std::min(flattened_ud_buf.size(), g_flatbuf_replay->size());
+            std::memcpy(flattened_ud_buf.data(), g_flatbuf_replay->data(), n * sizeof(u32));
+            return;
+        }
         if (srt_info.walker_func) {
             if (g_srt_pre_walk) {
                 g_srt_pre_walk(*this);

@@ -61,9 +61,20 @@ void RegisterPipelineData(const ComputePipelineKey& key,
                           ComputePipeline::SerializationSupport& sdata);
 void RegisterPipelineData(const GraphicsPipelineKey& key, u64 hash,
                           GraphicsPipeline::SerializationSupport& sdata);
+namespace VariantRecord {
+struct Inputs;
+}
+/// `inputs` (GOW3_VARIANT_RECORD, vk_variant_record.h): stored as a trailing record when given.
 void RegisterShaderMeta(const Shader::Info& info,
                         const std::optional<Shader::Gcn::FetchShaderData>& fetch_shader_data,
-                        const Shader::StageSpecialization& spec, size_t perm_hash, size_t perm_idx);
+                        const Shader::StageSpecialization& spec, size_t perm_hash, size_t perm_idx,
+                        const VariantRecord::Inputs* inputs = nullptr);
 void RegisterShaderBinary(std::vector<u32>&& spv, u64 pgm_hash, size_t perm_idx);
+
+/// gow3: the folder of the running executable (empty when unknown).
+std::filesystem::path ExecutableFolder();
+/// gow3: gow3_pc/shaders (the shader list and location index the port ships, vk_shader_list.h),
+/// beside the executable's folder gow3_pc/out; empty when unknown.
+std::filesystem::path ShippedShaderFolder();
 
 } // namespace Vulkan

@@ -38,6 +38,7 @@
 #include "video_core/renderer_vulkan/vk_pipeline_serialization.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
+#include "video_core/renderer_vulkan/vk_variant_record.h"
 #include "video_core/renderer_vulkan/vk_volumetric_light.h"
 
 extern thread_local bool gow3_assert_throws; // shim/common/assert.cpp
@@ -63,6 +64,8 @@ struct AsyncShaderCompilation {
     vk::ShaderModule module{};
     size_t permutation{};
     bool initial{};
+    /// gow3 (GOW3_VARIANT_VERIFY, vk_variant_record.h): the translation's inputs.
+    std::unique_ptr<VariantRecord::Inputs> record;
     ~AsyncShaderCompilation() {
         ir.reset();
         if (pools) {
@@ -843,11 +846,18 @@ bool PipelineCache::QueueShader(Program& program, HwStage stage, SwStage l_stage
         if (reused) {
             ++g_gow3_pool_reuses;
         }
+        if (VariantRecord::RecordOn()) {
+            build->record = std::make_unique<VariantRecord::Inputs>(VariantRecord::Begin(
+                build->info, build->code, build->runtime, binding, build->permutation));
+        }
         // gow3: the GPU thread waits until all guest reads and specialization are captured.
         build->ir.emplace(Shader::TranslateProgram(build->code, *build->pools, build->info,
                                                    build->runtime, profile));
         build->spec = Shader::StageSpecialization(build->info, build->runtime, profile, binding);
         build->fetch.Capture(build->info);
+        if (build->record) {
+            VariantRecord::End(*build->record, build->info, &build->fetch);
+        }
         return true;
     })) {
         return false;
@@ -872,6 +882,9 @@ bool PipelineCache::QueueShader(Program& program, HwStage stage, SwStage l_stage
         Shader::Gcn::ScopedFetchShaderSnapshot snapshot{build->fetch};
         auto spv = Shader::Backend::SPIRV::EmitSPIRV(profile, build->runtime, *build->ir,
                                                     build->binding);
+        if (build->record && VariantRecord::VerifyOn()) {
+            VariantRecord::Verify(*build->record, profile, spv);
+        }
         DumpShader(build->code, build->info.pgm_hash, build->info.hw_stage, build->permutation, "bin");
         DumpShader(spv, build->info.pgm_hash, build->info.hw_stage, build->permutation, "spv");
         auto patch = GetShaderPatch(build->info.pgm_hash, build->info.hw_stage,
@@ -940,7 +953,7 @@ void PipelineCache::PublishShaders(bool wait) {
             }
             build->spec.info = &program->info;
             RegisterShaderMeta(program->info, build->spec.fetch_shader_data, build->spec,
-                               perm_hash, build->permutation);
+                               perm_hash, build->permutation, build->record.get());
             program->AddPermut(build->module, std::move(build->spec));
             build->module = nullptr;
             program->pending.reset();
@@ -1098,6 +1111,7 @@ struct PipelineCache::PrecompiledCompute {
     ComputePipeline::SerializationSupport sdata{};
     bool ok = false;
     bool waited = false; ///< the GPU thread waited for it (statistics)
+    std::unique_ptr<VariantRecord::Inputs> record; ///< GOW3_VARIANT_RECORD
 };
 
 namespace {
@@ -1227,13 +1241,23 @@ void PipelineCache::RunPrecompile(PrecompiledCompute& job) {
         const auto params = AmdGpu::GetParams(job.cs);
         job.program = std::make_unique<Program>(HwStage::Compute, SwStage::Compute, params);
         job.pools = compiler_pools.Acquire().first;
+        if (VariantRecord::RecordOn()) {
+            job.record = std::make_unique<VariantRecord::Inputs>(VariantRecord::Begin(
+                job.program->info, params.code, runtime_info, start, 0));
+        }
         job.ir.emplace(Shader::TranslateProgram(params.code, *job.pools, job.program->info,
                                                 runtime_info, profile));
+        if (job.record) {
+            VariantRecord::End(*job.record, job.program->info, nullptr);
+        }
         job.spec.emplace(job.program->info, runtime_info, profile, start);
         runtime_fault_recover = nullptr;
     }
     auto binding = start;
     auto spv = Shader::Backend::SPIRV::EmitSPIRV(profile, runtime_info, *job.ir, binding);
+    if (job.record && VariantRecord::VerifyOn()) {
+        VariantRecord::Verify(*job.record, profile, spv);
+    }
     job.ir.reset();
     compiler_pools.Recycle(std::move(job.pools));
     const auto module =
@@ -1288,7 +1312,7 @@ void PipelineCache::Adopt(PrecompiledCompute& job) {
     // user_data pointed into the job's registers: refreshed by the next lookup.
     program->info.user_data = {};
     RegisterShaderMeta(program->info, program->modules[0].spec.fetch_shader_data,
-                       program->modules[0].spec, perm_hash, 0);
+                       program->modules[0].spec, perm_hash, 0, job.record.get());
     program->info_template = std::make_unique<Shader::Info>(program->info);
     {
         std::unique_lock lock{programs_mutex};
@@ -2192,6 +2216,15 @@ bool PipelineCache::RefreshComputeKey() {
     return sel.infos[0] != nullptr;
 }
 
+/// gow3 (GOW3_VARIANT_RECORD): the inputs of the variant CompileModule translated last on this
+/// thread, for the meta its caller registers next.
+static thread_local std::optional<VariantRecord::Inputs> t_last_record;
+static const VariantRecord::Inputs* TakeLastRecord(u64 hash, size_t perm_idx) {
+    return t_last_record && t_last_record->hash == hash && t_last_record->permutation == perm_idx
+               ? &*t_last_record
+               : nullptr;
+}
+
 vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::RuntimeInfo& runtime_info,
                                               const std::span<const u32>& code, size_t perm_idx,
                                               Shader::Backend::Bindings& binding) {
@@ -2202,8 +2235,19 @@ vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::Runtim
                            ? (perm_idx ? CompileTimer::ComputeVariant : CompileTimer::ComputeShader)
                            : (perm_idx ? CompileTimer::GraphicsVariant : CompileTimer::GraphicsShader)};
 
+    auto& record = t_last_record;
+    record.reset();
+    if (VariantRecord::RecordOn()) {
+        record = VariantRecord::Begin(info, code, runtime_info, binding, perm_idx);
+    }
     const auto ir_program = Shader::TranslateProgram(code, pools, info, runtime_info, profile);
+    if (record) {
+        VariantRecord::End(*record, info, nullptr);
+    }
     auto spv = Shader::Backend::SPIRV::EmitSPIRV(profile, runtime_info, ir_program, binding);
+    if (record && VariantRecord::VerifyOn()) {
+        VariantRecord::Verify(*record, profile, spv);
+    }
     DumpShader(spv, info.pgm_hash, info.hw_stage, perm_idx, "spv");
 
     vk::ShaderModule module;
@@ -2344,7 +2388,8 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
         auto spec = Shader::StageSpecialization(new_program->info, runtime_info, profile, start);
         const auto perm_hash = HashCombine(params.hash, 0);
 
-        RegisterShaderMeta(new_program->info, spec.fetch_shader_data, spec, perm_hash, 0);
+        RegisterShaderMeta(new_program->info, spec.fetch_shader_data, spec, perm_hash, 0,
+                           TakeLastRecord(params.hash, 0));
         new_program->AddPermut(module, std::move(spec));
         new_program->info_template = std::make_unique<Shader::Info>(new_program->info);
         Program* program = new_program.get();
@@ -2402,7 +2447,8 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
         auto new_info = Shader::Info(hw_stage, sw_stage, params);
         module = CompileModule(new_info, runtime_info, params.code, perm_idx, binding);
 
-        RegisterShaderMeta(info, spec.fetch_shader_data, spec, perm_hash, perm_idx);
+        RegisterShaderMeta(info, spec.fetch_shader_data, spec, perm_hash, perm_idx,
+                           TakeLastRecord(params.hash, perm_idx));
         std::unique_lock lk{programs_mutex};
         program->AddPermut(module, std::move(spec));
     } else {

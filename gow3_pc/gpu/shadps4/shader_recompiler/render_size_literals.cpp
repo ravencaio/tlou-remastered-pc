@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
+#include "shader_recompiler/frontend/decode.h"
 #include "shader_recompiler/render_size_literals.h"
 
 namespace Shader {
@@ -52,6 +53,38 @@ u32 GameRenderSize() {
 
 std::array<u32, 4> RenderSizeLiteralWords() {
     return LiteralWords(GameRenderSize());
+}
+
+u32 WriteRenderSizeLiterals(std::span<u32> code) {
+    const u32 size = GameRenderSize();
+    if (size == Default || code.empty()) {
+        return 0; // the files hold the 1080p literals
+    }
+    const auto from = LiteralWords(Default);
+    const auto to = LiteralWords(size);
+    Gcn::GcnCodeSlice slice{code.data(), code.data() + code.size()};
+    Gcn::GcnDecodeContext decoder;
+    u32 written = 0;
+    while (!slice.atEnd()) {
+        const size_t at = slice.position() - code.data();
+        const auto inst = decoder.decodeInstruction(slice);
+        const bool literal = std::ranges::any_of(inst.src, [](const Gcn::InstOperand& src) {
+            return src.field == Gcn::OperandField::LiteralConst;
+        });
+        // A literal follows its instruction's only dword (only 32-bit encodings take one).
+        if (!literal || at + 1 >= code.size()) {
+            continue;
+        }
+        u32& word = code[at + 1];
+        for (size_t i = 0; i < from.size(); ++i) {
+            if (word == from[i]) {
+                word = to[i];
+                ++written;
+                break;
+            }
+        }
+    }
+    return written;
 }
 
 u32 RenderSizeLiterals(std::span<const u32> code) {

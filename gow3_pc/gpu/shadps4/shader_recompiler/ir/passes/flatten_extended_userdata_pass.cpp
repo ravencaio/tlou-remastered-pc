@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <cstdio>
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 #include <boost/container/flat_map.hpp>
@@ -38,6 +39,14 @@ static const u8* g_srt_codegen_start = nullptr;
 // gow3: the shader compiler and the background cache warm-up append walkers from different
 // threads.
 static std::mutex g_srt_codegen_mutex;
+// gow3 7 Dec 2026: ScratchWalkerScope (srt.h). 1 MB per thread that opens one: a few hundred
+// walkers, while a scope covers one shader's permutations.
+static thread_local u32 g_scratch_depth = 0;
+static thread_local std::unique_ptr<Xbyak::CodeGenerator> g_scratch_codegen;
+
+static Xbyak::CodeGenerator* ScratchCodegen() {
+    return g_scratch_depth ? g_scratch_codegen.get() : nullptr;
+}
 
 namespace {
 static bool SrtWalkerSignalHandler(void* context, void* fault_address);
@@ -62,7 +71,27 @@ static void RegisterSrtWalkerFaultHandler() {
 
 namespace Shader {
 
+ScratchWalkerScope::ScratchWalkerScope() {
+    if (g_scratch_depth++ == 0) {
+        if (!g_scratch_codegen) {
+            g_scratch_codegen = std::make_unique<Xbyak::CodeGenerator>(1_MB);
+        } else {
+            g_scratch_codegen->reset();
+        }
+    }
+}
+
+ScratchWalkerScope::~ScratchWalkerScope() {
+    --g_scratch_depth;
+}
+
 PFN_SrtWalker RegisterWalkerCode(const u8* ptr, size_t size) {
+    if (Xbyak::CodeGenerator* scratch = ScratchCodegen()) {
+        const auto func_addr = (PFN_SrtWalker)scratch->getCurr();
+        scratch->db(ptr, size);
+        scratch->ready();
+        return func_addr;
+    }
     std::scoped_lock lock{g_srt_codegen_mutex};
     RegisterSrtWalkerFaultHandler();
     const auto func_addr = (PFN_SrtWalker)g_srt_codegen.getCurr();
@@ -742,14 +771,17 @@ static void VisitPointer(const IR::Value& off_dw, IR::Inst* subtree, PassInfo& p
 }
 
 static void GenerateSrtProgram(Info& info, PassInfo& pass_info) {
-    Xbyak::CodeGenerator& c = g_srt_codegen;
+    Xbyak::CodeGenerator* scratch = ScratchCodegen();
+    Xbyak::CodeGenerator& c = scratch ? *scratch : g_srt_codegen;
 
     if (pass_info.srt_roots.empty()) {
         return;
     }
-    std::scoped_lock lock{g_srt_codegen_mutex};
-
-    RegisterSrtWalkerFaultHandler();
+    std::unique_lock lock{g_srt_codegen_mutex, std::defer_lock};
+    if (!scratch) {
+        lock.lock();
+        RegisterSrtWalkerFaultHandler();
+    }
 
     info.srt_info.walker_func = c.getCurr<PFN_SrtWalker>();
     pass_info.dst_off_dw = NUM_USER_DATA_REGS;

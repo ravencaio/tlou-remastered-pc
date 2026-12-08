@@ -180,6 +180,29 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     // ~270 MiB more video memory and ~14 GB more committed system memory (5.9 vs 20 GB private),
     // which on a 16 GB PC ran out (std::bad_alloc, GitHub #177's world load). The cost: shaders
     // first used in play are prepared then (short hitches). GOW3_ON_DEMAND_PIPELINES=0: warm-up.
+    // gow3 6 Dec 2026 (shader preparation, vk_shader_list.h): a cache not prepared from the
+    // shipped shader list yet gets its variants translated from the game's files first.
+    {
+        bool shown = false;
+        auto last = std::chrono::steady_clock::now();
+        rasterizer->GetPipelineCache().PrepareShaders([&](u32 done, u32 total) {
+            const auto now = std::chrono::steady_clock::now();
+            if (shown && now - last < std::chrono::milliseconds(250)) {
+                return;
+            }
+            if (!shown) {
+                Gow3Overlay::SetLoadingTitle("Preparing shaders...");
+                shown = true;
+            }
+            last = now;
+            Gow3Overlay::SetLoading(true, done, total);
+            PresentLoadingFrame();
+        });
+        if (shown) {
+            Gow3Overlay::SetLoading(false, 0, 0);
+            Gow3Overlay::SetLoadingTitle(nullptr);
+        }
+    }
     const bool on_demand_default = LowVram::Enabled();
     if (on_demand_default && !std::getenv("GOW3_ON_DEMAND_PIPELINES")) {
         std::printf("GPU: low video memory mode: cached pipelines are loaded on demand, not warmed "

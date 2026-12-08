@@ -16,6 +16,19 @@ namespace Shader {
 using PFN_SrtWalker = void PS4_SYSV_ABI (*)(const u32* /*user_data*/, u32* /*flat_dst*/);
 PFN_SrtWalker RegisterWalkerCode(const u8* ptr, size_t size);
 
+/// gow3 7 Dec 2026: while one is alive on a thread, the walkers that thread generates or
+/// registers go to a buffer of its own, reused once the outermost scope ends, instead of the
+/// shared code buffer (32 MB, never freed). For walkers that never run and are only serialized:
+/// variant replays (the variant check, the shader preparation) and metas read for a check. In the
+/// shared buffer they filled it after about 13,000 metas, and every later one threw.
+class ScratchWalkerScope {
+public:
+    ScratchWalkerScope();
+    ~ScratchWalkerScope();
+    ScratchWalkerScope(const ScratchWalkerScope&) = delete;
+    ScratchWalkerScope& operator=(const ScratchWalkerScope&) = delete;
+};
+
 struct PersistentSrtInfo {
     // Special case when fetch shader uses step rates.
     struct SrtSharpReservation {

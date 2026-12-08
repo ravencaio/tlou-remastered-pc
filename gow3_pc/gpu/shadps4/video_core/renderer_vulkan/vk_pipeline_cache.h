@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <future>
 #include <mutex>
+#include <optional>
 #include <functional>
 #include <string>
 #include <vector>
@@ -97,6 +98,10 @@ union Regs;
 }
 
 namespace Vulkan {
+
+namespace VariantRecord {
+struct Inputs;
+}
 
 /// gow3: state of one graphics/compute pipeline selection. The GPU thread owns one
 /// (PipelineCache::sel); draw-preparation workers use their own with their register copies.
@@ -233,6 +238,12 @@ public:
     /// gow3 statistics: sizes of the cache's maps (growth over time).
     std::string DebugSizes() const;
 
+    /// gow3 6 Dec 2026 (shader preparation, vk_shader_list.h): before the warm-up, at a cache
+    /// not prepared from the shipped shader list yet, translates its variants from the game's
+    /// files into the cache and stores its pipeline keys. `progress(done, total)` is called
+    /// from this thread while it works. Nothing to do: returns at once.
+    void PrepareShaders(const std::function<void(u32, u32)>& progress);
+
 private:
     struct PrecompiledCompute;
     void RunPrecompile(PrecompiledCompute& job);
@@ -267,6 +278,10 @@ private:
     void FinishCompilations();
     void SeedWorkerCaches();
     bool CheckCacheProfile();
+    std::optional<bool> cache_profile_checked; ///< CheckCacheProfile's answer (it runs once)
+    /// GOW3_SHADER_LIST_EXPORT=<file> (with GOW3_VARIANT_CHECK_CACHE=1): the cache's recorded
+    /// variants, pipeline keys and warm-up order written as a shader list (vk_shader_list.h).
+    void ExportShaderList(const std::vector<VariantRecord::Inputs>& variants, const char* path);
     struct BackgroundWarmup;
     struct WarmStage;
     void ReadWarmEntries(BackgroundWarmup& warm);
@@ -279,6 +294,9 @@ private:
     /// this driver (a new driver, a seed cache) are compiled once so the binary is saved, and
     /// thrown away. Once per driver (the stamp blob "precompile-stamp").
     void StartPrecompile(BackgroundWarmup& warm);
+    /// gow3 6 Dec 2026 (GOW3_VARIANT_CHECK_CACHE=1): every meta with recorded translation inputs
+    /// translated again from them alone and compared with its stored binary (background thread).
+    void CheckVariantRecords();
     void RunPrecompilePass(BackgroundWarmup& warm);
     /// gow3 25 Oct 2026: the cached pipelines in order of their last use, most recent first, for
     /// the next background warm-up (vk_pipeline_serialization.cpp).

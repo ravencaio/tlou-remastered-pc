@@ -150,6 +150,7 @@ std::string ShortcutText() {
 }
 std::atomic<bool> loading{false};
 std::atomic<u32> loading_done{0}, loading_total{0};
+std::atomic<const char*> loading_title{nullptr};
 std::atomic<u32> background_done{0}, background_total{0};
 bool dirty = false; // settings changed while open: saved on close
 int requested_tab = -1; // switch on the next frame (L1/R1, Q/E, menu opened)
@@ -1564,7 +1565,8 @@ void LoadingScreen() {
                      ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
     const u32 done = loading_done, total = loading_total;
     ImGui::SetWindowFontScale(1.6f);
-    ImGui::TextUnformatted(total ? "Loading shader cache..." : "Preparing graphics...");
+    const char* title = loading_title.load();
+    ImGui::TextUnformatted(title ? title : total ? "Loading shader cache..." : "Preparing graphics...");
     ImGui::SetWindowFontScale(1.0f);
     if (total) {
         char count[64];
@@ -2073,6 +2075,10 @@ void ConfirmRestart() {
 void SetBackgroundLoading(u32 done, u32 total) {
     background_done = done;
     background_total = total;
+}
+
+void SetLoadingTitle(const char* title) {
+    loading_title = title;
 }
 
 void SetLoading(bool active, u32 done, u32 total) {

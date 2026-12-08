@@ -32,6 +32,9 @@
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
+#include "video_core/renderer_vulkan/vk_shader_list.h"
+#include "video_core/renderer_vulkan/vk_shader_locations.h"
+#include "video_core/renderer_vulkan/vk_variant_record.h"
 #include "video_core/renderer_vulkan/vk_volumetric_light.h"
 #include "video_core/renderer_vulkan/vk_warmup_inbox.h"
 
@@ -972,7 +975,8 @@ bool IsCrowdedShader(u64 pgm_hash) {
 void RegisterShaderMeta(const Shader::Info& info,
                         const std::optional<Shader::Gcn::FetchShaderData>& fetch_shader_data,
                         const Shader::StageSpecialization& spec, size_t perm_hash,
-                        size_t perm_idx) {
+                        size_t perm_idx,
+                        const VariantRecord::Inputs* inputs) {
     if (!Storage::DataBase::Instance().IsOpened()) {
         return;
     }
@@ -1030,6 +1034,11 @@ void RegisterShaderMeta(const Shader::Info& info,
         tail.Write(Serialization::UniformBarriersMagic);
         tail.Write(static_cast<u8>(Shader::Optimization::UniformBarriersOn()));
     }
+    // gow3 6 Dec 2026 (GOW3_VARIANT_RECORD): the translation inputs, after every other record
+    // (earlier builds stop at it).
+    if (inputs) {
+        VariantRecord::Write(ar, *inputs);
+    }
 
     Storage::DataBase::Instance().Save(Storage::BlobType::ShaderMeta,
                                        fmt::format("{:#018x}", perm_hash), ar.TakeOff());
@@ -1052,20 +1061,32 @@ void RegisterShaderBinary(std::vector<u32>&& spv, u64 pgm_hash, size_t perm_idx)
 
 bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
                     std::optional<Shader::Gcn::FetchShaderData>& fetch_shader_data,
-                    Shader::StageSpecialization& spec, size_t& perm_idx, u64& binary_hash) {
+                    Shader::StageSpecialization& spec, size_t& perm_idx, u64& binary_hash,
+                    VariantRecord::Inputs* inputs = nullptr, bool* has_inputs = nullptr,
+                    int* refused_at = nullptr) {
+    // gow3 7 Dec 2026: the line of a refusal, for the variant check's reasons.
+    const auto refuse = [refused_at](int line) {
+        if (refused_at) {
+            *refused_at = line;
+        }
+        return false;
+    };
     Serialization::Reader meta{ar};
+    if (has_inputs) {
+        *has_inputs = false;
+    }
 
     u32 meta_version{};
     meta.Read(meta_version);
     if (meta_version != Serialization::ShaderMetaVersion &&
         meta_version != Serialization::LegacyShaderMetaVersion) {
-        return false;
+        return refuse(__LINE__);
     }
 
     u32 binary_version{};
     meta.Read(binary_version);
     if (binary_version != Serialization::ShaderBinaryVersion) {
-        return false;
+        return refuse(__LINE__);
     }
 
     u64 perm_hash_ar{};
@@ -1107,6 +1128,14 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
         } else if (magic == Serialization::RenderSizeMagic && ar.Remaining() >= sizeof(u32)) {
             tail.Read(info.render_size_literals);
             info.render_size_record = true;
+        } else if (magic == VariantRecord::RecordMagic) {
+            // gow3 6 Dec 2026 (GOW3_VARIANT_RECORD): the translation inputs.
+            if (!VariantRecord::Read(ar, inputs)) {
+                break;
+            }
+            if (has_inputs) {
+                *has_inputs = inputs != nullptr;
+            }
         } else {
             break;
         }
@@ -1115,18 +1144,18 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
     // the other way (or before them: no record) compiles again.
     if (Serialization::ReadsCubeMap(info, spec) &&
         cube_gradients != Serialization::CubeGradientsRecord()) {
-        return false;
+        return refuse(__LINE__);
     }
     // A shader translated under the other direct memory access setting compiles again, either way.
     if (has_dma_record &&
         (dma_at_compile != 0) != EmulatorSettings.IsDirectMemoryAccessEnabled()) {
-        return false;
+        return refuse(__LINE__);
     }
     // A compute shader translated with the LDS bounds checks the other way (or before them: no
     // record) compiles again once (SharedMemoryBoundsPass, GOW3_LDS_BOUNDS).
     if (info.sw_stage == Shader::SwStage::Compute &&
         (lds_bounds != 0) != Shader::Optimization::SharedMemoryBounds(info.pgm_hash)) {
-        return false;
+        return refuse(__LINE__);
     }
     // gow3 14 Nov 2026 (#55): a compute shader translated with UniformBarrierPass the other way
     // compiles again. Metas from before the record compile again too: they were translated with
@@ -1134,7 +1163,7 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
     if (info.sw_stage == Shader::SwStage::Compute &&
         (!has_uniform_record ||
          (uniform_barriers != 0) != Shader::Optimization::UniformBarriersOn())) {
-        return false;
+        return refuse(__LINE__);
     }
 
     // WorkgroupSplit (shader_recompiler/runtime_info.h): a compute shader cached before the split
@@ -1145,28 +1174,28 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
         const auto& cs = spec.runtime_info.hw.cs;
         const bool would_split = Shader::WorkgroupSplitSize(cs.workgroup_size) && !cs.indirect;
         if (would_split && !has_tail) {
-            return false; // eligibility unknown: translated again once
+            return refuse(__LINE__); // eligibility unknown: translated again once
         }
         if (has_tail && Shader::WorkgroupSplit(info.cs_split_eligible, cs) != applied) {
-            return false;
+            return refuse(__LINE__);
         }
     }
 
     // Motion vertex shaders embed session-local buffer device addresses. They must be
     // recompiled for the current allocation, never loaded from a previous process.
     if (info.hw_stage == Shader::HwStage::Vertex && spec.runtime_info.hw.vs.motion_vectors) {
-        return false;
+        return refuse(__LINE__);
     }
     // gow3 3 Nov 2026: shaders cached with direct memory access read guest memory by address;
     // with GOW3_DIRECT_MEMORY_ACCESS=0 they are compiled again without it (the cache holds no
     // trace of the setting, so turning it off in the launcher changed nothing).
     if (info.uses_dma && !EmulatorSettings.IsDirectMemoryAccessEnabled()) {
-        return false;
+        return refuse(__LINE__);
     }
     // gow3 2 Nov 2026: the rain's alpha is scaled by the recompiler (GOW3_RAIN_SCALE); caches made
     // before that hold the original, and this small shader compiles in no time.
     if (info.pgm_hash == 0x2288df23) {
-        return false;
+        return refuse(__LINE__);
     }
 
     fetch_shader_data = spec.fetch_shader_data;
@@ -1386,7 +1415,6 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage) 
     return true;
 }
 
-namespace {
 std::filesystem::path ExecutableFolder() {
 #ifdef _WIN32
     std::wstring path(32768, L'\0');
@@ -1403,6 +1431,12 @@ std::filesystem::path ExecutableFolder() {
 #endif
 }
 
+std::filesystem::path ShippedShaderFolder() {
+    const auto folder = ExecutableFolder();
+    return folder.empty() ? folder : folder.parent_path() / "shaders";
+}
+
+namespace {
 // gow3 5 Dec 2026 (GOW3_SEED_CACHE): a shader cache shipped with the game, one pack file per GPU
 // shader profile (seed-cache/*.pack next to the executable, or in GOW3_SEED_CACHE_DIR; made by
 // tools/make_seed_cache.py). The pack whose stored profile is this GPU's is attached to the cache
@@ -1479,65 +1513,72 @@ bool AttachSeedCache(const Shader::Profile& profile) {
 } // namespace
 
 bool PipelineCache::CheckCacheProfile() {
-    if (!EmulatorSettings.IsPipelineCacheEnabled()) {
-        return false;
+    // gow3 6 Dec 2026: once per session (PrepareShaders opens the cache before the warm-up does).
+    if (cache_profile_checked) {
+        return *cache_profile_checked;
     }
-
-    Storage::DataBase::Instance().Open();
-
-    // Check if cache is compatible
-    std::vector<u8> profile_data{};
-    Storage::DataBase::Instance().Load(Storage::BlobType::ShaderProfile, "profile", profile_data);
-    if (profile_data.empty()) {
-        Storage::DataBase::Instance().FinishPreload();
-
-        profile_data.resize(sizeof(profile));
-        std::memcpy(profile_data.data(), &profile, sizeof(profile));
-        Storage::DataBase::Instance().Save(Storage::BlobType::ShaderProfile, "profile",
-                                           std::move(profile_data));
-        return AttachSeedCache(profile); // a new cache: the seed's shaders, if any
-    }
-    if (profile_data.size() != sizeof(Shader::Profile)) {
-        LOG_WARNING(Render, "Pipeline cache profile has unexpected size ({} != {})",
-                    profile_data.size(), sizeof(Shader::Profile));
-    }
-    Shader::Profile cached_profile{};
-    if (profile_data.size() == sizeof(Shader::Profile)) {
-        std::memcpy(&cached_profile, profile_data.data(), sizeof(cached_profile));
-    }
-    if (profile_data.size() != sizeof(Shader::Profile) || cached_profile != profile) {
-        // gow3: upstream closed the cache for the session here, so it was never rewritten
-        // and every later session compiled every shader again (stutters on each new area).
-        // Start a fresh cache for this build and GPU instead.
-        LOG_WARNING(Render, "Pipeline cache isn't compatible with current system: rebuilding it");
-        // gow3 21 Oct 2026: a profile of the same build but another GPU (hybrid laptops) is kept
-        // aside instead, and this GPU's own cache comes back if it was kept (SwapCache).
-        if (profile_data.size() == sizeof(Shader::Profile)) {
-            const bool restored = Storage::DataBase::Instance().SwapCache(
-                [&](const std::vector<u8>& data) {
-                    Shader::Profile stored{};
-                    if (data.size() != sizeof(stored)) {
-                        return false;
-                    }
-                    std::memcpy(&stored, data.data(), sizeof(stored));
-                    return stored == profile;
-                });
-            if (restored) {
-                AttachSeedCache(profile);
-                return true;
-            }
-        } else {
-            Storage::DataBase::Instance().Clear();
+    cache_profile_checked = [this]() -> bool {
+        if (!EmulatorSettings.IsPipelineCacheEnabled()) {
+            return false;
         }
-        Storage::DataBase::Instance().FinishPreload();
-        profile_data.resize(sizeof(profile));
-        std::memcpy(profile_data.data(), &profile, sizeof(profile));
-        Storage::DataBase::Instance().Save(Storage::BlobType::ShaderProfile, "profile",
-                                           std::move(profile_data));
-        return AttachSeedCache(profile);
-    }
-    AttachSeedCache(profile);
-    return true;
+
+        Storage::DataBase::Instance().Open();
+
+        // Check if cache is compatible
+        std::vector<u8> profile_data{};
+        Storage::DataBase::Instance().Load(Storage::BlobType::ShaderProfile, "profile", profile_data);
+        if (profile_data.empty()) {
+            Storage::DataBase::Instance().FinishPreload();
+
+            profile_data.resize(sizeof(profile));
+            std::memcpy(profile_data.data(), &profile, sizeof(profile));
+            Storage::DataBase::Instance().Save(Storage::BlobType::ShaderProfile, "profile",
+                                               std::move(profile_data));
+            return AttachSeedCache(profile); // a new cache: the seed's shaders, if any
+        }
+        if (profile_data.size() != sizeof(Shader::Profile)) {
+            LOG_WARNING(Render, "Pipeline cache profile has unexpected size ({} != {})",
+                        profile_data.size(), sizeof(Shader::Profile));
+        }
+        Shader::Profile cached_profile{};
+        if (profile_data.size() == sizeof(Shader::Profile)) {
+            std::memcpy(&cached_profile, profile_data.data(), sizeof(cached_profile));
+        }
+        if (profile_data.size() != sizeof(Shader::Profile) || cached_profile != profile) {
+            // gow3: upstream closed the cache for the session here, so it was never rewritten
+            // and every later session compiled every shader again (stutters on each new area).
+            // Start a fresh cache for this build and GPU instead.
+            LOG_WARNING(Render, "Pipeline cache isn't compatible with current system: rebuilding it");
+            // gow3 21 Oct 2026: a profile of the same build but another GPU (hybrid laptops) is kept
+            // aside instead, and this GPU's own cache comes back if it was kept (SwapCache).
+            if (profile_data.size() == sizeof(Shader::Profile)) {
+                const bool restored = Storage::DataBase::Instance().SwapCache(
+                    [&](const std::vector<u8>& data) {
+                        Shader::Profile stored{};
+                        if (data.size() != sizeof(stored)) {
+                            return false;
+                        }
+                        std::memcpy(&stored, data.data(), sizeof(stored));
+                        return stored == profile;
+                    });
+                if (restored) {
+                    AttachSeedCache(profile);
+                    return true;
+                }
+            } else {
+                Storage::DataBase::Instance().Clear();
+            }
+            Storage::DataBase::Instance().FinishPreload();
+            profile_data.resize(sizeof(profile));
+            std::memcpy(profile_data.data(), &profile, sizeof(profile));
+            Storage::DataBase::Instance().Save(Storage::BlobType::ShaderProfile, "profile",
+                                               std::move(profile_data));
+            return AttachSeedCache(profile);
+        }
+        AttachSeedCache(profile);
+        return true;
+    }();
+    return *cache_profile_checked;
 }
 
 void PipelineCache::WarmUp(const std::function<void(u32, u32)>& progress) {
@@ -2120,6 +2161,460 @@ void PipelineCache::PumpWarmUp() {
     Gow3Overlay::SetBackgroundLoading(0, 0);
     Storage::DataBase::Instance().FinishPreload();
     StartPrecompile(warm);
+    CheckVariantRecords();
+}
+
+void PipelineCache::CheckVariantRecords() {
+    const char* env = std::getenv("GOW3_VARIANT_CHECK_CACHE");
+    if (!env || (env[0] != '1' && env[0] != '2')) {
+        return;
+    }
+    // 2: only which metas have usable recorded inputs (no replay).
+    const bool count_only = env[0] == '2';
+    std::thread([this, count_only] {
+        auto& db = Storage::DataBase::Instance();
+        std::vector<std::string> names;
+        db.ForEachBlobName(Storage::BlobType::ShaderMeta,
+                           [&](const std::string& name) { names.push_back(name); });
+        u32 metas = 0, with_inputs = 0, identical = 0, no_binary = 0, failed = 0, reported = 0;
+        std::unordered_map<u64, u64> code_by_hash; // pgm hash -> XXH3 of its recorded code
+        u32 code_conflicts = 0;
+        // GOW3_VARIANT_CODE_DUMP=<file>: each recorded code once (u64 hash, u32 stage, u32 words,
+        // the words), for tools/tlou_shader_locations.py --codes.
+        std::FILE* code_dump = nullptr;
+        if (const char* dump = std::getenv("GOW3_VARIANT_CODE_DUMP")) {
+            code_dump = std::fopen(dump, "wb");
+        }
+        std::unordered_set<u64> dumped;
+        std::map<int, u32> refused; // LoadShaderMeta's line, -1 no inputs, -2 exception
+        const bool from_files = ShaderLocations::Available();
+        const char* export_path = std::getenv("GOW3_SHADER_LIST_EXPORT");
+        std::vector<VariantRecord::Inputs> exported;
+        u32 file_identical = 0, file_failed = 0, file_missing = 0, file_other_code = 0;
+        u32 file_reported = 0;
+        double file_seconds = 0;
+        const auto start = std::chrono::steady_clock::now();
+        for (const auto& name : names) {
+            // The walkers of the meta read here and of its replays never run (srt.h).
+            Shader::ScratchWalkerScope scratch_walkers;
+            std::vector<u8> blob;
+            db.Load(Storage::BlobType::ShaderMeta, name, blob);
+            if (blob.empty()) {
+                continue;
+            }
+            ++metas;
+            Program program;
+            Shader::StageSpecialization spec{};
+            spec.info = &program.info;
+            size_t perm_idx{};
+            u64 binary_hash{};
+            VariantRecord::Inputs inputs;
+            bool has_inputs = false;
+            try {
+                Serialization::Archive ar{std::move(blob)};
+                std::optional<Shader::Gcn::FetchShaderData> fetch;
+                int refused_at = 0;
+                if (!LoadShaderMeta(ar, program.info, fetch, spec, perm_idx, binary_hash, &inputs,
+                                    &has_inputs, &refused_at)) {
+                    ++refused[refused_at];
+                    continue;
+                }
+                if (!has_inputs) {
+                    ++refused[-1];
+                    continue;
+                }
+            } catch (...) {
+                ++refused[-2];
+                continue;
+            }
+            ++with_inputs;
+            if (export_path) {
+                exported.push_back(inputs);
+            }
+            const u64 code_hash = XXH3_64bits(inputs.code.data(), inputs.code.size() * sizeof(u32));
+            if (const auto [it, added] = code_by_hash.try_emplace(inputs.hash, code_hash);
+                !added && it->second != code_hash) {
+                ++code_conflicts;
+            }
+            if (code_dump && dumped.insert(inputs.hash ^ code_hash).second) {
+                const u32 stage = u32(inputs.hw_stage), words = u32(inputs.code.size());
+                std::fwrite(&inputs.hash, sizeof(u64), 1, code_dump);
+                std::fwrite(&stage, sizeof(u32), 1, code_dump);
+                std::fwrite(&words, sizeof(u32), 1, code_dump);
+                std::fwrite(inputs.code.data(), sizeof(u32), words, code_dump);
+            }
+            if (count_only) {
+                continue;
+            }
+            std::vector<u32> stored;
+            db.Load(Storage::BlobType::ShaderBinary,
+                    Serialization::ShaderBinaryName(inputs.hash, perm_idx), stored);
+            if (stored.empty()) {
+                ++no_binary;
+                continue;
+            }
+            const char* error = nullptr;
+            const auto replayed = VariantRecord::Replay(inputs, profile, error);
+            if (!error && replayed == stored) {
+                ++identical;
+            } else {
+                ++failed;
+                if (reported++ < 30) {
+                    std::printf("Variant check: shader %016llx permutation %zu: %s\n",
+                                static_cast<unsigned long long>(inputs.hash), perm_idx,
+                                error ? error : "another binary");
+                }
+            }
+            if (!from_files) {
+                continue;
+            }
+            // The same translation with the code read from the game's files
+            // (GOW3_SHADER_LOCATIONS, vk_shader_locations.h) instead of the recorded code.
+            const auto read_start = std::chrono::steady_clock::now();
+            const char* file_error = nullptr;
+            auto file_code = ShaderLocations::Code(inputs.hash, file_error);
+            file_seconds +=
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - read_start)
+                    .count();
+            if (file_code.empty()) {
+                ++file_missing;
+                if (file_reported++ < 30) {
+                    std::printf("Variant check: shader %016llx from the game files: %s\n",
+                                static_cast<unsigned long long>(inputs.hash), file_error);
+                }
+                continue;
+            }
+            if (file_code != inputs.code) {
+                ++file_other_code;
+                if (file_reported++ < 30) {
+                    size_t first = 0;
+                    while (first < std::min(file_code.size(), inputs.code.size()) &&
+                           file_code[first] == inputs.code[first]) {
+                        ++first;
+                    }
+                    std::printf("Variant check: shader %016llx: the game files' code differs from "
+                                "the recorded one (%zu and %zu dwords, first difference at %zu)\n",
+                                static_cast<unsigned long long>(inputs.hash), file_code.size(),
+                                inputs.code.size(), first);
+                }
+            }
+            auto from_file = inputs;
+            from_file.code = std::move(file_code);
+            const char* replay_error = nullptr;
+            const auto file_replayed = VariantRecord::Replay(from_file, profile, replay_error);
+            if (!replay_error && file_replayed == stored) {
+                ++file_identical;
+            } else {
+                ++file_failed;
+            }
+        }
+        if (code_dump) {
+            std::fclose(code_dump);
+        }
+        if (export_path && *export_path) {
+            ExportShaderList(exported, export_path);
+        }
+        if (from_files) {
+            std::printf("Variant check from the game files: %u translated identical, %u "
+                        "different, %u not found, %u with code other than the recorded one; "
+                        "reading %.1f s\n",
+                        file_identical, file_failed, file_missing, file_other_code, file_seconds);
+        }
+        for (const auto& [line, n] : refused) {
+            std::printf("Variant check: %u metas left out (%s %d)\n", n,
+                        line == -1 ? "no inputs" : line == -2 ? "unreadable" : "refused at line",
+                        line);
+        }
+        std::printf("Variant check: %u metas, %u with recorded inputs: %u replayed identical, "
+                    "%u different, %u without a binary; %zu shaders, %u with two codes; %.1f s\n",
+                    metas, with_inputs, identical, failed, no_binary, code_by_hash.size(),
+                    code_conflicts,
+                    std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+        std::fflush(stdout);
+    }).detach();
+}
+
+namespace {
+/// The build's layouts a shader list's records and keys are stored in (vk_shader_list.h).
+u64 ShaderListLayout() {
+    const u64 parts[] = {sizeof(Shader::RuntimeInfo),
+                         sizeof(Shader::Backend::Bindings),
+                         sizeof(AmdGpu::Buffer),
+                         sizeof(Shader::Gcn::VertexAttribute),
+                         sizeof(GraphicsPipelineKey),
+                         sizeof(ComputePipelineKey),
+                         Serialization::PipelineKeyVersion};
+    return XXH3_64bits(parts, sizeof(parts));
+}
+
+/// The shader stages (permutation hashes, the metas' names) a stored pipeline key combines.
+bool KeyStages(const std::vector<u8>& blob, std::vector<u64>& stages) {
+    stages.clear();
+    try {
+        Serialization::Archive ar{std::vector<u8>{blob}};
+        Serialization::Reader r{ar};
+        u32 version{}, kind{};
+        r.Read(version);
+        r.Read(kind);
+        if (version != Serialization::PipelineKeyVersion) {
+            return false;
+        }
+        if (kind == 0) {
+            GraphicsPipelineKey key{};
+            key.Deserialize(ar);
+            for (const auto hash : key.stage_hashes) {
+                if (hash) {
+                    stages.push_back(hash);
+                }
+            }
+        } else {
+            ComputePipelineKey key{};
+            key.Deserialize(ar);
+            stages.push_back(key.value);
+        }
+    } catch (...) {
+        return false;
+    }
+    return !stages.empty();
+}
+} // namespace
+
+void PipelineCache::ExportShaderList(const std::vector<VariantRecord::Inputs>& variants,
+                                     const char* path) {
+    auto& db = Storage::DataBase::Instance();
+    ShaderList::List list;
+    std::unordered_set<u64> listed; // permutation hashes
+    for (const auto& inputs : variants) {
+        ShaderList::Listed entry;
+        entry.inputs = inputs;
+        entry.inputs.code.clear();
+        entry.code_words = u32(inputs.code.size());
+        listed.insert(HashCombine(inputs.hash, u64(inputs.permutation)));
+        list.variants.push_back(std::move(entry));
+    }
+    std::ranges::sort(list.variants, [](const auto& a, const auto& b) {
+        return std::pair{a.inputs.hash, a.inputs.permutation} <
+               std::pair{b.inputs.hash, b.inputs.permutation};
+    });
+    std::vector<std::string> names;
+    db.ForEachBlobName(Storage::BlobType::PipelineKey,
+                       [&](const std::string& name) { names.push_back(name); });
+    std::ranges::sort(names);
+    u32 left_out = 0;
+    std::vector<u64> stages;
+    for (const auto& name : names) {
+        std::vector<u8> blob;
+        db.Load(Storage::BlobType::PipelineKey, name, blob);
+        // Only pipelines whose every stage is a listed variant.
+        if (blob.empty() || !KeyStages(blob, stages) ||
+            !std::ranges::all_of(stages, [&](u64 hash) { return listed.contains(hash); })) {
+            ++left_out;
+            continue;
+        }
+        list.keys.emplace_back(name, std::move(blob));
+    }
+    if (db.Exists(Storage::BlobType::ShaderProfile, "warmup-order")) {
+        db.Load(Storage::BlobType::ShaderProfile, "warmup-order", list.warmup_order);
+    }
+    const bool written = ShaderList::Write(std::filesystem::path{path}, list, ShaderListLayout());
+    std::printf("Shader list: %zu variants, %zu pipeline keys (%u left out: a stage without "
+                "recorded inputs), warm-up order of %zu bytes %s %s\n",
+                list.variants.size(), list.keys.size(), left_out, list.warmup_order.size(),
+                written ? "written to" : "NOT written to", path);
+    std::fflush(stdout);
+}
+
+void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress) {
+    const char* env = std::getenv("GOW3_SHADER_PREP");
+    if ((env && env[0] == '0' && !env[1]) || !EmulatorSettings.IsPipelineCacheEnabled()) {
+        return;
+    }
+    std::filesystem::path path;
+    if (const char* list_env = std::getenv("GOW3_SHADER_LIST"); list_env && *list_env) {
+        path = list_env;
+    } else {
+        const auto folder = ShippedShaderFolder();
+        if (folder.empty()) {
+            return;
+        }
+        path = folder / "tlou_shader_list.bin";
+    }
+    std::error_code fs_error;
+    if (!std::filesystem::is_regular_file(path, fs_error)) {
+        return;
+    }
+    CheckCacheProfile();
+    auto& db = Storage::DataBase::Instance();
+    if (!db.IsOpened()) {
+        return;
+    }
+    const auto started = std::chrono::steady_clock::now();
+    ShaderList::List list;
+    u64 id{};
+    std::string error;
+    if (!ShaderList::Read(path, ShaderListLayout(), list, id, error)) {
+        std::printf("Shader preparation: %s: %s\n", path.string().c_str(), error.c_str());
+        std::fflush(stdout);
+        return;
+    }
+    const std::vector<u8> stamp(reinterpret_cast<const u8*>(&id),
+                                reinterpret_cast<const u8*>(&id) + sizeof(id));
+    if (db.Exists(Storage::BlobType::ShaderProfile, "shader-list")) {
+        std::vector<u8> prepared;
+        db.Load(Storage::BlobType::ShaderProfile, "shader-list", prepared);
+        if (prepared == stamp) {
+            std::printf("Shader preparation: nothing to do (this cache was prepared from %s)\n",
+                        path.filename().string().c_str());
+            std::fflush(stdout);
+            return;
+        }
+    }
+    if (!ShaderLocations::Available()) {
+        std::printf("Shader preparation: no shader location index; the shaders compile when the "
+                    "game first uses them\n");
+        std::fflush(stdout);
+        return;
+    }
+
+    // One job per shader: its permutations in order, the first one's info written in every meta
+    // (as a session writes them: the program's info, vk_pipeline_cache.cpp PublishShaders).
+    std::map<u64, std::vector<const ShaderList::Listed*>> by_hash;
+    for (const auto& entry : list.variants) {
+        by_hash[entry.inputs.hash].push_back(&entry);
+    }
+    std::vector<u64> hashes;
+    u32 total = 0, cached = 0;
+    for (auto& [hash, entries] : by_hash) {
+        std::ranges::sort(entries, {}, [](const auto* e) { return e->inputs.permutation; });
+        // A shader the cache already has keeps its own permutations: the listed ones may be
+        // numbered otherwise, and its pipelines name them by number.
+        if (db.Exists(Storage::BlobType::ShaderMeta, fmt::format("{:#018x}", HashCombine(hash, 0)))) {
+            cached += u32(entries.size());
+            continue;
+        }
+        hashes.push_back(hash);
+        total += u32(entries.size());
+    }
+    std::atomic<size_t> next{0};
+    std::atomic<u32> done{0}, failed{0};
+    std::mutex written_mutex;
+    std::unordered_set<u64> written; // permutation hashes
+    std::atomic<u32> reported{0};
+    const auto work = [&] {
+        Common::SetCurrentThreadName("ShaderPrep");
+        for (size_t i; (i = next.fetch_add(1)) < hashes.size();) {
+            const u64 hash = hashes[i];
+            const auto& entries = by_hash[hash];
+            // The walkers of this shader's replays are only written into its metas (srt.h); the
+            // first permutation's, kept in program_info, until the last meta is written.
+            Shader::ScratchWalkerScope scratch_walkers;
+            const char* why = nullptr;
+            const auto code = ShaderLocations::Code(hash, why);
+            std::optional<Shader::Info> program_info;
+            size_t perm = 0;
+            for (; perm < entries.size(); ++perm) {
+                const auto& listed = *entries[perm];
+                if (listed.inputs.permutation != perm) {
+                    why = "its permutations are not numbered from 0";
+                    break;
+                }
+                if (code.empty() || code.size() != listed.code_words) {
+                    why = why ? why : "the game files' code has another length";
+                    break;
+                }
+                VariantRecord::Inputs inputs = listed.inputs;
+                inputs.code = code;
+                VariantRecord::Replayed out;
+                auto spv = VariantRecord::Replay(inputs, profile, why, &out);
+                if (spv.empty() || !out.spec) {
+                    why = why ? why : "no translation";
+                    break;
+                }
+                if (perm == 0) {
+                    program_info = std::move(*out.info);
+                } else if (out.info->sw_stage == Shader::SwStage::Compute) {
+                    program_info->cs_split_eligible = out.info->cs_split_eligible;
+                }
+                program_info->user_data = {};
+                if (perm != 0) {
+                    program_info->flattened_ud_buf = inputs.flat;
+                }
+                Shader::StageSpecialization spec = std::move(*out.spec);
+                spec.info = &*program_info;
+                const u64 perm_hash = HashCombine(hash, u64(perm));
+                RegisterShaderBinary(std::move(spv), hash, perm);
+                RegisterShaderMeta(*program_info, spec.fetch_shader_data, spec, perm_hash, perm,
+                                   VariantRecord::RecordOn() ? &inputs : nullptr);
+                {
+                    std::scoped_lock lock{written_mutex};
+                    written.insert(perm_hash);
+                }
+                ++done;
+            }
+            if (perm < entries.size()) {
+                failed += u32(entries.size() - perm);
+                done += u32(entries.size() - perm);
+                if (reported.fetch_add(1) < 20) {
+                    std::printf("Shader preparation: shader %016llx permutation %zu: %s\n",
+                                static_cast<unsigned long long>(hash), perm,
+                                why ? why : "failed");
+                }
+            }
+        }
+    };
+    const u32 threads = std::clamp(std::thread::hardware_concurrency(), 3u, 64u) - 2u;
+    std::vector<std::thread> workers;
+    for (u32 t = 0; t < threads && t < hashes.size(); ++t) {
+        workers.emplace_back(work);
+    }
+    if (!workers.empty()) {
+        progress(0, total);
+    }
+    while (done.load() < total) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        progress(done.load(), total);
+    }
+    for (auto& worker : workers) {
+        worker.join();
+    }
+    const double translate_seconds =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+
+    // The listed pipelines whose every stage was prepared now (a cache's own are kept).
+    u32 keys = 0;
+    std::vector<u64> stages;
+    for (const auto& [name, blob] : list.keys) {
+        if (!KeyStages(blob, stages) ||
+            !std::ranges::all_of(stages, [&](u64 hash) { return written.contains(hash); }) ||
+            db.Exists(Storage::BlobType::PipelineKey, name)) {
+            continue;
+        }
+        db.Save(Storage::BlobType::PipelineKey, name, std::vector<u8>{blob});
+        ++keys;
+    }
+    if (keys) {
+        // Their pipeline binaries are made by the precompile (StartPrecompile).
+        db.Remove(Storage::BlobType::ShaderProfile, std::string{PrecompileStampName});
+    }
+    if (!list.warmup_order.empty() && !db.Exists(Storage::BlobType::ShaderProfile, "warmup-order")) {
+        db.Save(Storage::BlobType::ShaderProfile, "warmup-order",
+                std::vector<u8>{list.warmup_order});
+    }
+    if (done.load() > failed.load() || hashes.empty()) {
+        db.Save(Storage::BlobType::ShaderProfile, "shader-list", std::vector<u8>{stamp});
+    }
+    db.Flush(std::chrono::seconds(120));
+    if (done.load() > failed.load() || keys) {
+        cache_profile_checked = true; // the warm-up has a cache to load now
+    }
+    std::printf("Shader preparation: %u variants of %zu shaders translated from the game files "
+                "(%u failed, %u already cached) and %u pipeline keys stored from %s in %.1f s "
+                "(translation %.1f s, %u threads)\n",
+                done.load() - failed.load(), hashes.size(), failed.load(), cached, keys,
+                path.filename().string().c_str(),
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
+                translate_seconds, threads);
+    std::fflush(stdout);
 }
 
 namespace {

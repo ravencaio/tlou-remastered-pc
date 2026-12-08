@@ -89,6 +89,9 @@ static bool IsTypedBufferLoad(const Gcn::GcnInst& inst) {
 const u32* GetFetchShaderCode(const Info& info, u32 sgpr_base) {
     const u32* code;
     std::memcpy(&code, &info.UserData()[sgpr_base], sizeof(code));
+    if (g_flatbuf_replay) [[unlikely]] {
+        ++g_replay_guest_reads; // gow3 (variant replay): the record should have the fetch shader
+    }
     return code;
 }
 

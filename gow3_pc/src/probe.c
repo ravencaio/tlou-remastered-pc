@@ -22,6 +22,7 @@
 #include "runtime_mouselook.h"
 #include "runtime_gamesettings.h"
 #include "runtime_render_settings.h"
+#include "runtime_start_task.h"
 #include "runtime_post_effects.h"
 #include "gpu/gow3gpu.h"
 #if !defined(__x86_64__) || !defined(__GNUC__)
@@ -1634,7 +1635,8 @@ static unsigned build_render_settings_stub(unsigned char *p, const RenderSetting
 static void install_render_settings(Segment *segments, uint64_t count, uint64_t size, const char *path) {
     enum { SITES = sizeof(render_settings_sites) / sizeof(render_settings_sites[0]), STUB = 512 };
     const unsigned overrides = runtime_render_settings_load(path);
-    if (!overrides) {
+    /* GOW3_START_TASK (runtime_start_task.h) shares these hooks, with or without overrides. */
+    if (!overrides && !runtime_start_task_wanted()) {
         printf("Render settings: no overrides in %s\n", path);
         return;
     }
@@ -1663,14 +1665,14 @@ static void install_render_settings(Segment *segments, uint64_t count, uint64_t 
         if (!shared[i])
             build_render_settings_stub(stubs + i * STUB, &render_settings_sites[i],
                                        (uintptr_t)(image + render_settings_sites[i].offset + render_settings_sites[i].length),
-                                       (uint64_t)(uintptr_t)runtime_render_settings_module);
+                                       (uint64_t)(uintptr_t)runtime_dc_module_loaded);
     protect(stubs, page_size, 5);
     for (unsigned i = 0; i < SITES; ++i) {
         const RenderSettingsSite *site = &render_settings_sites[i];
         if (!shared[i] && !install_jump(site->offset, site->length, stubs + i * STUB))
             puts("Render settings: a hook is out of range; the overrides may miss some modules");
     }
-    printf("Render settings: %u overrides from %s (hooks in the DC module loader%s)\n", overrides, path,
+    printf("Render settings: %u overrides from %s (hooks in the DC module loader%s)\n", overrides, path ? path : "nowhere",
            shared[0] ? ", one shared with the menu hooks" : "");
 }
 /* Post-processing switches (src/runtime_post_effects.h): a jump at the exit of the game's
@@ -2427,7 +2429,8 @@ int main(int argc, char **argv) {
     if (gpu_enabled) install_stick_boost(segments, ns, size);
     if (gpu_enabled) install_menu_exit(segments, ns, size);
     if (gpu_enabled && menu_scroll_wanted()) install_menu_scroll(segments, ns, size);
-    if (render_settings_file) install_render_settings(segments, ns, size, render_settings_file);
+    if (render_settings_file || runtime_start_task_wanted())
+        install_render_settings(segments, ns, size, render_settings_file);
     if (gpu_enabled) install_post_effects(segments, ns, size);
     runtime_gamesettings_set_image(image, size);
     if (gpu_enabled && game_hooks) {
