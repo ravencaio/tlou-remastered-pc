@@ -3415,8 +3415,12 @@ class Launcher(tk.Tk):
             canvas.create_image(self.WIDTH, 0, image=self.art, anchor="ne")
         x = 44
         canvas.create_text(x, 30, text="THE LAST OF US", anchor="nw", fill=TEXT, font=("Segoe UI Light", 32))
-        canvas.create_text(x + 2, 84, text=f"REMASTERED   ·   {self.t('subtitle')}", anchor="nw", fill=ACCENT,
-                           font=("Segoe UI Semibold", 10))
+        subtitle = canvas.create_text(x + 2, 84, text=f"REMASTERED   ·   {self.t('subtitle')}", anchor="nw",
+                                      fill=ACCENT, font=("Segoe UI Semibold", 10))
+        release = gow3_data.release_text(ROOT)
+        if release:   # the port release in use, beside the subtitle
+            canvas.create_text(canvas.bbox(subtitle)[2] + 14, 85, text=f"v{release}", anchor="nw", fill=MUTED,
+                               font=("Segoe UI", 9))
 
         panel = tk.Frame(self, bg=BG)
         panel.place(x=x, y=124, width=460)

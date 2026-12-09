@@ -26,3 +26,29 @@ def data_root(top):
     if override:
         return Path(override).expanduser()
     return top / "analysis"
+
+
+def release_text(top):
+    """The port release in use: the package's VERSION ("0.6.5"); in a source tree, tools/VERSION
+    with "-dev" and the checked-out commit ("0.6.5-dev f96a600"), or None when neither is found."""
+    try:
+        return (top / "VERSION").read_text(encoding="ascii").strip() or None
+    except (OSError, UnicodeDecodeError):
+        pass
+    try:
+        version = (top / "tools" / "VERSION").read_text(encoding="ascii").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    try:   # .git/HEAD read directly: no git process (pythonw would flash a console window)
+        head = (top / ".git" / "HEAD").read_text(encoding="ascii").strip()
+        if head.startswith("ref: "):
+            ref = head[5:]
+            ref_file = top / ".git" / ref
+            if ref_file.is_file():
+                head = ref_file.read_text(encoding="ascii").strip()
+            else:
+                packed = (top / ".git" / "packed-refs").read_text(encoding="ascii")
+                head = next(line.split()[0] for line in packed.splitlines() if line.endswith(" " + ref))
+        return f"{version}-dev {head[:7]}"
+    except (OSError, UnicodeDecodeError, StopIteration, IndexError):
+        return f"{version}-dev"

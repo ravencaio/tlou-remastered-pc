@@ -593,6 +593,7 @@ def main():
     if not game.is_dir():
         raise SystemExit(f"Game folder not found: {game} (select it in the launcher, or use "
                          f"--game <folder>)")
+    print(f"Port release {gow3_data.release_text(ROOT) or 'unknown'}", flush=True)
     update = find_update(game)
     if update:
         print(f"Game {game} (version {app_version(game)}) with its update {update} "
