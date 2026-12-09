@@ -1,6 +1,7 @@
 /* Narrow, explicit PS4 libc contracts. No automatic success stubs. */
 #define _CRT_RAND_S
 #include "runtime.h"
+#include "runtime_achievements.h"
 #include "gpu/gow3gpu.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,6 +53,7 @@ static ABI void *guest_tls_get_addr(const uint64_t *index) {
 }
 
 void runtime_start(uint64_t flags) {
+    runtime_achievements_start();
     capabilities = flags;
     if (!(flags & 1)) return;
 #ifdef _WIN32

@@ -12,7 +12,7 @@ MINGW*|MSYS*)
         command -v "$tool" >/dev/null || { echo "Need $tool from MSYS2 CLANG64 (packaging/windows/README.md)." >&2; exit 1; }
     done
     if [[ ! -f gpu/third_party/fsr-vulkan/CMakeLists.txt || ! -f gpu/third_party/imgui/imgui.h ||
-          ! -f gpu/third_party/xbyak/xbyak/xbyak.h ]]; then
+          ! -f gpu/third_party/xbyak/xbyak/xbyak.h || ! -f third_party/RecompAchievements/sdk/CMakeLists.txt ]]; then
         git submodule update --init --recursive
     fi
     for patch in gpu/patches/fsr-vulkan/*.patch; do
@@ -75,7 +75,7 @@ fi
 mkdir -p pgo
 # Submodules (git clone --recursive, or: git submodule update --init) and this port's changes
 # to FSR-Vulkan (gpu/patches/fsr-vulkan), applied to its working tree once.
-if [[ ! -f gpu/third_party/fsr-vulkan/CMakeLists.txt || ! -f gpu/third_party/imgui/imgui.h ]]; then
+if [[ ! -f gpu/third_party/fsr-vulkan/CMakeLists.txt || ! -f gpu/third_party/imgui/imgui.h || ! -f third_party/RecompAchievements/sdk/CMakeLists.txt ]]; then
     git submodule update --init --recursive
 fi
 for patch in gpu/patches/fsr-vulkan/*.patch; do
@@ -95,6 +95,11 @@ fi
 # $ORIGIN/gpu: packaged copies keep the library next to the binary without patching it.
 gpu=(-Lout/gpu -lgow3gpu -Wl,-rpath,'$ORIGIN/gpu' -Wl,-rpath,"$PWD/out/gpu" -rdynamic)
 runtime=(src/runtime*.c)
+# The achievement SDK is linked into the runtime, not the GPU shared library.
+cmake -S third_party/RecompAchievements/sdk -B out/recomp-achievements -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER="$CC" >/dev/null
+cmake --build out/recomp-achievements >/dev/null
+includes+=(-Ithird_party/RecompAchievements/sdk/include)
+gpu+=(out/recomp-achievements/librl_achievements.a -lm)
 # Third-party decoders: compiled once, without this project's -Werror policy.
 atrac9=(third_party/LibAtrac9/C/src/*.c)
 if [[ ! -f out/libatrac9.a || -n $(find third_party/LibAtrac9/C/src -newer out/libatrac9.a -name '*.c') ]]; then
@@ -125,6 +130,8 @@ if [[ ${1:-} == --test ]]; then
     out/videodec-test tests/data/tiny.h264
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -I. -Isrc tests/test_services.c -o out/services-test
     out/services-test
+    "$CC" -D_POSIX_C_SOURCE=200809L -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -Ithird_party/RecompAchievements/sdk/include tests/test_achievements.c -o out/achievements-test
+    out/achievements-test
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -I. -Isrc tests/test_http.c -o out/http-test
     out/http-test
     # Upstream 0.4.0's menu hooks (the QUIT button and the PC settings page): pure table tests,

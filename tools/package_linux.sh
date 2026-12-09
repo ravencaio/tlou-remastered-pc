@@ -179,6 +179,10 @@ for dir in gow3_pc/gpu/third_party/* gow3_pc/third_party/*; do
         cp "$file" "$licenses/$(basename -- "$dir")/"
     done
 done
+for component in rcheevos cjson; do
+    mkdir -p "$licenses/RecompAchievements/$component"
+    cp "gow3_pc/third_party/RecompAchievements/sdk/third_party/$component/LICENSE" "$licenses/RecompAchievements/$component/"
+done
 cp "$lib/LICENSE.txt" "$licenses/python/LICENSE.txt"
 # The shipped libraries' licenses: Arch's package of each (/usr/share/licenses), FFmpeg's from
 # tools/build_ffmpeg_min.sh's prefix.

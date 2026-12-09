@@ -829,6 +829,7 @@ static ABI int32_t ime_term(void) { memset(&ime,0,sizeof(ime)); return 0; }
  * <user>/trophy/trophyNN.txt (an "id time" line each) and reported back to the game; a newly
  * earned one is shown as a popup. */
 #define TROPHY_LISTS 4
+#include "runtime_achievements.h"
 static pthread_mutex_t trophy_lock=PTHREAD_MUTEX_INITIALIZER;
 static struct { int32_t ctx; int list; } trophy_contexts[8];
 static uint32_t trophy_flags[TROPHY_LISTS][4];
@@ -872,7 +873,12 @@ static ABI int32_t trophy_context(int32_t *ctx,int32_t user,uint32_t label,uint6
     printf("Runtime: trophy context %d: service label %u (list %d)\n",*ctx,label,list);
     pthread_mutex_lock(&trophy_lock);
     for (int i=0;i<8;++i) if (!trophy_contexts[i].ctx) { trophy_contexts[i].ctx=*ctx; trophy_contexts[i].list=list; break; }
-    if (list>=0) trophy_load(list);
+    if (list>=0) {
+        int first = !trophy_loaded[list];
+        trophy_load(list);
+        if (first) for (int id=0; id<128; ++id)
+            if (trophy_flags[list][id/32] & (1u<<(id%32))) runtime_achievements_trophy(list,id,1);
+    }
     pthread_mutex_unlock(&trophy_lock);
     trophy_show_list(*ctx); /* also without sceNpTrophyRegisterContext */
     return 0;
@@ -902,7 +908,10 @@ static ABI int32_t trophy_unlock(int32_t ctx,int32_t handle,int32_t id,int32_t *
     pthread_mutex_unlock(&trophy_lock);
     printf("Runtime: trophy %d of list %d %s\n",id,list,earned_now ? "earned" : list>=0 ? "unlocked again" : "ignored (no list)");
     fflush(stdout);
-    if (earned_now) gow3gpu_trophy_earned(id);
+    if (earned_now) {
+        runtime_achievements_trophy(list,id,0);
+        gow3gpu_trophy_earned(id);
+    }
     return 0;
 }
 static ABI int32_t trophy_game_info(int32_t ctx,int32_t handle,void *details,void *data) {
