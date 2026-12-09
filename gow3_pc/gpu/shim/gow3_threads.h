@@ -14,6 +14,7 @@
 #include <bit>
 #include <windows.h>
 #else
+#include <cerrno>
 #include <sched.h>
 #include <sys/resource.h>
 #include <unistd.h>
@@ -68,6 +69,49 @@ inline void MakeBackground() {
     sched_param param{};
     if (sched_setscheduler(0, SCHED_IDLE, &param) != 0) {
         setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), 19);
+    }
+}
+
+/// True when this process may lower nice values below 0 (root, or RLIMIT_NICE allowing -10).
+/// The same test as runtime_thread.c's, so the guest's and these threads' scales agree.
+inline bool CanRaisePriority() {
+    static const bool value = [] {
+        if (geteuid() == 0) {
+            return true;
+        }
+        rlimit limit{};
+        return getrlimit(RLIMIT_NICE, &limit) == 0 &&
+               (limit.rlim_cur == RLIM_INFINITY || limit.rlim_cur >= 30);
+    }();
+    return value;
+}
+
+/// Linux counterpart of the Windows GOW3_GPU_THREAD_PRIORITY: setpriority() on a thread ID
+/// changes that thread's nice value only. With permission to raise priority, "above" is nice -5
+/// and "high" nice -10 (as GOW3_GUEST_PRIORITY maps the guest's above-normal and highest
+/// threads). Without it these threads stay at nice 0 and GOW3_GUEST_PRIORITY moves the guest's
+/// normal and low threads to nice 5 and 10 instead, which keeps the same order.
+inline void ApplyGpuThreadPriority(const char* name) {
+    const char* env = std::getenv("GOW3_GPU_THREAD_PRIORITY");
+    if (!env || !*env) {
+        return;
+    }
+    const int nice_value = !std::strcmp(env, "high")    ? -10
+                           : !std::strcmp(env, "above") ? -5
+                                                        : 0;
+    if (nice_value == 0) {
+        return;
+    }
+    if (!CanRaisePriority()) {
+        std::printf("%s: priority %s kept at nice 0 (no permission to raise; the guest's normal "
+                    "threads go to nice 5 with GOW3_GUEST_PRIORITY=1)\n",
+                    name, env);
+        return;
+    }
+    if (setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), nice_value) == 0) {
+        std::printf("%s: priority %s (nice %d)\n", name, env, nice_value);
+    } else {
+        std::printf("%s: priority %s not applied: %s\n", name, env, std::strerror(errno));
     }
 }
 #endif

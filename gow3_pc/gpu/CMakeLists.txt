@@ -15,12 +15,21 @@ add_compile_options(-fmacro-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=gpu)
 
 # gow3: link-time optimization (GOW3_LTO, default on) and profile-guided optimization
 # (GOW3_PGO: off, generate = instrumented build writing into GOW3_PGO_DIR, use = build with that
-# profile). Covers gow3gpu and the static libraries linked into it. No -march: the same build
-# runs on the Steam Deck.
+# profile). Covers gow3gpu and the static libraries linked into it. Optional GOW3_MARCH (e.g.
+# ivybridge or native) tunes code generation for the local CPU.
 option(GOW3_LTO "Link-time optimization of gow3gpu" ON)
 # Linux release package (tools/package_linux.sh): no libstdc++/libgcc_s or libfmt from the
 # building system, whose newer versions are not on other distributions (Steam Deck).
 option(GOW3_PORTABLE "Static C++ runtime and header-only fmt in gow3gpu (Linux package)" OFF)
+# Off by default: a -march build only runs on CPUs with that instruction set (not portable).
+set(GOW3_MARCH "" CACHE STRING "Optional target CPU architecture (-march=...)")
+if (GOW3_MARCH)
+    add_compile_options(-march=${GOW3_MARCH} -mtune=${GOW3_MARCH})
+endif()
+if (NOT WIN32)
+    # libgow3gpu.so is DT_NEEDED by gow3-probe (never dlopen'd): avoid __tls_get_addr calls.
+    add_compile_options(-ftls-model=initial-exec)
+endif()
 set(GOW3_PGO "off" CACHE STRING "Profile-guided optimization: off, generate, use")
 set(GOW3_PGO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../pgo" CACHE PATH "Profile directory")
 if (GOW3_LTO)

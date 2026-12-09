@@ -512,19 +512,21 @@ void Scheduler::RecorderThread(std::stop_token stoken) {
     Common::SetCurrentThreadName("gow3:VkRecorder");
 #ifdef _WIN32
     Gow3Profiler::Start(GetCurrentThreadId(), "Vulkan recording thread");
-    Gow3Threads::ApplyGpuThreadPriority("Vulkan recording thread");
 #endif
+    Gow3Threads::ApplyGpuThreadPriority("Vulkan recording thread");
     while (true) {
         // Spin briefly before sleeping: the next chunk usually follows within microseconds,
         // and a sleeping recorder costs the GPU thread a wake-up syscall per kick. With few
-        // hardware threads (Steam Deck: 8) the spin would take time from guest threads.
+        // hardware threads (Steam Deck: 8) the spin would take time from guest threads; on <=4
+        // hardware threads (4C/4T) any spin directly starves a physical core.
         // gow3 26 Nov 2026: GOW3_RECORDER_SPIN_US overrides (a laptop's integrated GPU shares the
         // package's power with the cores: a spinning core can lower the GPU's clock).
         static const auto spin_time = std::chrono::microseconds([] {
             if (const char* env = std::getenv("GOW3_RECORDER_SPIN_US")) {
                 return std::clamp(std::atoi(env), 0, 2000);
             }
-            return Gow3Threads::Available() >= 12 ? 200 : 20;
+            const unsigned hw = Gow3Threads::Available();
+            return hw >= 12 ? 200 : (hw <= 4 ? 0 : 20);
         }());
         const auto spin_until = std::chrono::steady_clock::now() + spin_time;
         for (u32 spins = 1; queued_chunks.load(std::memory_order_acquire) == 0; ++spins) {

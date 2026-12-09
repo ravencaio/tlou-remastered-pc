@@ -147,14 +147,39 @@ JOB_SLEEP = [(0xC87D63, "7304", "EB04"), (0xC87D96, "741B", "9090"), (0xC873E1, 
 # call at 0xC87DAB) without looking at the queue again, and a job resumed by a counter wakes
 # nobody, so part of a frame's work could wait up to 10 ms (uneven frame starts). The wait is
 # TLOU_JOB_SLEEP_MS (default 1; 10: the game's).
+def can_raise_nice():
+    """Linux: this process may set nice values below 0 (the test of runtime_thread.c and
+    gpu/shim/gow3_threads.h)."""
+    try:
+        import resource
+        if os.geteuid() == 0:
+            return True
+        soft = resource.getrlimit(resource.RLIMIT_NICE)[0]
+        return soft == resource.RLIM_INFINITY or soft >= 30
+    except (ImportError, AttributeError, OSError, ValueError):
+        return False
+
+
 def job_sleep_wait_patch():
+    changes = []
     try:
         ms = int(os.environ.get("TLOU_JOB_SLEEP_MS", "1"))
     except ValueError:
         ms = 1
-    if not 1 <= ms <= 127 or ms == 10:
-        return []
-    return [(0xC87D9F, "BA0A000000", "BA" + ms.to_bytes(4, "little").hex().upper())]
+    if 1 <= ms <= 127 and ms != 10:
+        changes.append((0xC87D9F, "BA0A000000", "BA" + ms.to_bytes(4, "little").hex().upper()))
+    # On 4C/4T CPUs (e.g. i5-3570), 6 NdJobWorkerThreads spinning 1000 times (cmp rax, 0x3e8 at
+    # 0xC87D71) before sleeping on the condition variable starves the GPU threads. On Linux the
+    # default is 16 spins on <=4 hardware threads (the affinity mask, as the GPU library counts
+    # them); 1000 otherwise and on Windows (untested there). TLOU_JOB_SPINS=<1..1000> overrides.
+    default_spins = 16 if sys.platform.startswith("linux") and len(os.sched_getaffinity(0)) <= 4 else 1000
+    try:
+        spins = int(os.environ.get("TLOU_JOB_SPINS", str(default_spins)))
+    except ValueError:
+        spins = default_spins
+    if 1 <= spins < 1000:
+        changes.append((0xC87D71, "483DE8030000", "483D" + spins.to_bytes(4, "little").hex().upper()))
+    return changes
 # Lighter effects (TLOU_LIGHT_EFFECTS=1, off by default): the game's own render settings
 # (tools/tlou_render_settings.py) for effects that cost GPU time, turned down. The runtime writes
 # them into every area's and cutscene's settings (src/runtime_render_settings.h).
@@ -712,6 +737,12 @@ def main():
     # cores with the game's six busy job workers in some sessions, for the whole session: 33-34
     # instead of 46-47 FPS in 5 of 11 runs. Above normal: 47 FPS in 4 runs of 4.
     env.setdefault("GOW3_GPU_THREAD_PRIORITY", "above")
+    # Linux: guest thread priorities as nice values (gow3_pc/src/runtime_thread.c), on by default
+    # only when nice may go below 0 (root, or RLIMIT_NICE >= 30). Without that permission the
+    # guest's low threads go to nice 10, and host threads they create later (Frame Submission,
+    # FlipHandler, ...) inherit it and cannot come back. Windows: off (diagnostic only).
+    if sys.platform.startswith("linux") and can_raise_nice():
+        env.setdefault("GOW3_GUEST_PRIORITY", "1")
     # A game thread's write into memory the GPU is still writing waits for that GPU work itself,
     # not on the GPU command thread (which stopped drawing meanwhile): 32-36 -> 41-47 FPS in the
     # bedroom (4 alternating runs, 22 Oct 2026). Sarah's hair shakes with and without it.
