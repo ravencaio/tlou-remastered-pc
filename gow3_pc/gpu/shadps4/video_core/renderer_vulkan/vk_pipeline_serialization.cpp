@@ -1247,18 +1247,21 @@ bool PipelineCache::LoadComputePipeline(Serialization::Archive& ar) {
 
     if (warmup_pool) {
         // The slot stays null until WarmUp moves the built pipeline in (the map may rehash).
+        // gow3 9 Dec 2026: compute pipelines from the stored cache (with pipeline binaries
+        // pipeline_cache starts empty at every launch: they were compiled again each time and
+        // never reached vulkan-pipelines.bin).
         warmup_pool->Push([this, key = compute_key, info = sel.infos[0], module = sel.modules[0],
                            sdata]() mutable {
             auto pipeline = std::make_unique<ComputePipeline>(instance, scheduler, desc_heap,
-                                                              profile, *pipeline_cache, key, *info,
-                                                              module, sdata, true);
+                                                              profile, StoredPipelineCache(), key,
+                                                              *info, module, sdata, true);
             std::scoped_lock lock{warmup_results_mutex};
             warmup_compute.emplace_back(key, std::move(pipeline));
             return true;
         });
     } else {
         it.value() = std::make_unique<ComputePipeline>(instance, scheduler, desc_heap, profile,
-                                                       *pipeline_cache, compute_key,
+                                                       StoredPipelineCache(), compute_key,
                                                        *sel.infos[0], sel.modules[0], sdata, true);
     }
 
@@ -2097,8 +2100,9 @@ void PipelineCache::PumpWarmUp() {
             BackgroundWarmup::Built built{graphics_key, compute_key};
             if (compute) {
                 ComputePipeline::SerializationSupport compute_data{};
+                // The stored cache: compute pipelines have no binaries (see LoadComputePipeline).
                 built.compute = std::make_unique<ComputePipeline>(
-                    instance, scheduler, desc_heap, profile, *pipeline_cache, compute_key,
+                    instance, scheduler, desc_heap, profile, StoredPipelineCache(), compute_key,
                     *infos[0], modules[0], compute_data, true);
             } else {
                 built.graphics = std::make_unique<GraphicsPipeline>(
