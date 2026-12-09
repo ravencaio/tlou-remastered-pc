@@ -210,6 +210,92 @@ static void report_cxx_throw(const EXCEPTION_POINTERS *info) {
     print_host_stack(info->ContextRecord,24);
     fflush(stderr);
 }
+/* gow3 9 Dec 2026 (#226, cutscene crash on an RTX 4070; #262 on Linux): a fault in the game's
+ * code is most often its own HALT (int 0x41 after "Job System Deadlock Detected"), raised by the
+ * watchdog thread; the stuck job is on another thread. Every other thread's stack goes to the log:
+ * host frames unwound with the unwind tables, then guest frames by their rbp chain. Each thread is
+ * suspended only while its frames are collected (addresses only: no locks), then resumed and
+ * printed, so a thread holding the CRT or loader lock cannot hang the report. */
+static DWORD WINAPI fault_report_deadline(LPVOID unused) {
+    (void)unused;
+    Sleep(15000);
+    fputs("Thread stacks: the report took more than 15 s; process ended\n",stderr);
+    TerminateProcess(GetCurrentProcess(),3);
+    return 0;
+}
+static int collect_thread_frames(const CONTEXT *c, uintptr_t *out, int max) {
+    CONTEXT ctx=*c;
+    int n=0, guest=0;
+    while (n<max) {
+        out[n++]=(uintptr_t)ctx.Rip;
+        if (image && (uintptr_t)ctx.Rip-(uintptr_t)image<0x20000000) { guest=1; break; }
+        DWORD64 image_base=0;
+        PRUNTIME_FUNCTION fn=RtlLookupFunctionEntry(ctx.Rip,&image_base,NULL);
+        if (!fn) {
+            if (n>1) return n;
+            /* A leaf function: its return address is on top of the stack. */
+            DWORD64 ret=0; SIZE_T got=0;
+            if (!ReadProcessMemory(GetCurrentProcess(),(void *)(uintptr_t)ctx.Rsp,&ret,sizeof(ret),&got) || got!=sizeof(ret)) return n;
+            ctx.Rip=ret; ctx.Rsp+=8;
+            continue;
+        }
+        PVOID handler_data=NULL; DWORD64 establisher=0;
+        RtlVirtualUnwind(UNW_FLAG_NHANDLER,image_base,ctx.Rip,fn,&ctx,&handler_data,&establisher,NULL);
+        if (!ctx.Rip) return n;
+    }
+    if (!guest) return n;
+    /* Guest code keeps frame pointers: its rbp after the host frames were unwound. */
+    uintptr_t rbp=(uintptr_t)ctx.Rbp;
+    while (n<max && rbp) {
+        uintptr_t frame[2]; SIZE_T got=0;
+        if (!ReadProcessMemory(GetCurrentProcess(),(void *)rbp,frame,sizeof(frame),&got) || got!=sizeof(frame) || frame[0]<=rbp) break;
+        out[n++]=frame[1];
+        rbp=frame[0];
+    }
+    return n;
+}
+static void dump_other_threads(void) {
+    enum { MAX_FRAMES=32 };
+    CloseHandle(CreateThread(NULL,0,fault_report_deadline,NULL,0,NULL));
+    const DWORD self=GetCurrentThreadId(), pid=GetCurrentProcessId();
+    HANDLE snap=CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD,0);
+    if (snap==INVALID_HANDLE_VALUE) { fputs("Thread stacks: no thread list\n",stderr); return; }
+    fputs("Thread stacks at the fault (guest offsets: image-relative):\n",stderr);
+    int threads=0;
+    THREADENTRY32 te={.dwSize=sizeof(te)};
+    for (BOOL ok=Thread32First(snap,&te); ok; ok=Thread32Next(snap,&te)) {
+        if (te.th32OwnerProcessID!=pid || te.th32ThreadID==self) continue;
+        HANDLE t=OpenThread(THREAD_SUSPEND_RESUME|THREAD_GET_CONTEXT|THREAD_QUERY_LIMITED_INFORMATION,FALSE,te.th32ThreadID);
+        if (!t) continue;
+        uintptr_t frames[MAX_FRAMES];
+        int count=0;
+        CONTEXT ctx={.ContextFlags=CONTEXT_CONTROL|CONTEXT_INTEGER};
+        int have=0;
+        if (SuspendThread(t)!=(DWORD)-1) {
+            if (GetThreadContext(t,&ctx)) { have=1; count=collect_thread_frames(&ctx,frames,MAX_FRAMES); }
+            ResumeThread(t);
+        }
+        char name[128]="";
+        PWSTR wide=NULL;
+        if (SUCCEEDED(GetThreadDescription(t,&wide)) && wide) {
+            WideCharToMultiByte(CP_UTF8,0,wide,-1,name,sizeof(name),NULL,NULL);
+            LocalFree(wide);
+        }
+        CloseHandle(t);
+        if (!have) { fprintf(stderr,"  thread %lu '%s': no context\n",te.th32ThreadID,name); continue; }
+        ++threads;
+        /* rcx/rdx (host calls) and rdi/rsi (guest calls): the object or lock a thread waits on. */
+        fprintf(stderr,"  thread %lu '%s': rcx=%016llx rdx=%016llx rdi=%016llx rsi=%016llx rbp=%016llx rsp=%016llx\n",
+                te.th32ThreadID,name,ctx.Rcx,ctx.Rdx,ctx.Rdi,ctx.Rsi,ctx.Rbp,ctx.Rsp);
+        char where[MAX_PATH+64];
+        for (int i=0;i<count;++i) {
+            describe_address(where,sizeof(where),frames[i]);
+            fprintf(stderr,"    #%d %s\n",i,where);
+        }
+    }
+    CloseHandle(snap);
+    fprintf(stderr,"Thread stacks: %d threads\n",threads);
+}
 static int fatal_reported;
 static LONG fatal_exception(EXCEPTION_POINTERS *info) {
     if (__atomic_exchange_n(&fatal_reported,1,__ATOMIC_ACQ_REL)) { Sleep(INFINITE); }
@@ -236,6 +322,10 @@ static LONG fatal_exception(EXCEPTION_POINTERS *info) {
         describe_address(where,sizeof(where),frame[1]);
         fprintf(stderr,"  #%d %s\n",depth,where);
         rbp=frame[0];
+    }
+    if (image && (uintptr_t)c->Rip-(uintptr_t)image<0x20000000) {
+        fflush(stderr);
+        dump_other_threads();
     }
     fflush(NULL);
     TerminateProcess(GetCurrentProcess(),3);
@@ -636,6 +726,8 @@ void runtime_exec_watch_set_reads(const uint64_t *addresses, int count) {
 }
 #endif
 #ifndef _WIN32
+static void dump_frames(ucontext_t *uc);
+static void dump_other_threads(void);
 static void fault(int sig, siginfo_t *info, void *context) {
     ucontext_t *uc = context;
     const uintptr_t rip = (uintptr_t)uc->uc_mcontext.gregs[REG_RIP];
@@ -687,6 +779,15 @@ static void fault(int sig, siginfo_t *info, void *context) {
             snprintf(line, sizeof(line), "  #%d %p\n", i, frames[i]);
         ssize_t written_=write(2, line, strlen(line)); (void)written_;
     }
+    /* gow3 8 Dec 2026 (#262, cutscenes on Bazzite): a fault in the game's code is most often its
+     * own HALT (int 0x41 after "Job System Deadlock Detected"); then the stuck thread is another
+     * one, so every thread's stack goes to the log too (Windows: dump_other_threads). */
+    if (rip - (uintptr_t)image < 0x10000000) {
+        const char head[]="Thread stacks at the fault (guest offsets: image-relative):\n";
+        { ssize_t written_=write(2,head,sizeof(head)-1); (void)written_; }
+        dump_frames(uc);
+        dump_other_threads();
+    }
     _exit(128 + sig);
 }
 #endif
@@ -702,10 +803,19 @@ static void dump_frames(ucontext_t *uc) {
     char line[] = "  tid=0000000000000000 rip=0000000000000000 image-relative=0000000000000000 host-relative=0000000000000000\n";
     uintptr_t rip=(uintptr_t)uc->uc_mcontext.gregs[REG_RIP], rbp=(uintptr_t)uc->uc_mcontext.gregs[REG_RBP];
     uint64_t tid=(uint64_t)gettid();
-    /* First argument register: the lock address when a thread waits on a futex. */
-    char arg[]="  tid=0000000000000000 rdi=0000000000000000\n";
+    /* First argument register: the lock address when a thread waits on a futex; then the
+     * thread's name (guest threads carry theirs: runtime_thread.c). */
+    char arg[64]="  tid=0000000000000000 rdi=0000000000000000 ";
     write_hex(arg+6,tid); write_hex(arg+27,(uint64_t)uc->uc_mcontext.gregs[REG_RDI]);
-    { ssize_t written_=write(2,arg,sizeof(arg)-1); (void)written_; }
+    size_t used=strlen(arg);
+    int comm=open("/proc/thread-self/comm",O_RDONLY);
+    if (comm>=0) {
+        ssize_t n=read(comm,arg+used,sizeof(arg)-used-1);
+        close(comm);
+        if (n>0) used+=(size_t)n;
+    }
+    if (used==0 || arg[used-1]!='\n') arg[used++]='\n';
+    { ssize_t written_=write(2,arg,used); (void)written_; }
     for (int depth=0; depth<24; ++depth) {
         write_hex(line+6,tid); write_hex(line+27,rip); write_hex(line+59,rip-(uintptr_t)image); write_hex(line+90,rip-exe_base);
         { ssize_t written_=write(2,line,sizeof(line)-1); (void)written_; }
@@ -717,11 +827,8 @@ static void dump_frames(ucontext_t *uc) {
     }
 }
 static void thread_dump(int sig, siginfo_t *info, void *context) { (void)sig; (void)info; dump_frames(context); }
-static void watchdog(int sig, siginfo_t *info, void *context) {
-    (void)info;
-    const char head[]="STOP: watchdog timeout; thread stacks:\n";
-    { ssize_t written_=write(2,head,sizeof(head)-1); (void)written_; }
-    dump_frames(context);
+/* Every other thread writes its own stack (SIGUSR2: thread_dump), one at a time. */
+static void dump_other_threads(void) {
     int dir=open("/proc/self/task",O_RDONLY|O_DIRECTORY);
     char buffer[4096];
     long n;
@@ -733,7 +840,15 @@ static void watchdog(int sig, siginfo_t *info, void *context) {
             if (tid>0 && tid!=self) { syscall(SYS_tgkill,getpid(),tid,SIGUSR2); usleep(20000); }
             at+=d->reclen;
         }
+    if (dir>=0) close(dir);
     usleep(100000);
+}
+static void watchdog(int sig, siginfo_t *info, void *context) {
+    (void)info;
+    const char head[]="STOP: watchdog timeout; thread stacks:\n";
+    { ssize_t written_=write(2,head,sizeof(head)-1); (void)written_; }
+    dump_frames(context);
+    dump_other_threads();
     _exit(128 + sig);
 }
 #endif
