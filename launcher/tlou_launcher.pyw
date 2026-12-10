@@ -182,6 +182,7 @@ STARTUP = [
         ("Aquecer só os 1.000 shaders mais recentes (menos RAM)", "GOW3_WARMUP_LIMIT", "1000", "0", True),
         ("Duas threads no aquecimento de shaders (NVIDIA)", "GOW3_WARMUP_THREADS", "2", "0", True),
         ("Workers de jobs ociosos esperam 1 ms (não 10)", "TLOU_JOB_SLEEP_MS", "1", "10", True),
+        ("Envios à GPU pela thread de gravação Vulkan", "GOW3_ASYNC_SUBMIT", "1", "0", True),
         # 26 Nov 2026: the game's loads go forward per loading-screen frame (gpu/shim/gow3_loading.h);
         # off: the loading screen keeps the frame limit (60 FPS: a load of 91 s instead of ~27).
         ("Telas de loading sem limite de FPS (carrega mais rápido)", "GOW3_LOADING_UNCAP", "1", "0", True),
@@ -971,6 +972,15 @@ DEBUG_TEXT = {
         'Bezczynne wątki zadań czekają 1 ms (nie 10)',
         'Простаивающие обработчики задач ждут 1 мс (не 10)',
         '待機中のジョブワーカーは1 ms待機 (10 msではなく)'),
+    'Envios à GPU pela thread de gravação Vulkan': (
+        'GPU submissions on the Vulkan recording thread',
+        'Envíos a la GPU desde el hilo de grabación de Vulkan',
+        'Envois au GPU par le thread d’enregistrement Vulkan',
+        'GPU-Übermittlungen durch den Vulkan-Aufnahme-Thread',
+        'Invii alla GPU dal thread di registrazione Vulkan',
+        'Wysyłanie do GPU przez wątek nagrywania Vulkan',
+        'Отправка в GPU из потока записи Vulkan',
+        'Vulkan記録スレッドからのGPU送信'),
     'Telas de loading sem limite de FPS (carrega mais rápido)': (
         'Loading screens without the FPS limit (faster loads)',
         'Pantallas de carga sin límite de FPS (carga más rápida)',

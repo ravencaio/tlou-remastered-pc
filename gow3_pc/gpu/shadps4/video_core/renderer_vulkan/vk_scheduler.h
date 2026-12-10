@@ -969,6 +969,17 @@ private:
     void RecorderThread(std::stop_token stoken);
 
     void SubmitExecution(SubmitInfo& info);
+    /// gow3 28 Nov 2026 (GOW3_ASYNC_SUBMIT=0: off): the Vulkan recording thread ends, submits and
+    /// replaces the command buffer when it reaches the submission in the recorded commands; the
+    /// submitting thread does not wait for it. False when this submission must be synchronous.
+    bool SubmitOnRecorder(SubmitInfo& info, u64 signal_value);
+    /// Whether the next submission may go to the recording thread (GOW3_ASYNC_SUBMIT).
+    bool AsyncSubmitEligible();
+    /// The recording thread's part of SubmitOnRecorder.
+    void RecorderSubmit(vk::CommandBuffer cmdbuf, SubmitInfo& info, u64 signal_value,
+                        u64 host_copies);
+    /// Submissions handed to the recording thread since the last synchronous one.
+    bool async_submits_queued = false;
 
     void PriorityPendingOpsThread(std::stop_token stoken);
 

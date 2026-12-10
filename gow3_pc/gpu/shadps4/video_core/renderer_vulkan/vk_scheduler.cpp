@@ -815,6 +815,14 @@ void Scheduler::AllocateWorkerCommandBuffers() {
 }
 
 void Scheduler::SubmitExecution(SubmitInfo& info) {
+    // GOW3_ASYNC_SUBMIT: submissions recorded earlier take submit_mutex on the recording thread,
+    // so a synchronous one lets the recorder finish before it takes the mutex (and waits for it
+    // below while holding it).
+    const bool async_submit = AsyncSubmitEligible();
+    if (async_submits_queued && !async_submit) {
+        SyncRecording();
+        async_submits_queued = false;
+    }
     std::unique_lock lk{submit_mutex, std::try_to_lock};
     if (!lk.owns_lock()) {
         if (count_lock_waits) {
@@ -841,6 +849,11 @@ void Scheduler::SubmitExecution(SubmitInfo& info) {
     }
 
     EndRendering();
+    if (async_submit && SubmitOnRecorder(info, signal_value)) {
+        lk.unlock();
+        PopPendingOperations();
+        return;
+    }
     if (auto* profiler = GpuProfiler::Get(); profiler && profiler->Records(this)) {
         // Until the next submission's first timestamp: mostly the GPU waiting for it.
         // GOW3_SUBMIT_STATS=1: one label per submitting call stack (which submissions leave
@@ -943,6 +956,116 @@ void Scheduler::SubmitExecution(SubmitInfo& info) {
 
     // Apply pending operations
     PopPendingOperations();
+}
+
+// gow3 28 Nov 2026 (GOW3_ASYNC_SUBMIT=0: off): with a Vulkan recording thread every submission
+// waited for it to record everything queued so far (SyncRecording) and then submitted on the
+// calling thread: at the university on horseback ~250 submissions a frame (most for compute
+// fences whose results are read back), ~6% of the draw recording thread waiting or in the
+// driver. The submission is recorded instead: the recording thread, reaching it, ends the
+// command buffer, submits it and begins the next one, while the caller goes on recording into
+// that next one. Synchronous as before for direct recording, open occlusion queries, the GPU
+// profiler and Tracy. University at 720p (CPU-bound): 43.9/43.5 vs 43.0/42.6 FPS, the draw
+// recording thread's ordered tasks 13.3% -> 9.1% of its time; walk route at 1080p (GPU-bound):
+// equal.
+bool Scheduler::AsyncSubmitEligible() {
+    static const bool enabled = [] {
+        const char* env = std::getenv("GOW3_ASYNC_SUBMIT");
+        const bool on = !(env && env[0] == '0');
+        std::printf("Scheduler: submissions %s\n",
+                    on ? "on the Vulkan recording thread (GOW3_ASYNC_SUBMIT=0: on the submitting thread)"
+                       : "on the submitting thread (GOW3_ASYNC_SUBMIT=0)");
+        return on;
+    }();
+#if TRACY_GPU_ENABLED
+    return false;
+#endif
+    if (!enabled || !IsRecordingDeferred() || GpuProfiler::Get()) {
+        return false;
+    }
+    std::scoped_lock occlusion_lock{occlusion_mutex};
+    return !occlusion_active;
+}
+
+bool Scheduler::SubmitOnRecorder(SubmitInfo& info, u64 signal_value) {
+    // Still eligible: on_submit and EndRendering ran since AsyncSubmitEligible (they record
+    // through Record and open no occlusion query).
+    if (!IsRecordingDeferred()) {
+        return false;
+    }
+    Record([this, info, signal_value, copies = host_copies_issued](vk::CommandBuffer cmdbuf) mutable {
+        RecorderSubmit(cmdbuf, info, signal_value, copies);
+    });
+    // Everything recorded from here on goes into the command buffer the recording thread begins
+    // after the submission (a new chunk: a chunk runs with the command buffer current at its
+    // start).
+    ++record_serial;
+    dynamic_state.Invalidate();
+    KickRecording(true);
+    async_submits_queued = true;
+    return true;
+}
+
+void Scheduler::RecorderSubmit(vk::CommandBuffer cmdbuf, SubmitInfo& info, u64 signal_value,
+                               u64 host_copies) {
+    // The recorder's own copies before this point have run (in order, on this thread); the copy
+    // threads' staging writes this submission reads must be done too.
+    while (host_copies_done.load(std::memory_order_acquire) < host_copies) {
+        std::this_thread::yield();
+    }
+    if (!Gow3Copy::Idle()) {
+        Gow3Copy::WaitAsync();
+    }
+    if (host_read_barrier) {
+#pragma push_macro("MemoryBarrier")
+#undef MemoryBarrier
+        const vk::MemoryBarrier to_host = {
+            .srcAccessMask = vk::AccessFlagBits::eMemoryWrite,
+            .dstAccessMask = vk::AccessFlagBits::eHostRead,
+        };
+        cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eAllCommands, vk::PipelineStageFlagBits::eHost,
+                               {}, to_host, {}, {});
+#pragma pop_macro("MemoryBarrier")
+    }
+    Check(cmdbuf.end());
+    info.AddSignal(work_semaphore.Handle(), signal_value);
+    static constexpr std::array<vk::PipelineStageFlags, 2> wait_stage_masks = {
+        vk::PipelineStageFlagBits::eAllCommands,
+        vk::PipelineStageFlagBits::eColorAttachmentOutput,
+    };
+    const vk::TimelineSemaphoreSubmitInfo timeline_si = {
+        .waitSemaphoreValueCount = info.num_wait_semas,
+        .pWaitSemaphoreValues = info.wait_ticks.data(),
+        .signalSemaphoreValueCount = info.num_signal_semas,
+        .pSignalSemaphoreValues = info.signal_ticks.data(),
+    };
+    const vk::SubmitInfo submit_info = {
+        .pNext = &timeline_si,
+        .waitSemaphoreCount = info.num_wait_semas,
+        .pWaitSemaphores = info.wait_semas.data(),
+        .pWaitDstStageMask = wait_stage_masks.data(),
+        .commandBufferCount = 1U,
+        .pCommandBuffers = &cmdbuf,
+        .signalSemaphoreCount = info.num_signal_semas,
+        .pSignalSemaphores = info.signal_semas.data(),
+    };
+    vk::Result submit_result;
+    {
+        std::scoped_lock lk{submit_mutex};
+        submit_result = instance.GetGraphicsQueue().submit(submit_info, info.fence);
+    }
+    if (submit_result == vk::Result::eErrorDeviceLost) {
+        ReportCheckpoints();
+        DumpDeviceFault(instance);
+    }
+    ASSERT_MSG(submit_result != vk::Result::eErrorDeviceLost, "Device lost during submit");
+    work_semaphore.Refresh();
+    // The next command buffer (the recorded commands that follow are for it).
+    const vk::CommandBufferBeginInfo begin_info = {
+        .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit,
+    };
+    current_cmdbuf = command_pool.Commit();
+    Check(current_cmdbuf.begin(begin_info));
 }
 
 void Scheduler::PriorityPendingOpsThread(std::stop_token stoken) {
