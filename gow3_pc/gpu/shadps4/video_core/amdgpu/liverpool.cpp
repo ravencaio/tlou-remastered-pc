@@ -3235,4 +3235,8 @@ void Liverpool::SubmitAsc(u32 gnm_vqid, std::span<const u32> acb) {
     submit_cv.notify_one();
 }
 
+bool IsComputeReleaseTask(const void* task) {
+    return task == reinterpret_cast<const void*>(&RunComputeReleaseMem);
+}
+
 } // namespace AmdGpu

@@ -145,6 +145,20 @@ public:
         return stream_buffer;
     }
 
+    /// gow3 (GOW3_SKIN_BATCH): the device address of an arena or the stream buffer by its
+    /// handle, 0 for any other buffer.
+    vk::DeviceAddress DeviceAddressOf(vk::Buffer handle) const noexcept {
+        if (handle == stream_buffer.Handle()) {
+            return stream_buffer.DeviceAddressOrZero();
+        }
+        for (const auto& arena : arenas) {
+            if (arena.Handle() == handle) {
+                return arena.DeviceAddressOrZero();
+            }
+        }
+        return 0;
+    }
+
     /// Returns minimum granularity of a sparse memory bind.
     u32 GetSparsePageShift() const noexcept {
         return block_shift;

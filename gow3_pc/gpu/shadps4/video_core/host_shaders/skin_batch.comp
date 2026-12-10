@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// gow3 10 Dec 2026 (GOW3_SKIN_BATCH=1): The Last of Us's linear blend skinning shader
+// (cs 75b23a3e, ~1,500 dispatches of 1-4 workgroups a frame, each followed by a compute queue
+// release) for a whole run of its dispatches in one. Vk_rasterizer.cpp (SkinBatch) writes one
+// entry per guest dispatch, with the device addresses of its six buffers, and one code per
+// workgroup of this shader: entry << 12 | guest workgroup << 4 | part (256 of the guest
+// workgroup's threads per part).
+//
+// The guest shader, per vertex v = workgroup * 1024 + thread, v < count (SRT dword 0):
+//   (n, at) = in[v] (u32x2, indexed); p = position[v], m = normal[v] (32_32_32 float, indexed)
+//   n times: w = weights[at], at += 4; bone = w >> 22; weight = (w & 0x3fffff) * 2^-22;
+//            rows r0, r1, r2 = bones[bone * 48 + 0/16/32] (float4 each)
+//            pos.xyz += weight * (dot(rK.xyz, p) + rK.w); nrm.xyz += weight * dot(rK.xyz, m)
+//   out[v * 24] = pos; out[v * 24 + 12] = nrm * inversesqrt(dot(nrm, nrm))
+// The operations below keep the guest's order (multiply, then add, as it compiles).
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+
+layout(local_size_x = 256) in;
+
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer Words {
+    uint w[];
+};
+// Wider loads where the address allows them: the inputs are in the constant ring, system
+// memory the GPU reads over PCIe, and one request per dword slowed the CPU's copies into it.
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer Vec4s {
+    vec4 v[];
+};
+layout(buffer_reference, std430, buffer_reference_align = 8) buffer UVec2s {
+    uvec2 v[];
+};
+
+// Pointers and sizes in the guest's slot order: in (u32x2), position, normal, weights, bones,
+// out. Sizes are the bound ranges in bytes: as on the guest's GPU, a load past the end reads 0
+// and a store past it is dropped.
+struct Entry {
+    uint64_t ptr[6];
+    uint count;
+    uint threads; // the guest workgroup size
+    uint stride[3];
+    uint size[6];
+    uint pad;
+};
+
+layout(std430, binding = 0) readonly buffer Entries { Entry entries[]; };
+layout(std430, binding = 1) readonly buffer Groups { uint groups[]; };
+
+layout(push_constant) uniform Push { uint num_groups; } push;
+
+Entry e;
+
+uint Load(uint slot, uint dword) {
+    if (dword >= (e.size[slot] >> 2)) {
+        return 0u;
+    }
+    return Words(e.ptr[slot]).w[dword];
+}
+
+void Store(uint dword, uint value) {
+    if (dword < (e.size[5] >> 2)) {
+        Words(e.ptr[5]).w[dword] = value;
+    }
+}
+
+vec3 LoadVec3(uint slot, uint dword) {
+    return vec3(uintBitsToFloat(Load(slot, dword)), uintBitsToFloat(Load(slot, dword + 1)),
+                uintBitsToFloat(Load(slot, dword + 2)));
+}
+
+void main() {
+    if (gl_WorkGroupID.x >= push.num_groups) {
+        return;
+    }
+    const uint code = groups[gl_WorkGroupID.x];
+    e = entries[code >> 12];
+    const uint thread = (code & 15u) * 256u + gl_LocalInvocationID.x;
+    if (thread >= e.threads) {
+        return;
+    }
+    const uint v = ((code >> 4) & 255u) * 1024u + thread;
+    if (v >= e.count) {
+        return;
+    }
+    const uint in_index = v * (e.stride[0] >> 2);
+    uint n, at;
+    if (e.stride[0] == 8u && (e.ptr[0] & 7ul) == 0ul && in_index + 2u <= (e.size[0] >> 2)) {
+        const uvec2 header = UVec2s(e.ptr[0]).v[v];
+        n = header.x;
+        at = header.y;
+    } else {
+        n = Load(0, in_index);
+        at = Load(0, in_index + 1);
+    }
+    const bool wide_bones = (e.ptr[4] & 15ul) == 0ul;
+    const vec3 p = LoadVec3(1, v * (e.stride[1] >> 2));
+    const vec3 m = LoadVec3(2, v * (e.stride[2] >> 2));
+    precise float pos0 = 0.0, pos1 = 0.0, pos2 = 0.0;
+    precise float nrm0 = 0.0, nrm1 = 0.0, nrm2 = 0.0;
+    for (uint i = 0; i < n; ++i) {
+        const uint w = Load(3, (at & ~3u) >> 2);
+        at += 4u;
+        precise const float weight = float(w & 0x3fffffu) * 2.3841864e-07;
+        const uint row = (w >> 22) * 12u;
+        vec4 r0, r1, r2;
+        if (wide_bones && row + 12u <= (e.size[4] >> 2)) {
+            Vec4s bones = Vec4s(e.ptr[4]);
+            r0 = bones.v[row >> 2];
+            r1 = bones.v[(row >> 2) + 1u];
+            r2 = bones.v[(row >> 2) + 2u];
+        } else {
+            r0 = uintBitsToFloat(uvec4(Load(4, row), Load(4, row + 1), Load(4, row + 2),
+                                       Load(4, row + 3)));
+            r1 = uintBitsToFloat(uvec4(Load(4, row + 4), Load(4, row + 5), Load(4, row + 6),
+                                       Load(4, row + 7)));
+            r2 = uintBitsToFloat(uvec4(Load(4, row + 8), Load(4, row + 9), Load(4, row + 10),
+                                       Load(4, row + 11)));
+        }
+        precise const float t0 = p.z * r0.z + (p.y * r0.y + (r0.x * p.x + r0.w));
+        precise const float t1 = p.z * r1.z + (p.y * r1.y + (r1.x * p.x + r1.w));
+        precise const float t2 = p.z * r2.z + (p.y * r2.y + (r2.x * p.x + r2.w));
+        precise const float u0 = m.z * r0.z + (m.y * r0.y + m.x * r0.x);
+        precise const float u1 = m.z * r1.z + (m.y * r1.y + m.x * r1.x);
+        precise const float u2 = m.z * r2.z + (m.y * r2.y + m.x * r2.x);
+        pos0 = t0 * weight + pos0;
+        pos1 = t1 * weight + pos1;
+        pos2 = t2 * weight + pos2;
+        nrm0 = u0 * weight + nrm0;
+        nrm1 = u1 * weight + nrm1;
+        nrm2 = u2 * weight + nrm2;
+    }
+    precise const float length2 = nrm2 * nrm2 + (nrm1 * nrm1 + nrm0 * nrm0);
+    const float scale = inversesqrt(length2);
+    const uint o = v * 6u;
+    Store(o, floatBitsToUint(pos0));
+    Store(o + 1, floatBitsToUint(pos1));
+    Store(o + 2, floatBitsToUint(pos2));
+    Store(o + 3, floatBitsToUint(nrm0 * scale));
+    Store(o + 4, floatBitsToUint(nrm1 * scale));
+    Store(o + 5, floatBitsToUint(nrm2 * scale));
+}

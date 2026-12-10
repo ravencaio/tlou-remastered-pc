@@ -38,6 +38,8 @@ namespace AmdGpu {
 /// gow3 diagnostics (GOW3_ASC_STATS=1, liverpool.cpp): compute programs dispatched by the
 /// asynchronous compute queues.
 bool AscStatsEnabled();
+/// gow3 (GOW3_SKIN_BATCH): a draw recording thread task is a compute queue RELEASE_MEM.
+bool IsComputeReleaseTask(const void* task);
 bool IsAscProgram(u64 address);
 
 struct PM4CmdWaitRegMem;

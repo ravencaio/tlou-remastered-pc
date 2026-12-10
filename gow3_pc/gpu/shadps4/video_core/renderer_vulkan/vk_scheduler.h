@@ -698,6 +698,14 @@ public:
     /// Sends the current execution context to the GPU and waits for it to complete.
     void Finish(std::source_location caller = std::source_location::current());
 
+    /// gow3 10 Dec 2026 (GOW3_SKIN_BATCH): called at the start of every submission, from the
+    /// submitting thread, so work a caller holds back (the rasterizer's skinning batch) is
+    /// recorded into the command buffer it belongs to. The callback checks its own thread.
+    void SetPreSubmit(void (*callback)(void*), void* context) noexcept {
+        pre_submit = callback;
+        pre_submit_context = context;
+    }
+
     /// gow3: waits for the work submitted so far but leaves the command buffer being
     /// recorded open, so a CommandBuffer() the caller holds stays valid (Finish() submits it:
     /// recording into a submitted buffer crashes AMD's driver).
@@ -980,6 +988,8 @@ private:
                         u64 host_copies);
     /// Submissions handed to the recording thread since the last synchronous one.
     bool async_submits_queued = false;
+    void (*pre_submit)(void*) = nullptr;
+    void* pre_submit_context = nullptr;
 
     void PriorityPendingOpsThread(std::stop_token stoken);
 

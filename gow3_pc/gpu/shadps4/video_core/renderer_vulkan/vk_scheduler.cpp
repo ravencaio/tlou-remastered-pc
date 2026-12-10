@@ -815,6 +815,9 @@ void Scheduler::AllocateWorkerCommandBuffers() {
 }
 
 void Scheduler::SubmitExecution(SubmitInfo& info) {
+    if (pre_submit) {
+        pre_submit(pre_submit_context);
+    }
     // GOW3_ASYNC_SUBMIT: submissions recorded earlier take submit_mutex on the recording thread,
     // so a synchronous one lets the recorder finish before it takes the mutex (and waits for it
     // below while holding it).
