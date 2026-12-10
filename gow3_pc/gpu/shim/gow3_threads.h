@@ -6,10 +6,12 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <thread>
+#include <vector>
 #ifdef _WIN32
 #include <bit>
 #include <windows.h>
@@ -35,12 +37,101 @@ inline void MakeBackground() {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
 }
 
+/// gow3 10 Dec 2026: logical processors for the GPU command, draw recording and Vulkan recording
+/// threads (GOW3_GPU_THREAD_CORES). Unpinned, The Last of Us Remastered ran at ~36 or ~43 FPS
+/// at random from one run to the next (i7-8750H + GTX 1050 Ti, university, 720p: 35.5, 36.0,
+/// 41.8); pinned to three different physical cores, 46.8-48.3 in 8 runs of 8 (2,4,6 and
+/// 6,8,10 alike). Two of them on hyperthread siblings was mostly as fast (46.4, 47.1, 39.6), so
+/// what matters is that they stop moving between cores.
+/// "auto": one logical processor on each of three physical cores of the fastest efficiency
+/// class (P-cores on hybrid Intel CPUs), skipping the core of processor 0 (where interrupts
+/// usually land), within the process affinity mask; none with fewer than 6 such cores (3 pinned
+/// threads would leave a 4-core CPU one core for the game's job workers; not measured).
+/// "<a,b,c>": these logical processors. "0" or "off": no pinning. Unset = "auto" (the default
+/// since 10 Dec 2026: 47.5, 48.4, 46.9 FPS against 36.3, 36.6, 42.2 unpinned; launcher switch
+/// "Fixar threads da GPU em núcleos").
+inline const std::vector<int>& GpuThreadCores() {
+    static const std::vector<int> cores = [] {
+        std::vector<int> out;
+        const char* env = std::getenv("GOW3_GPU_THREAD_CORES");
+        if (!env || !*env) {
+            env = "auto";
+        }
+        if (!std::strcmp(env, "0") || !std::strcmp(env, "off")) {
+            return out;
+        }
+        if (std::strcmp(env, "auto") != 0) {
+            for (const char* at = env; at && *at;) {
+                out.push_back(std::atoi(at));
+                at = std::strchr(at, ',');
+                at = at ? at + 1 : nullptr;
+            }
+            return out;
+        }
+        DWORD_PTR process = 0, system = 0;
+        if (!GetProcessAffinityMask(GetCurrentProcess(), &process, &system) || !process) {
+            return out;
+        }
+        DWORD length = 0;
+        GetLogicalProcessorInformationEx(RelationProcessorCore, nullptr, &length);
+        std::vector<char> buffer(length);
+        auto* info = reinterpret_cast<SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>(buffer.data());
+        if (!length || !GetLogicalProcessorInformationEx(RelationProcessorCore, info, &length)) {
+            return out;
+        }
+        struct Core {
+            DWORD_PTR mask;
+            int efficiency;
+        };
+        std::vector<Core> all;
+        for (DWORD offset = 0; offset < length;) {
+            const auto* entry =
+                reinterpret_cast<const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>(buffer.data() + offset);
+            const auto& group = entry->Processor.GroupMask[0];
+            const DWORD_PTR mask = group.Group == 0 ? (group.Mask & process) : 0;
+            if (mask) {
+                all.push_back({mask, entry->Processor.EfficiencyClass});
+            }
+            offset += entry->Size;
+        }
+        int best = 0;
+        for (const auto& core : all) {
+            best = std::max(best, core.efficiency);
+        }
+        std::vector<DWORD_PTR> fast;
+        for (const auto& core : all) {
+            if (core.efficiency == best) {
+                fast.push_back(core.mask);
+            }
+        }
+        if (fast.size() < 6) {
+            return out;
+        }
+        for (size_t i = (fast.front() & 1) ? 1 : 0; i < fast.size() && out.size() < 3; ++i) {
+            out.push_back(std::countr_zero(static_cast<unsigned long long>(fast[i])));
+        }
+        if (out.size() < 3) {
+            out.clear();
+        }
+        return out;
+    }();
+    return cores;
+}
+
 /// GOW3_GPU_THREAD_PRIORITY=above|high for the GPU command thread and, since 21 Oct 2026, the
 /// draw and Vulkan recording threads. At normal priority they shared cores with the guest's
 /// busy job workers in some sessions for the whole session (The Last of Us Remastered: 33-34
 /// instead of 46-47 FPS in 5 of 11 runs, these threads at ~49% of a core instead of ~67%;
-/// "above": 47 FPS in 4 runs of 4).
+/// "above": 47 FPS in 4 runs of 4). Also pins them (GpuThreadCores), in the order they start.
 inline void ApplyGpuThreadPriority(const char* name) {
+    if (const auto& cores = GpuThreadCores(); !cores.empty()) {
+        static std::atomic<size_t> next{0};
+        if (const size_t index = next.fetch_add(1); index < cores.size()) {
+            const int cpu = cores[index];
+            const bool ok = SetThreadAffinityMask(GetCurrentThread(), DWORD_PTR{1} << cpu) != 0;
+            std::printf("%s: pinned to logical processor %d%s\n", name, cpu, ok ? "" : " (FAILED)");
+        }
+    }
     const char* env = std::getenv("GOW3_GPU_THREAD_PRIORITY");
     if (!env || !*env) {
         return;

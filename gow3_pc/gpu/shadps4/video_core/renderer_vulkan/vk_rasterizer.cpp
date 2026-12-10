@@ -1775,6 +1775,8 @@ void Rasterizer::CollectRingBindings(const Shader::Info& stage, const PreparedDr
         return env && env[0] == '1';
     }();
     static std::unordered_map<u64, u64> ring_hash_bytes;
+    // Copies refused because the ring was still in use by the GPU (left to stage B).
+    static u64 ring_full_count = 0, ring_full_bytes = 0;
     if (ring_stats) {
         static auto last = std::chrono::steady_clock::now();
         if (const auto now = std::chrono::steady_clock::now(); now - last >= std::chrono::seconds(5)) {
@@ -1793,6 +1795,10 @@ void Rasterizer::CollectRingBindings(const Shader::Info& stage, const PreparedDr
             }
             std::printf("\n");
             ring_hash_bytes.clear();
+            std::printf("  ring full: %llu copies, %.1f MB left to stage B (ring %llu MiB)\n",
+                        (unsigned long long)ring_full_count, ring_full_bytes / 1e6,
+                        (unsigned long long)(ConstantRing::ConfiguredCapacity() >> 20));
+            ring_full_count = ring_full_bytes = 0;
             std::fflush(stdout);
             ring_copy_count = ring_copy_bytes = ring_repeat_count = ring_repeat_bytes = 0;
             ring_size_buckets = {};
@@ -1816,6 +1822,10 @@ void Rasterizer::CollectRingBindings(const Shader::Info& stage, const PreparedDr
         }
         const auto offset = constant_ring->Allocate(size, alignment);
         if (!offset) {
+            if (ring_stats) {
+                ++ring_full_count;
+                ring_full_bytes += size;
+            }
             return;
         }
         u8* dst = constant_ring->Data(*offset);

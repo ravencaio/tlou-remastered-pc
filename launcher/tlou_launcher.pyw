@@ -124,6 +124,7 @@ STARTUP = [
         ("Pipeline de draws", "GOW3_DRAW_PIPE", "1", "0", True),
         ("Gravação Vulkan em thread própria", "GOW3_VK_RECORD_THREAD", "1", "0", True),
         ("Prioridade alta nas threads da GPU", "GOW3_GPU_THREAD_PRIORITY", "above", "normal", True),
+        ("Fixar threads da GPU em núcleos", "GOW3_GPU_THREAD_CORES", "auto", "0", True),
         ("Prioridades das threads do jogo", "GOW3_GUEST_PRIORITY", "1", "0", True),
         ("Quadros em andamento", "GOW3_FRAMES_IN_FLIGHT", "1", "0", True),
         ("Menos esperas entre estágios", "GOW3_FEWER_DRAINS", "1", "0", True),
@@ -612,6 +613,15 @@ DEBUG_TEXT = {
         'Wysoki priorytet wątków GPU',
         'Высокий приоритет потоков GPU',
         'GPU スレッドの高優先度'),
+    'Fixar threads da GPU em núcleos': (
+        'Pin GPU threads to CPU cores',
+        'Fijar los hilos de la GPU a núcleos de CPU',
+        'Épingler les threads GPU sur des cœurs CPU',
+        'GPU-Threads auf CPU-Kerne fixieren',
+        'Fissa i thread GPU ai core della CPU',
+        'Przypnij wątki GPU do rdzeni CPU',
+        'Закрепить потоки GPU за ядрами CPU',
+        'GPU スレッドを CPU コアに固定'),
     'Prioridades das threads do jogo': (
         "Game thread priorities",
         'Prioridades de los hilos del juego',
