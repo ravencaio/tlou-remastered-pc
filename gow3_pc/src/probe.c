@@ -1422,7 +1422,7 @@ static ABI void *submit_anchored_shadows_for_view(void *view) {
         configure_lantern_shadow(point, 0);
         apply_barrel_source_color(point, white_hue);
         memcpy(point + 0x5c, shadow_fade, sizeof(shadow_fade));
-        uint32_t before, after;
+        uint32_t before = 0, after;
         if (trace_fire_shadow_selection) memcpy(&before, lights, sizeof(before));
         submit(lights, view, point, 0);
         if (trace_fire_shadow_selection) {
