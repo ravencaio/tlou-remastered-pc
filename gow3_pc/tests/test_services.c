@@ -53,6 +53,10 @@ int runtime_savedata_param(int32_t user, const char *dir, void *param) { (void)u
 int runtime_savedata_icon(int32_t user, const char *dir, char *out, size_t size) { (void)user; (void)dir; (void)out; (void)size; return -1; }
 int runtime_savedata_trash(int32_t user, const char *dir) { (void)user; (void)dir; return -1; }
 static int trophy_lists_shown, trophies_shown, trophy_last_shown=-1;
+static int trophy_events, trophy_earlier, trophy_event_list, trophy_event_id;
+void runtime_achievements_trophy(int list, int id, int earlier) {
+    ++trophy_events; trophy_earlier=earlier; trophy_event_list=list; trophy_event_id=id;
+}
 void gow3gpu_trophy_list(const char *pack, int list, const uint32_t earned[4]) { (void)pack; (void)list; (void)earned; ++trophy_lists_shown; }
 void gow3gpu_trophy_earned(int id) { ++trophies_shown; trophy_last_shown=id; }
 static char test_user[64];
@@ -166,6 +170,7 @@ int main(void) {
     assert(trophy_context(&trophy_ctx,1,0,0)==0 && trophy_handle(&trophy_hd)==0);
     assert(trophy_register(trophy_ctx,trophy_hd,0)==0);
     assert(trophy_unlock(trophy_ctx,trophy_hd,7,&platinum)==0 && trophies_shown==1 && trophy_last_shown==7);
+    assert(trophy_events==1 && !trophy_earlier && trophy_event_list==0 && trophy_event_id==7);
     assert(trophy_unlock_state(trophy_ctx,trophy_hd,flags,&count)==0 && flags[0]==1u<<7 && count==1);
     trophies_shown=0;
     { char p0[128]; trophy_file(0,p0,sizeof(p0)); remove(p0); }
@@ -174,12 +179,14 @@ int main(void) {
     assert(trophy_register(trophy_ctx,trophy_hd,0)==0 && trophy_lists_shown==1);
     assert(trophy_unlock(trophy_ctx,trophy_hd,5,&platinum)==0 && platinum==-1 && trophies_shown==1 && trophy_last_shown==5);
     assert(trophy_unlock(trophy_ctx,trophy_hd,5,&platinum)==0 && trophies_shown==1);
+    assert(trophy_events==2 && !trophy_earlier && trophy_event_list==2 && trophy_event_id==5);
     assert(trophy_unlock(trophy_ctx,trophy_hd,128,&platinum)==TROPHY_INVALID);
     assert(trophy_unlock_state(trophy_ctx,trophy_hd,flags,&count)==0 && flags[0]==1u<<5 && !flags[1] && count==1);
     /* The next start reads it back. */
     memset(trophy_flags,0,sizeof(trophy_flags)); memset(trophy_loaded,0,sizeof(trophy_loaded));
     memset(trophy_contexts,0,sizeof(trophy_contexts));
     assert(trophy_context(&trophy_ctx,1,2,0)==0);
+    assert(trophy_events==3 && trophy_earlier && trophy_event_list==2 && trophy_event_id==5);
     assert(trophy_unlock_state(trophy_ctx,trophy_hd,flags,&count)==0 && flags[0]==1u<<5 && count==1);
     char trophy_path[128];
     trophy_file(2,trophy_path,sizeof(trophy_path)); remove(trophy_path);

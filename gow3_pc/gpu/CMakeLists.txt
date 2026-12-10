@@ -15,12 +15,21 @@ add_compile_options(-fmacro-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=gpu)
 
 # gow3: link-time optimization (GOW3_LTO, default on) and profile-guided optimization
 # (GOW3_PGO: off, generate = instrumented build writing into GOW3_PGO_DIR, use = build with that
-# profile). Covers gow3gpu and the static libraries linked into it. No -march: the same build
-# runs on the Steam Deck.
+# profile). Covers gow3gpu and the static libraries linked into it. Optional GOW3_MARCH (e.g.
+# ivybridge or native) tunes code generation for the local CPU.
 option(GOW3_LTO "Link-time optimization of gow3gpu" ON)
 # Linux release package (tools/package_linux.sh): no libstdc++/libgcc_s or libfmt from the
 # building system, whose newer versions are not on other distributions (Steam Deck).
 option(GOW3_PORTABLE "Static C++ runtime and header-only fmt in gow3gpu (Linux package)" OFF)
+# Off by default: a -march build only runs on CPUs with that instruction set (not portable).
+set(GOW3_MARCH "" CACHE STRING "Optional target CPU architecture (-march=...)")
+if (GOW3_MARCH)
+    add_compile_options(-march=${GOW3_MARCH} -mtune=${GOW3_MARCH})
+endif()
+if (NOT WIN32)
+    # libgow3gpu.so is DT_NEEDED by gow3-probe (never dlopen'd): avoid __tls_get_addr calls.
+    add_compile_options(-ftls-model=initial-exec)
+endif()
 set(GOW3_PGO "off" CACHE STRING "Profile-guided optimization: off, generate, use")
 set(GOW3_PGO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../pgo" CACHE PATH "Profile directory")
 if (GOW3_LTO)
@@ -226,6 +235,7 @@ endif()
 # linked here, where CMake knows its dependencies (build.sh builds them with ninja).
 if (WIN32)
     enable_language(RC)
+    add_subdirectory(../third_party/RecompAchievements/sdk recomp-achievements EXCLUDE_FROM_ALL)
     file(GLOB GOW3_RUNTIME CONFIGURE_DEPENDS ../src/runtime*.c)
     file(GLOB GOW3_ATRAC9 CONFIGURE_DEPENDS ../third_party/LibAtrac9/C/src/*.c)
     add_library(atrac9 STATIC ${GOW3_ATRAC9})
@@ -236,7 +246,7 @@ if (WIN32)
     set_target_properties(gow3-probe PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
     target_compile_options(gow3-probe PRIVATE $<$<COMPILE_LANGUAGE:C>:-Wall -Wextra -Werror>)
     target_include_directories(gow3-probe PRIVATE .. ../src)
-    target_link_libraries(gow3-probe PRIVATE gow3gpu atrac9 onecore bcrypt ws2_32 -pthread)
+    target_link_libraries(gow3-probe PRIVATE gow3gpu atrac9 rl_achievements onecore bcrypt ws2_32 -pthread)
     # The PS4 range (64 GiB - 1 TiB) must stay free: no high-entropy ASLR for heaps and stacks.
     # The guest main thread runs on the process stack: 16 MiB, committed (no stack probes).
     target_link_options(gow3-probe PRIVATE -Wl,--disable-high-entropy-va "SHELL:-Xlinker --stack -Xlinker 16777216,16777216")
@@ -246,6 +256,10 @@ if (WIN32)
     add_executable(services-test EXCLUDE_FROM_ALL ../tests/test_services.c ../src/compat_win.c)
     target_compile_options(services-test PRIVATE -UNDEBUG)
     target_link_libraries(services-test PRIVATE winmm bcrypt -pthread)
+    add_executable(achievements-test EXCLUDE_FROM_ALL ../tests/test_achievements.c)
+    target_compile_options(achievements-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+    target_include_directories(achievements-test PRIVATE ../third_party/RecompAchievements/sdk/include)
+    target_link_libraries(achievements-test PRIVATE -pthread)
     add_executable(clocks-test EXCLUDE_FROM_ALL ../tests/test_clocks.c ../src/compat_win.c)
     set_target_properties(clocks-test PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
     target_compile_options(clocks-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)

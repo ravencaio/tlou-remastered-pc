@@ -1,0 +1,237 @@
+{
+  "format": 1,
+  "game": "tlou-remastered-pc",
+  "source": "events",
+  "achievements": [
+    {
+      "id": 1,
+      "title": "Firefly Remembrance",
+      "description": "Collect every Firefly pendant in the main story.",
+      "points": 25,
+      "event": "ps4_trophy_00_001"
+    },
+    {
+      "id": 2,
+      "title": "Comics Collection",
+      "description": "Find every comic in the main story.",
+      "points": 10,
+      "event": "ps4_trophy_00_002"
+    },
+    {
+      "id": 3,
+      "title": "Traces of the Past",
+      "description": "Collect every main-story artifact.",
+      "points": 25,
+      "event": "ps4_trophy_00_003"
+    },
+    {
+      "id": 4,
+      "title": "Lessons Learned",
+      "description": "Collect every training manual in the main story.",
+      "points": 10,
+      "event": "ps4_trophy_00_004"
+    },
+    {
+      "id": 5,
+      "title": "Nothing Left Behind",
+      "description": "Complete the main story's collectible collections.",
+      "points": 50,
+      "event": "ps4_trophy_00_005"
+    },
+    {
+      "id": 6,
+      "title": "A Tool for Every Job",
+      "description": "Craft each available item at least once.",
+      "points": 5,
+      "event": "ps4_trophy_00_006"
+    },
+    {
+      "id": 7,
+      "title": "Doors Worth Opening",
+      "description": "Open every door that requires a shiv.",
+      "points": 10,
+      "event": "ps4_trophy_00_007"
+    },
+    {
+      "id": 8,
+      "title": "Survival Training",
+      "description": "Purchase every supplement upgrade for Joel.",
+      "points": 25,
+      "event": "ps4_trophy_00_008"
+    },
+    {
+      "id": 9,
+      "title": "Workshop Complete",
+      "description": "Fully upgrade every weapon in the main story.",
+      "points": 50,
+      "event": "ps4_trophy_00_009"
+    },
+    {
+      "id": 10,
+      "title": "Taking the Time",
+      "description": "Hear every optional conversation in the main story.",
+      "points": 25,
+      "event": "ps4_trophy_00_010"
+    },
+    {
+      "id": 11,
+      "title": "A Moment of Levity",
+      "description": "Hear all of Ellie's optional jokes.",
+      "points": 25,
+      "event": "ps4_trophy_00_011"
+    },
+    {
+      "id": 12,
+      "title": "The Journey's End",
+      "description": "Finish the main story on Easy or above.",
+      "points": 10,
+      "event": "ps4_trophy_00_012",
+      "type": "win"
+    },
+    {
+      "id": 13,
+      "title": "A Hard Road",
+      "description": "Finish the main story on Normal or above.",
+      "points": 10,
+      "event": "ps4_trophy_00_013"
+    },
+    {
+      "id": 14,
+      "title": "Against the Odds",
+      "description": "Finish the main story on Hard or above.",
+      "points": 25,
+      "event": "ps4_trophy_00_014"
+    },
+    {
+      "id": 15,
+      "title": "Survivor's Journey",
+      "description": "Finish the main story on Survivor or above.",
+      "points": 50,
+      "event": "ps4_trophy_00_015"
+    },
+    {
+      "id": 16,
+      "title": "Another Journey",
+      "description": "Finish New Game Plus on Easy or above.",
+      "points": 10,
+      "event": "ps4_trophy_00_016"
+    },
+    {
+      "id": 17,
+      "title": "Prepared for More",
+      "description": "Finish New Game Plus on Normal or above.",
+      "points": 10,
+      "event": "ps4_trophy_00_017"
+    },
+    {
+      "id": 18,
+      "title": "No Easy Return",
+      "description": "Finish New Game Plus on Hard or above.",
+      "points": 25,
+      "event": "ps4_trophy_00_018"
+    },
+    {
+      "id": 19,
+      "title": "Survivor Once More",
+      "description": "Finish New Game Plus on Survivor or above.",
+      "points": 50,
+      "event": "ps4_trophy_00_019"
+    },
+    {
+      "id": 24,
+      "title": "Back to the Mall",
+      "description": "Finish Left Behind on Easy or above.",
+      "points": 5,
+      "event": "ps4_trophy_00_024",
+      "bonus": true
+    },
+    {
+      "id": 25,
+      "title": "The Way Back",
+      "description": "Finish Left Behind on Normal or above.",
+      "points": 10,
+      "event": "ps4_trophy_00_025",
+      "bonus": true
+    },
+    {
+      "id": 26,
+      "title": "A Tougher Memory",
+      "description": "Finish Left Behind on Hard or above.",
+      "points": 25,
+      "event": "ps4_trophy_00_026",
+      "bonus": true
+    },
+    {
+      "id": 27,
+      "title": "Surviving the Past",
+      "description": "Finish Left Behind on Survivor or above.",
+      "points": 50,
+      "event": "ps4_trophy_00_027",
+      "bonus": true
+    },
+    {
+      "id": 28,
+      "title": "Time Together",
+      "description": "Hear every optional conversation in Left Behind.",
+      "points": 10,
+      "event": "ps4_trophy_00_028",
+      "bonus": true
+    },
+    {
+      "id": 29,
+      "title": "Memories Collected",
+      "description": "Find every collectible in Left Behind.",
+      "points": 10,
+      "event": "ps4_trophy_00_029",
+      "bonus": true
+    },
+    {
+      "id": 30,
+      "title": "Arcade Detour",
+      "description": "Try the racing arcade machine in Left Behind.",
+      "points": 5,
+      "event": "ps4_trophy_00_030",
+      "bonus": true
+    },
+    {
+      "id": 31,
+      "title": "Flawless Fight",
+      "description": "Win the imagined arcade fight without taking a hit.",
+      "points": 10,
+      "event": "ps4_trophy_00_031",
+      "bonus": true
+    },
+    {
+      "id": 32,
+      "title": "Water Fight Winner",
+      "description": "Win the water-gun contest in Left Behind.",
+      "points": 5,
+      "event": "ps4_trophy_00_032",
+      "bonus": true
+    },
+    {
+      "id": 33,
+      "title": "Brick Contest Winner",
+      "description": "Win the brick-throwing contest in Left Behind.",
+      "points": 5,
+      "event": "ps4_trophy_00_033",
+      "bonus": true
+    },
+    {
+      "id": 48,
+      "title": "Grounded Journey",
+      "description": "Finish the main story on Grounded.",
+      "points": 50,
+      "event": "ps4_trophy_00_048",
+      "bonus": true
+    },
+    {
+      "id": 49,
+      "title": "Grounded Again",
+      "description": "Finish New Game Plus on Grounded.",
+      "points": 50,
+      "event": "ps4_trophy_00_049",
+      "bonus": true
+    }
+  ]
+}
