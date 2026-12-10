@@ -72,13 +72,16 @@ inline bool& UniformBarriersOn() {
 }
 /// gow3 28 Nov 2026 (The Last of Us, puddle reflections): implicit-level samples of cube maps
 /// take gradients of the direction (emit_spirv_image.cpp CubeGradients) instead of the face
-/// coordinates, which jump at the cube's edges. GOW3_CUBE_GRADIENTS=0: off.
-inline bool CubeGradientsOn() {
-    static const bool on = [] {
-        const char* env = std::getenv("GOW3_CUBE_GRADIENTS");
-        return !(env && env[0] == '0');
-    }();
+/// coordinates, which jump at the cube's edges. GOW3_CUBE_GRADIENTS=0: off, =1: on.
+/// gow3 7 Dec 2026: off by default with the cube views on AMD GCN up to GFX8 (resource.h
+/// CubeViewsDefault), so those GPUs sample cube maps as in 0.6.0.
+inline bool& CubeGradientsDefault() {
+    static bool on = true;
     return on;
+}
+inline bool CubeGradientsOn() {
+    static const char* const env = std::getenv("GOW3_CUBE_GRADIENTS");
+    return env && env[0] ? env[0] != '0' : CubeGradientsDefault();
 }
 /// gow3 10 Nov 2026 (from BilalReloaded's port 0.8.4): LDS accesses bounds-checked like the PS4
 /// (shared_memory_bounds_pass.cpp). GOW3_LDS_BOUNDS=0: off.

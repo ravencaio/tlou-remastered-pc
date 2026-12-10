@@ -408,6 +408,30 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
     sel.regs = &liverpool->regs;
     // gow3 11 Nov 2026: shaders compiled with lanes on this GPU (lane_coarsening.cpp).
     Shader::Optimization::SetLaneCoarseningGpu(instance.GetVendorID(), instance.GetDeviceID());
+    // gow3 7 Dec 2026: cube maps through cube views and cube gradients (28 Nov) are off by
+    // default on AMD GCN up to GFX8: two RX 580 players (Windows driver) saw metal bars and wet
+    // streets reflect green noise in 0.6.4/0.6.5, not in 0.6.0. Set before any shader is
+    // translated or image created; GOW3_CUBE_VIEWS / GOW3_CUBE_GRADIENTS override it.
+    {
+        const u32 id = instance.GetDeviceID();
+        const bool gcn_gfx8_or_older =
+            instance.GetVendorID() == 0x1002 &&
+            ((id >= 0x6600 && id <= 0x685F) ||  // GCN 1-2 (Oland ... Hawaii), Polaris 10/20/30
+             (id >= 0x6900 && id <= 0x699F) ||  // Tonga, Fiji, Polaris 11/12/21
+             id == 0x6FDF ||                    // RX 580 2048SP
+             (id >= 0x7300 && id <= 0x730F) ||  // Fiji (R9 Fury, Nano)
+             (id >= 0x9830 && id <= 0x98FF) ||  // Kabini, Mullins, Carrizo, Stoney APUs
+             (id >= 0x1304 && id <= 0x131D));   // Kaveri APUs
+        if (gcn_gfx8_or_older) {
+            Shader::CubeViewsDefault() = false;
+            Shader::Optimization::CubeGradientsDefault() = false;
+        }
+        std::printf("GPU: cube maps %s, %s (%s; GOW3_CUBE_VIEWS / GOW3_CUBE_GRADIENTS=0/1)\n",
+                    Shader::CubeViewsOn() ? "through cube views" : "as 2D arrays of faces",
+                    Shader::Optimization::CubeGradientsOn() ? "cube gradients" : "no cube gradients",
+                    gcn_gfx8_or_older ? "AMD GCN up to GFX8: off by default" : "default on");
+        std::fflush(stdout);
+    }
     const auto& vk12_props = instance.GetVk12Properties();
     // gow3 11 Nov 2026: the game's shaders ask for float rounding toward zero. Intel's Windows
     // driver applies it to more than NVIDIA's does: on a UHD 630 the menu scene came out white or

@@ -248,13 +248,17 @@ struct ImageResource {
 /// corner): a cube map only sampled (no texel loads, size queries, offsets or writes) is read
 /// through a Vulkan cube view, which filters across faces like GCN; the shader turns the face
 /// coordinates the game computed back into a direction. Others stay 2D arrays of their faces.
-/// GOW3_CUBE_VIEWS=0: every cube map as a 2D array (as before).
-inline bool CubeViewsOn() {
-    static const bool on = [] {
-        const char* env = std::getenv("GOW3_CUBE_VIEWS");
-        return !(env && env[0] == '0');
-    }();
+/// GOW3_CUBE_VIEWS=0: every cube map as a 2D array (as before); =1 forces the views on.
+/// gow3 7 Dec 2026: off by default on AMD GCN up to GFX8 (Polaris: RX 470-590, Tonga, Fiji and
+/// older); two RX 580 players saw reflections as green noise since 0.6.4, 0.6.0 was fine. The
+/// renderer sets CubeViewsDefault() before any shader or image is made (vk_pipeline_cache.cpp).
+inline bool& CubeViewsDefault() {
+    static bool on = true;
     return on;
+}
+inline bool CubeViewsOn() {
+    static const char* const env = std::getenv("GOW3_CUBE_VIEWS");
+    return env && env[0] ? env[0] != '0' : CubeViewsDefault();
 }
 
 inline bool SampledAsCube(const AmdGpu::Image& image, const ImageResource& desc) {
