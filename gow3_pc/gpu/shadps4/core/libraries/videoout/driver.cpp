@@ -647,6 +647,27 @@ void VideoOutDriver::Flip(const Request& req) {
                         Gow3Stats::tick_wait_ns.exchange(0) / (window * 1e7),
                         frames ? double(Gow3Stats::reduced_draws.exchange(0)) / frames : 0.0,
                         frames ? double(Gow3Stats::scene_draws.exchange(0)) / frames : 0.0);
+            // gow3 11 Dec 2026: the window's GPU-thread compiles by kind (stall lines show them only
+            // for frames over 40 ms; a burst spread over many frames went unexplained).
+            {
+                static u64 window_kind_ns[6];
+                static u32 window_kind_count[6];
+                u64 ns[6];
+                u32 count[6];
+                for (u32 k = 0; k < 6; ++k) {
+                    ns[k] = Vulkan::g_gow3_compile_kind_ns[k].load() - window_kind_ns[k];
+                    count[k] = Vulkan::g_gow3_compile_kind_count[k].load() - window_kind_count[k];
+                    window_kind_ns[k] += ns[k];
+                    window_kind_count[k] += count[k];
+                }
+                if (compiles) {
+                    std::printf("Compiles by kind (5 s): compute shaders %u %.1f ms + variants %u "
+                                "%.1f ms, compute pipelines %u %.1f ms; graphics shaders %u %.1f ms + "
+                                "variants %u %.1f ms, graphics pipelines %u %.1f ms\n",
+                                count[0], ns[0] / 1e6, count[1], ns[1] / 1e6, count[4], ns[4] / 1e6,
+                                count[2], ns[2] / 1e6, count[3], ns[3] / 1e6, count[5], ns[5] / 1e6);
+                }
+            }
             // gow3 20 Oct 2026: the presentation waits of the window (share of its wall time).
             std::printf("Presentation waits: frames %.1f%%, submit lock %.1f%%; swap thread acquire "
                         "%.1f%%, present %.1f%%\n",

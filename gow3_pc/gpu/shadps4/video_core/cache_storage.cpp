@@ -213,6 +213,11 @@ bool DataBase::Flush(std::chrono::milliseconds timeout) {
     return idle_cv.wait_for(lk, timeout, [] { return req_queue.empty() && !io_busy; });
 }
 
+size_t DataBase::PendingWrites() {
+    std::scoped_lock lk{m_request};
+    return req_queue.size() + (io_busy ? 1 : 0);
+}
+
 template <typename T>
 bool WriteVector(const BlobType type, std::filesystem::path&& path_, std::vector<T>&& v) {
     {

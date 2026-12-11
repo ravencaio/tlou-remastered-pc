@@ -36,6 +36,8 @@ public:
     void Close();
     /// gow3: waits for queued and running writes; false if the timeout expires first.
     bool Flush(std::chrono::milliseconds timeout);
+    /// gow3: writes queued or running (a progress count while a large batch drains).
+    size_t PendingWrites();
     [[nodiscard]] bool IsOpened() const {
         return opened;
     }

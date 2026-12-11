@@ -413,6 +413,8 @@ thread_local u32 t_probe_had_binary = 0, t_probe_compiled = 0;
 /// The blob that says the precompile checked every stored pipeline for this driver: the
 /// driver's global pipeline binary key.
 constexpr std::string_view PrecompileStampName = "precompile-stamp";
+// gow3 11 Dec 2026: marks a prepared cache whose keys were all on disk before a precompile.
+constexpr std::string_view PreparedKeysWrittenName = "prepared-keys-written";
 u64 ElapsedNs(std::chrono::steady_clock::time_point started) {
     return u64(std::chrono::duration_cast<std::chrono::nanoseconds>(
                    std::chrono::steady_clock::now() - started).count());
@@ -2469,6 +2471,17 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
         std::vector<u8> prepared;
         db.Load(Storage::BlobType::ShaderProfile, "shader-list", prepared);
         if (prepared == stamp) {
+            // gow3 11 Dec 2026: a cache prepared before the full write wait below (release
+            // 0.6.6) may hold a precompile stamp written over a store whose keys were still
+            // queued: its prepared pipelines never got binaries. Precompile once more.
+            if (!db.Exists(Storage::BlobType::ShaderProfile, std::string{PreparedKeysWrittenName})) {
+                db.Remove(Storage::BlobType::ShaderProfile, std::string{PrecompileStampName});
+                db.Save(Storage::BlobType::ShaderProfile, std::string{PreparedKeysWrittenName},
+                        std::vector<u8>{1});
+                db.Flush(std::chrono::seconds(10)); // before StartPrecompile reads the stamp
+                std::printf("Shader preparation: the prepared pipelines are precompiled again "
+                            "(their keys were written after the last precompile)\n");
+            }
             std::printf("Shader preparation: nothing to do (this cache was prepared from %s)\n",
                         path.filename().string().c_str());
             std::fflush(stdout);
@@ -2609,17 +2622,37 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
     if (done.load() > failed.load() || hashes.empty()) {
         db.Save(Storage::BlobType::ShaderProfile, "shader-list", std::vector<u8>{stamp});
     }
-    db.Flush(std::chrono::seconds(120));
+    db.Save(Storage::BlobType::ShaderProfile, std::string{PreparedKeysWrittenName},
+            std::vector<u8>{1});
+    // gow3 11 Dec 2026: every write lands before the warm-up and the precompile list the store.
+    // A 120 s bound timed out on a GTX 1050 Ti PC (~67,000 small files, ~200 a second, ~5 min):
+    // both listed 0 pipelines and the precompile stamped the store done, so the prepared
+    // pipelines were built by the game in play (a 5.7 s frame after the first load on a cold
+    // driver cache). The write progress shows on the same bar; a stalled disk still ends the
+    // wait after 15 minutes.
+    const auto writes_started = std::chrono::steady_clock::now();
+    const u32 writes_total = u32(std::max<size_t>(db.PendingWrites(), 1));
+    while (!db.Flush(std::chrono::milliseconds(250))) {
+        const u32 pending = u32(std::min<size_t>(db.PendingWrites(), writes_total));
+        progress(writes_total - pending, writes_total);
+        if (std::chrono::steady_clock::now() - writes_started > std::chrono::minutes(15)) {
+            std::printf("Shader preparation: %u cache writes still pending after 15 minutes\n",
+                        pending);
+            break;
+        }
+    }
+    const double write_seconds =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - writes_started).count();
     if (done.load() > failed.load() || keys) {
         cache_profile_checked = true; // the warm-up has a cache to load now
     }
     std::printf("Shader preparation: %u variants of %zu shaders translated from the game files "
                 "(%u failed, %u already cached) and %u pipeline keys stored from %s in %.1f s "
-                "(translation %.1f s, %u threads)\n",
+                "(translation %.1f s, %u threads; waiting for the disk writes %.1f s)\n",
                 done.load() - failed.load(), hashes.size(), failed.load(), cached, keys,
                 path.filename().string().c_str(),
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
-                translate_seconds, threads);
+                translate_seconds, threads, write_seconds);
     std::fflush(stdout);
 }
 
