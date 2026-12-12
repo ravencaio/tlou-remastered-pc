@@ -1016,10 +1016,15 @@ struct RegistryWrite {
 };
 std::vector<RegistryWrite> registry;
 bool registry_open = false;
-std::vector<std::string> registry_examples; // SRT and written V# of the first recorded dispatches per shader
-std::map<u64, u32> registry_example_count;
 u32 registry_dispatches = 0;
 bool parity_final_printed = false;
+// Render target and depth surfaces the PM4 draws of the window bind, and storage images
+// dispatches write: address -> draws / dispatches.
+std::map<u64, u64> rt_color_writes, rt_depth_writes, image_writes;
+// Textures the matched draws read: stage ("ps block", "ps api", ...) -> address -> NDGI kind.
+std::map<std::string, std::map<u64, u32>> texture_reads;
+std::vector<NdgiParityTargets> parity_targets; // SetTargets calls, in arrival order
+std::map<std::pair<u64, std::string>, u64> inherited_from; // caller, how far back -> draws
 u64 draws_after_empty = 0;
 
 void ParityNote(const std::string& name, bool ok, const std::function<std::string()>& detail) {
@@ -1246,10 +1251,47 @@ void PrintParity(const char* why) {
             for (const auto& e : part_examples) {
                 out += fmt::format("      partly: {}\n", e);
             }
-            for (const auto& e : registry_examples) {
-                out += fmt::format("      writer: {}\n", e);
-            }
         }
+    }
+    if (std::strcmp(why, "progress") != 0) {
+        out += fmt::format("  render targets bound in the window: {} color, {} depth; storage images written by "
+                           "dispatches: {}\n",
+                           rt_color_writes.size(), rt_depth_writes.size(), image_writes.size());
+        for (const auto& [stage, reads] : texture_reads) {
+            std::map<u32, std::array<u64, 5>> by_kind; // color rt, depth, storage image, buffer range, other
+            for (const auto& [addr, kind] : reads) {
+                auto& c = by_kind[kind];
+                if (rt_color_writes.contains(addr)) {
+                    ++c[0];
+                } else if (rt_depth_writes.contains(addr)) {
+                    ++c[1];
+                } else if (image_writes.contains(addr)) {
+                    ++c[2];
+                } else if (std::any_of(registry.begin(), registry.end(),
+                                       [&](const auto& w) { return w.lo <= addr && addr < w.hi; })) {
+                    ++c[3];
+                } else {
+                    ++c[4];
+                }
+            }
+            out += fmt::format("  {} textures: {} unique;", stage, reads.size());
+            for (const auto& [kind, c] : by_kind) {
+                out += fmt::format(" kind {}: {} render target, {} depth, {} storage image, {} in a dispatch's "
+                                   "buffer, {} other;",
+                                   kind, c[0], c[1], c[2], c[3], c[4]);
+            }
+            out += "\n";
+        }
+        std::vector<std::pair<u64, std::pair<u64, std::string>>> from;
+        for (const auto& [k, n] : inherited_from) {
+            from.emplace_back(n, k);
+        }
+        std::sort(from.rbegin(), from.rend());
+        out += "  inherited targets set by (caller, distance):";
+        for (size_t i = 0; i < from.size() && i < 8; ++i) {
+            out += fmt::format(" {:#x} {} x{};", from[i].second.first, from[i].second.second, from[i].first);
+        }
+        out += fmt::format(" ({} SetTargets calls recorded)\n", parity_targets.size());
     }
     out += "  input usage slot types (stage, binding model: types):\n";
     std::vector<std::pair<u64, std::string>> usage;
@@ -1269,6 +1311,13 @@ void PrintParity(const char* why) {
 extern "C" void gow3_ndgi_parity_call(uint64_t cmdptr, uint32_t entry, uint64_t caller) {
     std::scoped_lock lk{parity_mutex};
     parity_calls[cmdptr] = {entry, caller};
+}
+
+extern "C" void gow3_ndgi_parity_targets(const NdgiParityTargets* targets) {
+    std::scoped_lock lk{parity_mutex};
+    if (!parity_final_printed) {
+        parity_targets.push_back(*targets);
+    }
 }
 
 extern "C" void gow3_ndgi_parity_dispatch(const NdgiParityDispatch* dispatch) {
@@ -1304,6 +1353,17 @@ void Rasterizer::NdgiParityCheck(const void* packet) {
             return;
         }
         ++parity_draws;
+        {
+            const auto& r = liverpool->regs;
+            for (u32 cb = 0; cb < 8; ++cb) {
+                if (r.color_buffers[cb] && ((r.color_target_mask.raw >> (cb * 4)) & 0xf)) {
+                    rt_color_writes[r.color_buffers[cb].Address()]++;
+                }
+            }
+            if (r.depth_buffer.DepthValid()) {
+                rt_depth_writes[r.depth_buffer.DepthAddress()]++;
+            }
+        }
         const auto unmatched = [&] {
             ++parity_unmatched;
             const auto& r = liverpool->regs;
@@ -1424,6 +1484,43 @@ void Rasterizer::NdgiParityCheck(const void* packet) {
     const bool own_targets = job.rt_age_ms < 15;
     ParityNote("rt set by this context", own_targets,
                [&] { return fmt::format("{}: last SetTargets {} ms ago", where, int(job.rt_age_ms)); });
+    if (!own_targets) {
+        // Inherited targets: which SetTargets call (in call order) set what PM4 has.
+        const u32 pm4_rt0 = regs.color_buffers[0] ? regs.color_buffers[0].base_address : 0;
+        const u32 pm4_depth = regs.depth_buffer.DepthValid() ? u32(regs.depth_buffer.DepthAddress() >> 8) : 0;
+        std::scoped_lock lk{parity_mutex};
+        const NdgiParityTargets* latest = nullptr;
+        const NdgiParityTargets* same = nullptr;
+        u32 between = 0; // SetTargets calls between the matching one and the draw
+        for (const auto& tg : parity_targets) {
+            if (tg.seq >= job.seq) {
+                continue;
+            }
+            if (!latest || tg.seq > latest->seq) {
+                latest = &tg;
+            }
+            const bool match = pm4_rt0 ? tg.rt0 == pm4_rt0 : (tg.count == 0 || tg.rt0 == 0) && tg.depth == pm4_depth;
+            if (match && (!same || tg.seq > same->seq)) {
+                same = &tg;
+            }
+        }
+        if (same) {
+            for (const auto& tg : parity_targets) {
+                between += tg.seq > same->seq && tg.seq < job.seq;
+            }
+        }
+        ParityNote("inherited rt = latest SetTargets call", latest && same == latest, [&] {
+            return fmt::format("{}: PM4 rt0 {:#x} depth {:#x}; latest call {:#x} rt0 {:#x}; matching call {}",
+                               where, pm4_rt0, pm4_depth, latest ? latest->caller : 0, latest ? latest->rt0 : 0,
+                               same ? fmt::format("{:#x}, {} calls back", same->caller, between) : "none");
+        });
+        ParityNote("inherited rt found in a SetTargets call", same != nullptr, [&] {
+            return fmt::format("{}: PM4 rt0 {:#x} depth {:#x}", where, pm4_rt0, pm4_depth);
+        });
+        if (same) {
+            inherited_from[{same->caller, between == 0 ? "latest" : between < 4 ? "1-3 back" : "4+ back"}]++;
+        }
+    }
     for (u32 cb = 0; cb < job.rt_count && cb < 8 && own_targets; ++cb) {
         u32 actual[11];
         std::memcpy(actual, &regs.color_buffers[cb], sizeof(actual));
@@ -1507,6 +1604,19 @@ void Rasterizer::NdgiParityCheck(const void* packet) {
                                        res.block_textures, at);
                 });
                 auto& s = block_stats[name];
+                {
+                    u32 at = res.block_constants * 16 + res.block_buffers * 8;
+                    std::scoped_lock lk{parity_mutex};
+                    auto& reads = texture_reads[fmt::format("{} block", name)];
+                    for (u32 i = 0; i < res.block_textures && i < 32; ++i) {
+                        const u32 kind = res.block_tex_kind[i];
+                        const u32 bytes = kind == 2 || kind == 3 ? 32 : 16;
+                        AmdGpu::Image img{};
+                        std::memcpy(&img, res.block + at, bytes);
+                        reads[img.Address()] = kind;
+                        at += bytes;
+                    }
+                }
                 s.constants_bytes += res.block_constants * 16;
                 for (u32 c = 0; c < res.block_constants; ++c) {
                     AmdGpu::Buffer v;
@@ -1588,6 +1698,18 @@ void Rasterizer::NdgiParityCheck(const void* packet) {
     };
     user_data("vs", job.vs, job.vs_res, regs.vs_program, false);
     user_data("ps", job.ps, job.ps_res, regs.ps_program, true);
+    {
+        std::scoped_lock lk{parity_mutex};
+        for (const auto& [name, res] : {std::pair{"vs api", &job.vs_res}, std::pair{"ps api", &job.ps_res}}) {
+            for (u32 i = 0; i < 16; ++i) {
+                if (res->texture_kind[i] == 2) {
+                    AmdGpu::Image img{};
+                    std::memcpy(&img, res->textures[i], sizeof(img));
+                    texture_reads[name][img.Address()] = 0;
+                }
+            }
+        }
+    }
 
     if (parity_matched % 1000 == 0) {
         std::scoped_lock lk{parity_mutex};
@@ -1694,17 +1816,10 @@ void Rasterizer::NdgiParityRegistry(const ComputePipeline* pipeline) {
             }
         }
         registry.push_back({v.base_address, v.base_address + size, info.pgm_hash, serial, recorded, in_srt});
-        if (recorded && registry_example_count[info.pgm_hash]++ < 2) {
-            std::string srt;
-            for (u32 i = 0; i < current_dispatch.srt_dwords; ++i) {
-                srt += fmt::format(" {:08x}", current_dispatch.srt[i]);
-            }
-            registry_examples.push_back(fmt::format(
-                "cs {:08x} dims {}x{}x{} writes {:#x}+{:#x} (stride {}), V# {:08x} {:08x} {:08x} {:08x}; NDGI SRT s[{}]:{}",
-                info.pgm_hash, current_dispatch.dim[0], current_dispatch.dim[1], current_dispatch.dim[2],
-                v.base_address, size, v.GetStride(), Word(reinterpret_cast<const u8*>(&v)),
-                Word(reinterpret_cast<const u8*>(&v) + 4), Word(reinterpret_cast<const u8*>(&v) + 8),
-                Word(reinterpret_cast<const u8*>(&v) + 12), current_dispatch.srt_start, srt));
+    }
+    for (const auto& desc : info.images) {
+        if (desc.is_written) {
+            image_writes[desc.GetSharp(info).Address()] = info.pgm_hash;
         }
     }
 }

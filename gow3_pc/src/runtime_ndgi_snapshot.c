@@ -77,6 +77,7 @@ static const unsigned char *game_image;
 static int parity_mode;          /* GOW3_NDGI_PARITY */
 static uint64_t parity_close_ms;
 static _Atomic unsigned parity_dispatches;
+static _Atomic uint32_t parity_seq;   /* call order of draws and SetTargets */
 /* The SRT 0xb2c390 bound last on this thread (it comes right before the dispatch). */
 static _Thread_local struct { uint64_t cctx; uint32_t dwords; uint32_t data[16]; } last_srt;
 static _Atomic unsigned parity_jobs;
@@ -495,6 +496,7 @@ static void parity_stage(NdgiParityStage *out_stage, uint64_t ctx, unsigned text
     out_stage->block_constants = block->block_constants;
     out_stage->block_mode = block->block_mode;
     out_stage->block_extra = block->block_extra;
+    memcpy(out_stage->block_tex_kind, block->block_tex_kind, sizeof(block->block_tex_kind));
     out_stage->block_bytes = block->block_bytes;
     memcpy(out_stage->block, block->block, block->block_bytes);
     memcpy(out_stage->block_vsharps, block->block_vsharps, sizeof(block->block_vsharps));
@@ -519,6 +521,8 @@ static void parity_draw(uint64_t ctx, const uint64_t *saved) {
     const uint8_t *c = (const uint8_t *)(uintptr_t)ctx;
     job->cmdptr = *(const uint64_t *)(c + 0x10);   /* Gnmx context: draw command buffer cmdptr */
     job->caller = saved[25];
+    job->ctx = ctx;
+    job->seq = atomic_fetch_add(&parity_seq, 1);
     job_shader(&job->vs, *(const uint64_t *)(c + kCtxVs), 1);
     job_shader(&job->ps, *(const uint64_t *)(c + kCtxPs), 0);
     const uint64_t ps_handle = *(const uint64_t *)(c + kCtxPs);
@@ -601,6 +605,18 @@ void runtime_ndgi_snapshot_call(uint32_t entry, const uint64_t *saved) {
         if (depth) memcpy(st->depth, (const void *)(uintptr_t)*depth, 0x34);
         st->slice = (int32_t)saved[19];
         st->rt_ms = now_ms();
+        if (parity_mode && st->rt_ms + 200 >= open_ms && st->rt_ms < parity_close_ms) {
+            NdgiParityTargets t;
+            memset(&t, 0, sizeof(t));
+            t.seq = atomic_fetch_add(&parity_seq, 1);
+            t.count = st->rt_count;
+            t.ctx = ctx;
+            t.caller = saved[25];
+            t.cmdptr = *(const uint64_t *)(uintptr_t)(ctx + 0x10);
+            if (st->rt_count) memcpy(&t.rt0, st->rt[0], 4);
+            if (depth) memcpy(&t.depth, st->depth + 8, 4);
+            gow3_ndgi_parity_targets(&t);
+        }
         return;
     }
     case kSetIndexBuffer: {
@@ -665,6 +681,7 @@ void runtime_ndgi_snapshot_call(uint32_t entry, const uint64_t *saved) {
             const uint32_t kind = *(const uint32_t *)r & 3;
             const void *desc = *(const void *const *)(r + 8);
             if (!desc) { note_null_block(entry, "descriptor", i, b, saved[25]); ok = 0; break; }
+            if (i < 32) b->block_tex_kind[i] = (uint8_t)kind;
             size += kind == 2 || kind == 3 ? 32 : 16;
         }
         for (uint32_t i = 0; i < nbuf && ok; ++i)

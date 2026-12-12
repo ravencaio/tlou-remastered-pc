@@ -88,6 +88,7 @@ typedef struct {
      * memory, bound as a user-data pointer) set for this stage since the previous draw. */
     uint32_t block_set, block_buffers, block_textures, block_constants, block_mode;
     uint64_t block_extra;                 /* mode 3: the second user-data pointer */
+    uint8_t block_tex_kind[32];           /* NDGI resource kind of each block texture (1, 2, 3) */
     uint32_t block_bytes;                 /* expected contents (0: too large or unreadable) */
     uint8_t block[NDGI_BLOCK_BYTES];      /* as 0xb31740 lays it out */
     uint32_t block_vsharps[NDGI_BLOCK_BUFFERS][4]; /* the buffer objects' V#s */
@@ -104,7 +105,18 @@ typedef struct NdgiParityJob {
     uint32_t primitive_type;
     uint32_t ps_disabled;     /* the bound pixel shader is an empty one: NDGI unbinds it (0xb2b040) */
     uint32_t rt_age_ms;       /* since this context's last SetTargets (~0u: none seen) */
+    uint64_t ctx;
+    uint32_t seq;             /* call order of draws and SetTargets calls */
 } NdgiParityJob;
+
+/* A SetTargets call (0xb2f840) around the parity window. */
+typedef struct NdgiParityTargets {
+    uint32_t seq, count;
+    uint64_t ctx, caller, cmdptr;
+    uint32_t rt0;             /* CB_COLOR_BASE word of target 0 (0: none) */
+    uint32_t depth;           /* word 2 of the depth target (0: none) */
+} NdgiParityTargets;
+void gow3_ndgi_parity_targets(const NdgiParityTargets* targets);
 
 void gow3_ndgi_parity_submit(const NdgiParityJob *job);
 
