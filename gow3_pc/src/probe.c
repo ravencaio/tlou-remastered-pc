@@ -24,6 +24,8 @@
 #include "runtime_render_settings.h"
 #include "runtime_start_task.h"
 #include "runtime_post_effects.h"
+#include "runtime_ndgi_trace.h"
+#include "ndgi_trace_table.h"
 #include "gpu/gow3gpu.h"
 #if !defined(__x86_64__) || !defined(__GNUC__)
 #error This prototype requires x86-64 GCC or Clang (including MinGW).
@@ -1786,6 +1788,75 @@ static void install_mouse_look(Segment *segments, uint64_t count, uint64_t size)
     if (!installed && runtime_mouselook_enabled())
         puts("Mouse look: no known camera code in this executable (mouse acts as the right stick)");
 }
+/* NDGI call trace (src/runtime_ndgi_trace.h): each entry point of the engine's render API jumps to
+ * a stub that saves the argument and scratch registers as the mouse look stub does, calls
+ * runtime_ndgi_trace_record(id, saved), restores them, replays the replaced prologue and jumps
+ * back. Entries whose bytes differ from the table (another executable) are skipped. */
+static void install_ndgi_trace(Segment *segments, uint64_t count, uint64_t size) {
+    static const unsigned char save[] = {
+        0x50, 0x51, 0x52, 0x56, 0x57, 0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53,
+        0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00,
+        0xf3, 0x0f, 0x7f, 0x04, 0x24,       0xf3, 0x0f, 0x7f, 0x4c, 0x24, 0x10,
+        0xf3, 0x0f, 0x7f, 0x54, 0x24, 0x20, 0xf3, 0x0f, 0x7f, 0x5c, 0x24, 0x30,
+        0xf3, 0x0f, 0x7f, 0x64, 0x24, 0x40, 0xf3, 0x0f, 0x7f, 0x6c, 0x24, 0x50,
+        0xf3, 0x0f, 0x7f, 0x74, 0x24, 0x60, 0xf3, 0x0f, 0x7f, 0x7c, 0x24, 0x70,
+    };
+    static const unsigned char restore[] = {
+        0xf3, 0x0f, 0x6f, 0x04, 0x24,       0xf3, 0x0f, 0x6f, 0x4c, 0x24, 0x10,
+        0xf3, 0x0f, 0x6f, 0x54, 0x24, 0x20, 0xf3, 0x0f, 0x6f, 0x5c, 0x24, 0x30,
+        0xf3, 0x0f, 0x6f, 0x64, 0x24, 0x40, 0xf3, 0x0f, 0x6f, 0x6c, 0x24, 0x50,
+        0xf3, 0x0f, 0x6f, 0x74, 0x24, 0x60, 0xf3, 0x0f, 0x6f, 0x7c, 0x24, 0x70,
+        0x48, 0x81, 0xc4, 0x80, 0x00, 0x00, 0x00,
+        0x41, 0x5b, 0x41, 0x5a, 0x41, 0x59, 0x41, 0x58, 0x5f, 0x5e, 0x5a, 0x59, 0x58,
+    };
+    enum { kStub = 256 };
+    const unsigned total = sizeof(ndgi_trace_entries) / sizeof(ndgi_trace_entries[0]);
+    static uint32_t offsets[sizeof(ndgi_trace_entries) / sizeof(ndgi_trace_entries[0])];
+    unsigned char *page = NULL;
+    unsigned used = 0, hooked = 0, mismatched = 0;
+    for (unsigned i = 0; i < total; ++i) {
+        const NdgiTraceEntry *e = &ndgi_trace_entries[i];
+        if (e->offset + e->length > size || !mapped(segments, count, e->offset, e->length) ||
+            memcmp(image + e->offset, e->bytes, e->length)) {
+            ++mismatched;
+            continue;
+        }
+        if (!page || used + kStub > page_size) {
+            if (page) protect(page, page_size, 5);
+            if (!(page = allocate_near_image(size))) {
+                puts("NDGI trace: no stub page in range");
+                break;
+            }
+            used = 0;
+        }
+        unsigned char *p = page + used;
+        unsigned n = 0;
+        memcpy(p + n, save, sizeof(save)); n += sizeof(save);
+        p[n++] = 0xbf; /* mov edi, id */
+        const uint32_t id = hooked;
+        memcpy(p + n, &id, 4); n += 4;
+        p[n++] = 0x48; p[n++] = 0x89; p[n++] = 0xe6; /* mov rsi, rsp */
+        p[n++] = 0x48; p[n++] = 0xb8; /* mov rax, handler */
+        const uint64_t handler = (uint64_t)(uintptr_t)runtime_ndgi_trace_record;
+        memcpy(p + n, &handler, 8); n += 8;
+        p[n++] = 0xff; p[n++] = 0xd0; /* call rax */
+        memcpy(p + n, restore, sizeof(restore)); n += sizeof(restore);
+        memcpy(p + n, e->bytes, e->length); n += e->length;
+        static const unsigned char jump[] = {0xff, 0x25, 0x00, 0x00, 0x00, 0x00}; /* jmp [rip+0] */
+        memcpy(p + n, jump, sizeof(jump)); n += sizeof(jump);
+        const uint64_t resume = (uint64_t)(uintptr_t)(image + e->offset + e->length);
+        memcpy(p + n, &resume, 8);
+        if (!install_jump(e->offset, e->length, p)) {
+            ++mismatched;
+            continue;
+        }
+        offsets[hooked++] = e->offset;
+        used += kStub;
+    }
+    if (page) protect(page, page_size, 5);
+    if (mismatched) printf("NDGI trace: %u of %u entry points not hooked (bytes differ)\n", mismatched, total);
+    runtime_ndgi_trace_set_image(image, offsets, hooked);
+}
 /* Right stick boost (src/runtime_mouselook.h): each site's clamp jumps to a stub that replays it,
  * multiplies xmm4 (the clamped axis) by the boost and jumps back. The boost lives in the stub
  * page (executable and writable: the pad writes it per read, away from the code). */
@@ -2720,6 +2791,7 @@ int main(int argc, char **argv) {
     if (render_settings_file || runtime_start_task_wanted())
         install_render_settings(segments, ns, size, render_settings_file);
     if (gpu_enabled) install_post_effects(segments, ns, size);
+    if (gpu_enabled && runtime_ndgi_trace_wanted()) install_ndgi_trace(segments, ns, size);
     runtime_gamesettings_set_image(image, size);
     if (gpu_enabled && game_hooks) {
         install_orb_multiplier(segments, ns, size);
