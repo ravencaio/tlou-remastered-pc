@@ -20,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -978,7 +979,7 @@ struct ParityCheck {
 };
 std::map<std::string, ParityCheck> parity_checks;
 std::map<std::string, u64> parity_usage; // usage slot type sets per stage and binding model
-u64 parity_draws{}, parity_matched{}, parity_unmatched{}, parity_far{};
+u64 parity_draws{}, parity_matched{}, parity_unmatched{}, parity_far{}, parity_stale{};
 std::map<std::pair<u64, u64>, u64> parity_unmatched_shaders; // PM4 draws without a record: VS, PS code
 std::map<u64, std::pair<u32, u64>> parity_calls;              // cmdptr -> NDGI entry, caller
 std::map<std::pair<u32, u64>, u64> parity_unmatched_calls;    // last NDGI call before such draws
@@ -1023,8 +1024,13 @@ bool parity_final_printed = false;
 std::map<u64, u64> rt_color_writes, rt_depth_writes, image_writes;
 // Textures the matched draws read: stage ("ps block", "ps api", ...) -> address -> NDGI kind.
 std::map<std::string, std::map<u64, u32>> texture_reads;
-std::vector<NdgiParityTargets> parity_targets; // SetTargets calls, in arrival order
-std::map<std::pair<u64, std::string>, u64> inherited_from; // caller, how far back -> draws
+// Submit list segments and SetTargets calls, by the address their first packet is at (their own
+// lock: NdgiParityPacket runs for every PM4 packet).
+std::mutex stream_mutex;
+std::map<u64, NdgiParitySegment> segments;          // begin -> segment
+std::map<u64, NdgiParityTargets> targets_at;         // cmdptr -> SetTargets call
+std::vector<NdgiParitySegment> gpu_order;            // segments as the PM4 stream enters them
+std::optional<NdgiParityTargets> stream_targets;     // last SetTargets the PM4 stream passed
 u64 draws_after_empty = 0;
 
 void ParityNote(const std::string& name, bool ok, const std::function<std::string()>& detail) {
@@ -1047,8 +1053,10 @@ u32 Word(const void* p) {
 
 void PrintParity(const char* why) {
     std::string out = fmt::format("NDGI parity ({}): {} PM4 draws while records were pending, {} matched, "
-                                  "{} without a record, {} records left\n",
-                                  why, parity_draws, parity_matched, parity_unmatched, parity_jobs.size());
+                                  "{} without a record ({} of them paired with another frame's record), {} "
+                                  "records left\n",
+                                  why, parity_draws, parity_matched, parity_unmatched, parity_stale,
+                                  parity_jobs.size());
     for (const auto& [name, c] : parity_checks) {
         out += fmt::format("  {:24s} {:6} match {:6} differ\n", name, c.match, c.mismatch);
         for (const auto& e : c.examples) {
@@ -1282,16 +1290,31 @@ void PrintParity(const char* why) {
             }
             out += "\n";
         }
-        std::vector<std::pair<u64, std::pair<u64, std::string>>> from;
-        for (const auto& [k, n] : inherited_from) {
-            from.emplace_back(n, k);
+        {
+            std::scoped_lock slk{stream_mutex};
+            u64 key_up = 0, key_same = 0, key_down = 0, seq_up = 0, seq_down = 0, flag_next = 0, flag_up = 0,
+                flag_down = 0;
+            for (size_t i = 1; i < gpu_order.size(); ++i) {
+                const auto& a = gpu_order[i - 1];
+                const auto& b = gpu_order[i];
+                key_up += b.key > a.key;
+                key_same += b.key == a.key;
+                key_down += b.key < a.key;
+                seq_up += b.seq > a.seq;
+                seq_down += b.seq < a.seq;
+                flag_next += b.flag == a.flag + 1;
+                flag_up += b.flag > a.flag;
+                flag_down += b.flag < a.flag;
+            }
+            out += fmt::format("  submit list: {} closed segments left, {} entered by the PM4 stream; consecutive pairs: "
+                               "key up {} same {} down {}; close order up {} down {}; counter +1 {} up {} down {}\n      first:",
+                               segments.size(), gpu_order.size(), key_up, key_same, key_down, seq_up, seq_down,
+                               flag_next, flag_up, flag_down);
+            for (size_t i = 0; i < gpu_order.size() && i < 16; ++i) {
+                out += fmt::format(" {:#x}/{}/{}", gpu_order[i].key, gpu_order[i].flag, gpu_order[i].seq);
+            }
+            out += "\n";
         }
-        std::sort(from.rbegin(), from.rend());
-        out += "  inherited targets set by (caller, distance):";
-        for (size_t i = 0; i < from.size() && i < 8; ++i) {
-            out += fmt::format(" {:#x} {} x{};", from[i].second.first, from[i].second.second, from[i].first);
-        }
-        out += fmt::format(" ({} SetTargets calls recorded)\n", parity_targets.size());
     }
     out += "  input usage slot types (stage, binding model: types):\n";
     std::vector<std::pair<u64, std::string>> usage;
@@ -1316,9 +1339,36 @@ extern "C" void gow3_ndgi_parity_call(uint64_t cmdptr, uint32_t entry, uint64_t 
 extern "C" void gow3_ndgi_parity_targets(const NdgiParityTargets* targets) {
     std::scoped_lock lk{parity_mutex};
     if (!parity_final_printed) {
-        parity_targets.push_back(*targets);
+        std::scoped_lock slk{stream_mutex};
+        targets_at.try_emplace(targets->cmdptr, *targets);
     }
 }
+
+extern "C" void gow3_ndgi_parity_segment(const NdgiParitySegment* segment) {
+    std::scoped_lock lk{parity_mutex};
+    if (!parity_final_printed && segment->end > segment->begin) {
+        std::scoped_lock slk{stream_mutex};
+        segments.try_emplace(segment->begin, *segment);
+    }
+}
+
+namespace AmdGpu {
+void NdgiParityPacket(u64 address, u32 /*opcode*/, const u32* /*words*/) {
+    std::scoped_lock lk{stream_mutex};
+    if (targets_at.empty() && segments.empty()) {
+        return;
+    }
+    // Command buffer memory is reused every frame: each record fires once.
+    if (const auto t = targets_at.find(address); t != targets_at.end()) {
+        stream_targets = t->second;
+        targets_at.erase(t);
+    }
+    if (const auto s = segments.find(address); s != segments.end()) {
+        gpu_order.push_back(s->second);
+        segments.erase(s);
+    }
+}
+} // namespace AmdGpu
 
 extern "C" void gow3_ndgi_parity_dispatch(const NdgiParityDispatch* dispatch) {
     auto copy = std::make_unique<NdgiParityDispatch>(*dispatch);
@@ -1326,13 +1376,15 @@ extern "C" void gow3_ndgi_parity_dispatch(const NdgiParityDispatch* dispatch) {
     if (!parity_final_printed) {
         registry_open = true;
     }
-    parity_dispatches[dispatch->cmdptr] = std::move(copy);
+    // Command buffer memory is reused every frame: a record waits until the PM4 stream used the
+    // one at the same address (a newer frame's record there is dropped, never paired wrongly).
+    parity_dispatches.try_emplace(dispatch->cmdptr, std::move(copy));
 }
 
 extern "C" void gow3_ndgi_parity_submit(const NdgiParityJob* job) {
     auto copy = std::make_unique<NdgiParityJob>(*job);
     std::scoped_lock lk{parity_mutex};
-    parity_jobs[job->cmdptr] = std::move(copy);
+    parity_jobs.try_emplace(job->cmdptr, std::move(copy)); // the older record first (see above)
 }
 
 namespace Vulkan {
@@ -1388,6 +1440,15 @@ void Rasterizer::NdgiParityCheck(const void* packet) {
         }
         job_ptr = std::move(it->second);
         parity_jobs.erase(it);
+        // Command buffer memory is reused every frame: when the CPU runs a frame ahead, the
+        // nearest record can be another frame's. Such a pair differs in everything; the VS
+        // program tells it apart (it never differs in a true pair).
+        const auto& r = liverpool->regs;
+        if (std::memcmp(job_ptr->vs.gnmx + 8, &r.vs_program, 8) != 0) {
+            ++parity_stale;
+            unmatched();
+            return;
+        }
         ++parity_matched;
     }
     const NdgiParityJob& job = *job_ptr;
@@ -1481,46 +1542,28 @@ void Rasterizer::NdgiParityCheck(const void* packet) {
 
     // Render targets: CB_COLOR registers (BASE .. FMASK_SLICE), when this context set them in
     // this frame; job contexts inherit the targets of the context that runs their commands.
-    const bool own_targets = job.rt_age_ms < 15;
-    ParityNote("rt set by this context", own_targets,
-               [&] { return fmt::format("{}: last SetTargets {} ms ago", where, int(job.rt_age_ms)); });
-    if (!own_targets) {
-        // Inherited targets: which SetTargets call (in call order) set what PM4 has.
+    {
+        // Every draw: are its targets those of the last SetTargets call the PM4 stream passed?
         const u32 pm4_rt0 = regs.color_buffers[0] ? regs.color_buffers[0].base_address : 0;
         const u32 pm4_depth = regs.depth_buffer.DepthValid() ? u32(regs.depth_buffer.DepthAddress() >> 8) : 0;
-        std::scoped_lock lk{parity_mutex};
-        const NdgiParityTargets* latest = nullptr;
-        const NdgiParityTargets* same = nullptr;
-        u32 between = 0; // SetTargets calls between the matching one and the draw
-        for (const auto& tg : parity_targets) {
-            if (tg.seq >= job.seq) {
-                continue;
-            }
-            if (!latest || tg.seq > latest->seq) {
-                latest = &tg;
-            }
-            const bool match = pm4_rt0 ? tg.rt0 == pm4_rt0 : (tg.count == 0 || tg.rt0 == 0) && tg.depth == pm4_depth;
-            if (match && (!same || tg.seq > same->seq)) {
-                same = &tg;
-            }
-        }
-        if (same) {
-            for (const auto& tg : parity_targets) {
-                between += tg.seq > same->seq && tg.seq < job.seq;
-            }
-        }
-        ParityNote("inherited rt = latest SetTargets call", latest && same == latest, [&] {
-            return fmt::format("{}: PM4 rt0 {:#x} depth {:#x}; latest call {:#x} rt0 {:#x}; matching call {}",
-                               where, pm4_rt0, pm4_depth, latest ? latest->caller : 0, latest ? latest->rt0 : 0,
-                               same ? fmt::format("{:#x}, {} calls back", same->caller, between) : "none");
-        });
-        ParityNote("inherited rt found in a SetTargets call", same != nullptr, [&] {
-            return fmt::format("{}: PM4 rt0 {:#x} depth {:#x}", where, pm4_rt0, pm4_depth);
-        });
-        if (same) {
-            inherited_from[{same->caller, between == 0 ? "latest" : between < 4 ? "1-3 back" : "4+ back"}]++;
-        }
+        std::scoped_lock lk{parity_mutex, stream_mutex};
+        const auto* st = stream_targets ? &*stream_targets : nullptr;
+        const bool ok = st && (pm4_rt0 ? st->rt0 == pm4_rt0 : st->depth == pm4_depth);
+        ParityNote(job.rt_source == 1 && job.rt_age_ms < 15 ? "stream rule: own targets"
+                                                             : "stream rule: inherited targets",
+                   ok, [&] {
+                       return fmt::format("{}: PM4 rt0 {:#x} depth {:#x}; last passed SetTargets {}", where,
+                                          pm4_rt0, pm4_depth,
+                                          st ? fmt::format("rt0 {:#x} depth {:#x} caller {:#x}", st->rt0,
+                                                           st->depth, st->caller)
+                                             : "none");
+                   });
     }
+    const bool set_here = job.rt_source == 1 && job.rt_age_ms < 15;
+    ParityNote("rt set by this context", set_here,
+               [&] { return fmt::format("{}: last SetTargets {} ms ago", where, int(job.rt_age_ms)); });
+    // RT words are compared for targets this context set; inherited ones by the stream rule above.
+    const bool own_targets = set_here;
     for (u32 cb = 0; cb < job.rt_count && cb < 8 && own_targets; ++cb) {
         u32 actual[11];
         std::memcpy(actual, &regs.color_buffers[cb], sizeof(actual));

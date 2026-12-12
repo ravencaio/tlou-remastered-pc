@@ -65,6 +65,8 @@ static const void* GuestPacketAddress(const void* packet) {
     return p >= m.lo && p < m.hi ? reinterpret_cast<const u8*>(p) + m.delta : packet;
 }
 
+void NdgiParityPacket(u64 address, u32 opcode, const u32* words); // gow3_ndgi_shadow.cpp
+
 static const char* dcb_task_name{"DCB_TASK"};
 static const char* ccb_task_name{"CCB_TASK"};
 
@@ -1979,6 +1981,10 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
             const PM4ItOpcode opcode = header->type3.opcode;
             g_gfx_opcode.store(static_cast<u32>(opcode), std::memory_order_relaxed);
             Gow3Phase0::NotePacket(0, opcode, header);
+            if (NdgiParityWanted()) [[unlikely]] {
+                NdgiParityPacket(reinterpret_cast<u64>(GuestPacketAddress(header)), static_cast<u32>(opcode),
+                                 reinterpret_cast<const u32*>(header));
+            }
             ApplyGraphicsRegisterPacket(regs, header, gfx_reg_checksum, &pipe_dirty);
             // DmaData to 0x3022C does nothing here (skipped below): no need to wait.
             if (rasterizer && !PipelinedOpcode(opcode) &&

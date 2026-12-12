@@ -107,6 +107,7 @@ typedef struct NdgiParityJob {
     uint32_t rt_age_ms;       /* since this context's last SetTargets (~0u: none seen) */
     uint64_t ctx;
     uint32_t seq;             /* call order of draws and SetTargets calls */
+    uint32_t rt_source;       /* 0 none seen, 1 this context's SetTargets */
 } NdgiParityJob;
 
 /* A SetTargets call (0xb2f840) around the parity window. */
@@ -117,6 +118,12 @@ typedef struct NdgiParityTargets {
     uint32_t depth;           /* word 2 of the depth target (0: none) */
 } NdgiParityTargets;
 void gow3_ndgi_parity_targets(const NdgiParityTargets* targets);
+/* A context closed (0xb3ac80): its command buffer segment goes on the submit list (0xb500a0). */
+typedef struct NdgiParitySegment {
+    uint64_t begin, end, ctx, key;    /* key: ctx +0xe890, stored with the submit entry */
+    uint32_t flag, seq;               /* flag: ctx +0xe87c; seq: call order */
+} NdgiParitySegment;
+void gow3_ndgi_parity_segment(const NdgiParitySegment* segment);
 
 void gow3_ndgi_parity_submit(const NdgiParityJob *job);
 

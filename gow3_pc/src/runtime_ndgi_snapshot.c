@@ -33,6 +33,7 @@ enum {
     kDispatch = 0xb2c540,     /* (cctx, x, y, z, label) */
     kDispatchLabel = 0xb2c400, /* (cctx, x, y, z, &label) */
     kDispatchGfx = 0xb30340,  /* (ctx, x, y, z, &label): on a graphics context */
+    kClose = 0xb3ac80,        /* (ctx): the segment [ctx+0, ctx+0x10) goes on the submit list */
 };
 
 /* Gnmx compute context members (behind the compute context argument). */
@@ -60,6 +61,7 @@ typedef struct {
     uint32_t primitive, stages;
     NdgiParityStage block_vs, block_ps;   /* only the block_* fields */
     uint64_t rt_ms;                       /* when SetTargets was last called */
+    uint32_t rt_source;                   /* see NdgiParityJob */
 } CtxState;
 
 /* Contexts are created per job and frame (~150 per frame): a direct-mapped table whose entry a
@@ -537,6 +539,9 @@ static void parity_draw(uint64_t ctx, const uint64_t *saved) {
     if (raster) memcpy(job->raster, (const void *)(uintptr_t)raster, 32);
     job->rt_age_ms = ~0u;
     if (st) {
+        job->rt_source = st->rt_source;
+    }
+    if (st) {
         if (st->rt_ms) job->rt_age_ms = (uint32_t)(now - st->rt_ms);
         job->rt_count = st->rt_count;
         memcpy(job->rt, st->rt, sizeof(job->rt));
@@ -605,6 +610,7 @@ void runtime_ndgi_snapshot_call(uint32_t entry, const uint64_t *saved) {
         if (depth) memcpy(st->depth, (const void *)(uintptr_t)*depth, 0x34);
         st->slice = (int32_t)saved[19];
         st->rt_ms = now_ms();
+        st->rt_source = 1;
         if (parity_mode && st->rt_ms + 200 >= open_ms && st->rt_ms < parity_close_ms) {
             NdgiParityTargets t;
             memset(&t, 0, sizeof(t));
@@ -715,6 +721,20 @@ void runtime_ndgi_snapshot_call(uint32_t entry, const uint64_t *saved) {
         }
         memcpy(dst, b, offsetof(NdgiParityStage, block) + b->block_bytes);
         memcpy(dst->block_vsharps, b->block_vsharps, sizeof(b->block_vsharps));
+        return;
+    }
+    case kClose: {
+        const uint64_t now = now_ms();
+        if (!parity_mode || now + 200 < open_ms || now >= parity_close_ms || ctx < 0x10000) return;
+        const uint8_t *c = (const uint8_t *)(uintptr_t)ctx;
+        NdgiParitySegment s;
+        s.begin = *(const uint64_t *)c;
+        s.end = *(const uint64_t *)(c + 0x10);
+        s.ctx = ctx;
+        s.key = *(const uint64_t *)(c + 0xe890);
+        s.flag = *(const uint32_t *)(c + 0xe87c);
+        s.seq = atomic_fetch_add(&parity_seq, 1);
+        gow3_ndgi_parity_segment(&s);
         return;
     }
     case kSetCsSrt: {
