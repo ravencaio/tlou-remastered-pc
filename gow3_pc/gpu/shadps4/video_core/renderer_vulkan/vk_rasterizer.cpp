@@ -3696,6 +3696,7 @@ void Rasterizer::DispatchDirect() {
     if (!pipeline) {
         return;
     }
+    NdgiParityRegistry(pipeline);
     if (pipelined) {
         PostDraw(pipeline, nullptr, false, 0, &CsRegs());
         return;

@@ -106,7 +106,18 @@ typedef struct NdgiParityJob {
     uint32_t rt_age_ms;       /* since this context's last SetTargets (~0u: none seen) */
 } NdgiParityJob;
 
-void gow3_ndgi_parity_submit(const NdgiParityJob* job);
+void gow3_ndgi_parity_submit(const NdgiParityJob *job);
+
+/* A compute dispatch in the parity window. */
+typedef struct NdgiParityDispatch {
+    uint64_t cmdptr, caller;
+    uint32_t entry;                 /* 0xb2c540, 0xb2c400 (compute context), 0xb30340 (graphics) */
+    uint32_t dim[3];
+    uint64_t cs;                    /* Gnmx CS struct (0: not known for this entry) */
+    uint32_t srt_start, srt_dwords; /* the user SRT the context binds (dwords 0: none) */
+    uint32_t srt[16];               /* as passed to 0xb2c390 */
+} NdgiParityDispatch;
+void gow3_ndgi_parity_dispatch(const NdgiParityDispatch *dispatch);
 /* Any NDGI call on a known context in the window: where its command buffer stood (the last call
  * before a PM4 draw without a draw record names the path that drew it). */
 void gow3_ndgi_parity_call(uint64_t cmdptr, uint32_t entry, uint64_t caller);

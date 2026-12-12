@@ -994,6 +994,34 @@ struct BlockStats {
 };
 std::map<std::string, BlockStats> block_stats; // per stage
 
+// Compute dispatches: NDGI records by command buffer write pointer, checked against PM4.
+std::map<u64, std::unique_ptr<NdgiParityDispatch>> parity_dispatches;
+struct DispatchCheck {
+    u64 match{}, mismatch{};
+    std::vector<std::string> examples;
+};
+std::map<std::string, DispatchCheck> dispatch_checks;
+u64 dispatch_packets{}, dispatch_matched{}, dispatch_unmatched{};
+std::map<u64, u64> dispatch_unmatched_programs; // PM4 dispatches without a record: program address
+std::map<std::pair<u32, u64>, u64> dispatch_kinds;  // NDGI entry, program address
+thread_local NdgiParityDispatch current_dispatch;
+thread_local bool current_dispatch_valid = false;
+
+// The GPU address -> writer registry: the buffers each dispatch writes, from its shader.
+struct RegistryWrite {
+    u64 lo, hi, hash;
+    u32 serial;
+    bool recorded; // the dispatch matched an NDGI record
+    bool in_srt;   // the written V# is one of the NDGI SRT's
+};
+std::vector<RegistryWrite> registry;
+bool registry_open = false;
+std::vector<std::string> registry_examples; // SRT and written V# of the first recorded dispatches per shader
+std::map<u64, u32> registry_example_count;
+u32 registry_dispatches = 0;
+bool parity_final_printed = false;
+u64 draws_after_empty = 0;
+
 void ParityNote(const std::string& name, bool ok, const std::function<std::string()>& detail) {
     auto& c = parity_checks[name];
     if (ok) {
@@ -1086,6 +1114,143 @@ void PrintParity(const char* why) {
         }
         out += "\n";
     }
+    out += fmt::format("  dispatches: {} PM4 dispatches while records were pending, {} matched, {} without a "
+                       "record, {} records left\n",
+                       dispatch_packets, dispatch_matched, dispatch_unmatched, parity_dispatches.size());
+    for (const auto& [name, c] : dispatch_checks) {
+        out += fmt::format("    {:28s} {:6} match {:6} differ\n", name, c.match, c.mismatch);
+        for (const auto& e : c.examples) {
+            out += fmt::format("        {}\n", e);
+        }
+    }
+    {
+        std::vector<std::pair<u64, std::pair<u32, u64>>> kinds;
+        for (const auto& [k, n] : dispatch_kinds) {
+            kinds.emplace_back(n, k);
+        }
+        std::sort(kinds.rbegin(), kinds.rend());
+        out += "    matched by NDGI entry and program:";
+        for (size_t i = 0; i < kinds.size() && i < 8; ++i) {
+            out += fmt::format(" {:#x}/{:#x} x{}", kinds[i].second.first, kinds[i].second.second, kinds[i].first);
+        }
+        out += "\n    without a record (program):";
+        std::vector<std::pair<u64, u64>> progs;
+        for (const auto& [k, n] : dispatch_unmatched_programs) {
+            progs.emplace_back(n, k);
+        }
+        std::sort(progs.rbegin(), progs.rend());
+        for (size_t i = 0; i < progs.size() && i < 6; ++i) {
+            out += fmt::format(" {:#x} x{}", progs[i].second, progs[i].first);
+        }
+        out += "\n";
+    }
+    if (std::strcmp(why, "progress") != 0) {
+        // Registry summary and the VS vertex streams resolved through it.
+        u64 bytes = 0, recorded = 0, in_srt = 0;
+        std::map<u64, u64> writers;
+        for (const auto& w : registry) {
+            bytes += w.hi - w.lo;
+            recorded += w.recorded;
+            in_srt += w.in_srt;
+            writers[w.hash]++;
+        }
+        out += fmt::format("  registry: {} dispatches, {} written ranges ({:.1f} MiB), {} from a matched NDGI "
+                           "dispatch, {} with the written V# in the NDGI SRT; writers:",
+                           registry_dispatches, registry.size(), bytes / 1048576.0, recorded, in_srt);
+        std::vector<std::pair<u64, u64>> wr;
+        for (const auto& [h, n] : writers) {
+            wr.emplace_back(n, h);
+        }
+        std::sort(wr.rbegin(), wr.rend());
+        for (size_t i = 0; i < wr.size() && i < 8; ++i) {
+            out += fmt::format(" {:08x} x{}", wr[i].second, wr[i].first);
+        }
+        out += "\n";
+        auto sorted = registry;
+        std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.lo < b.lo; });
+        std::vector<u64> max_hi(sorted.size());
+        for (size_t i = 0; i < sorted.size(); ++i) {
+            max_hi[i] = std::max(sorted[i].hi, i ? max_hi[i - 1] : 0);
+        }
+        const auto vs = block_stats.find("vs");
+        if (vs != block_stats.end()) {
+            u64 n_whole = 0, b_whole = 0, n_part = 0, n_gpu_other = 0, b_gpu_other = 0, n_cpu = 0, n_srt = 0;
+            u64 n_union = 0, b_union = 0, whole_hash_candidate = 0;
+            std::vector<std::string> part_examples;
+            std::map<u64, u64> by_writer;
+            for (const auto& [base, size] : vs->second.const_buffers) {
+                const RegistryWrite* whole = nullptr;
+                bool part = false;
+                auto it = std::upper_bound(sorted.begin(), sorted.end(), base + size - 1,
+                                           [](u64 a, const RegistryWrite& w) { return a < w.lo; });
+                std::vector<std::pair<u64, u64>> pieces; // overlapping writes, clipped to the stream
+                for (size_t i = it - sorted.begin(); i-- > 0 && max_hi[i] > base;) {
+                    const auto& w = sorted[i];
+                    if (w.hi <= base) {
+                        continue;
+                    }
+                    if (w.lo <= base && base + size <= w.hi) {
+                        whole = &w;
+                        break;
+                    }
+                    part = true;
+                    pieces.emplace_back(std::max(w.lo, base), std::min(w.hi, base + size));
+                    if (!whole) {
+                        whole_hash_candidate = w.hash;
+                    }
+                }
+                if (!whole && part) {
+                    std::sort(pieces.begin(), pieces.end());
+                    u64 covered = 0, at = base;
+                    for (const auto& [lo, hi] : pieces) {
+                        if (hi > at) {
+                            covered += hi - std::max(lo, at);
+                            at = hi;
+                        }
+                    }
+                    if (covered + 16 >= size) { // a partial last element at most
+                        ++n_union;
+                        b_union += size;
+                        by_writer[whole_hash_candidate]++;
+                        continue;
+                    }
+                    if (part_examples.size() < 4) {
+                        part_examples.push_back(fmt::format("stream {:#x}+{:#x}: {} writes cover {:#x} bytes", base,
+                                                            size, pieces.size(), covered));
+                    }
+                }
+                if (whole) {
+                    ++n_whole;
+                    b_whole += size;
+                    n_srt += whole->in_srt;
+                    by_writer[whole->hash]++;
+                } else if (part) {
+                    ++n_part;
+                } else if (vs->second.const_gpu_buffers.contains(base)) {
+                    ++n_gpu_other;
+                    b_gpu_other += size;
+                } else {
+                    ++n_cpu;
+                }
+            }
+            out += fmt::format("  vs vertex streams: {} unique; inside a range a dispatch wrote: {} ({:.1f} MiB, {} "
+                               "of them written through an NDGI SRT V#), partly covered: {}, GPU-written without "
+                               "a dispatch writer: {} ({:.1f} MiB), CPU-written: {}; writers:",
+                               vs->second.const_buffers.size(), n_whole, b_whole / 1048576.0, n_srt, n_part,
+                               n_gpu_other, b_gpu_other / 1048576.0, n_cpu);
+            for (const auto& [h, n] : by_writer) {
+                out += fmt::format(" {:08x} x{}", h, n);
+            }
+            out += fmt::format("\n      covered by several dispatches together: {} ({:.1f} MiB)\n", n_union,
+                               b_union / 1048576.0);
+            for (const auto& e : part_examples) {
+                out += fmt::format("      partly: {}\n", e);
+            }
+            for (const auto& e : registry_examples) {
+                out += fmt::format("      writer: {}\n", e);
+            }
+        }
+    }
     out += "  input usage slot types (stage, binding model: types):\n";
     std::vector<std::pair<u64, std::string>> usage;
     for (const auto& [k, n] : parity_usage) {
@@ -1106,6 +1271,15 @@ extern "C" void gow3_ndgi_parity_call(uint64_t cmdptr, uint32_t entry, uint64_t 
     parity_calls[cmdptr] = {entry, caller};
 }
 
+extern "C" void gow3_ndgi_parity_dispatch(const NdgiParityDispatch* dispatch) {
+    auto copy = std::make_unique<NdgiParityDispatch>(*dispatch);
+    std::scoped_lock lk{parity_mutex};
+    if (!parity_final_printed) {
+        registry_open = true;
+    }
+    parity_dispatches[dispatch->cmdptr] = std::move(copy);
+}
+
 extern "C" void gow3_ndgi_parity_submit(const NdgiParityJob* job) {
     auto copy = std::make_unique<NdgiParityJob>(*job);
     std::scoped_lock lk{parity_mutex};
@@ -1120,12 +1294,12 @@ void Rasterizer::NdgiParityCheck(const void* packet) {
     {
         std::scoped_lock lk{parity_mutex};
         if (parity_jobs.empty()) {
-            if (parity_draws && parity_matched) {
-                static bool printed_empty = false;
-                if (!printed_empty) {
-                    printed_empty = true;
-                    PrintParity("all records matched or left");
-                }
+            // Waits for the dispatch records too (a few frames at most).
+            if (parity_draws && parity_matched && !parity_final_printed &&
+                (parity_dispatches.empty() || ++draws_after_empty > 4000)) {
+                parity_final_printed = true;
+                registry_open = false;
+                PrintParity("all records matched or left");
             }
             return;
         }
@@ -1418,6 +1592,120 @@ void Rasterizer::NdgiParityCheck(const void* packet) {
     if (parity_matched % 1000 == 0) {
         std::scoped_lock lk{parity_mutex};
         PrintParity("progress");
+    }
+}
+
+} // namespace Vulkan
+
+namespace Vulkan {
+
+void Rasterizer::NdgiParityDispatch(const void* packet, const AmdGpu::ComputeProgram& cs) {
+    const u64 address = reinterpret_cast<u64>(packet);
+    current_dispatch_valid = false;
+    std::scoped_lock lk{parity_mutex};
+    if (parity_dispatches.empty()) {
+        return;
+    }
+    ++dispatch_packets;
+    auto it = parity_dispatches.upper_bound(address);
+    if (it == parity_dispatches.begin() || address - std::prev(it)->first >= 0x10000) {
+        ++dispatch_unmatched;
+        dispatch_unmatched_programs[cs.Address<u64>()]++;
+        return;
+    }
+    --it;
+    const ::NdgiParityDispatch rec = *it->second;
+    parity_dispatches.erase(it);
+    ++dispatch_matched;
+    const auto note = [&](const std::string& name, bool ok, const std::function<std::string()>& detail) {
+        auto& c = dispatch_checks[name];
+        if (ok) {
+            ++c.match;
+            return;
+        }
+        ++c.mismatch;
+        if (c.examples.size() < 3) {
+            c.examples.push_back(detail());
+        }
+    };
+    const std::string where = fmt::format("entry {:#x} caller {:#x} program {:#x}", rec.entry, rec.caller,
+                                          cs.Address<u64>());
+    const std::string kind = rec.entry == 0xb30340 ? "graphics-context" : "compute-context";
+    dispatch_kinds[{rec.entry, cs.Address<u64>()}]++;
+    note(kind + " dispatch dims",
+         cs.dim_x == rec.dim[0] && cs.dim_y == rec.dim[1] && cs.dim_z == rec.dim[2], [&] {
+             return fmt::format("{}: NDGI {}x{}x{} PM4 {}x{}x{}", where, rec.dim[0], rec.dim[1], rec.dim[2],
+                                cs.dim_x, cs.dim_y, cs.dim_z);
+         });
+    if (rec.cs) {
+        const auto* g = reinterpret_cast<const u8*>(rec.cs);
+        const u64 pgm = (u64(Word(g + 8)) | u64(Word(g + 12) & 0xff) << 32) << 8;
+        note("cs program", cs.Address<u64>() == pgm,
+             [&] { return fmt::format("{}: NDGI {:#x}", where, pgm); });
+        u32 settings[2];
+        std::memcpy(settings, &cs.settings, sizeof(settings));
+        note("cs rsrc1/rsrc2", settings[0] == Word(g + 16) && settings[1] == Word(g + 20), [&] {
+            return fmt::format("{}: NDGI {:08x} {:08x} PM4 {:08x} {:08x}", where, Word(g + 16), Word(g + 20),
+                               settings[0], settings[1]);
+        });
+        bool same = rec.srt_dwords && rec.srt_start + rec.srt_dwords <= 16;
+        for (u32 i = 0; same && i < rec.srt_dwords; ++i) {
+            same = cs.user_data[rec.srt_start + i] == rec.srt[i];
+        }
+        note("cs user SRT in user data", same, [&] {
+            return fmt::format("{}: s[{}] {} dwords", where, rec.srt_start, rec.srt_dwords);
+        });
+    }
+    current_dispatch = rec;
+    current_dispatch_valid = true;
+}
+
+void Rasterizer::NdgiParityRegistry(const ComputePipeline* pipeline) {
+    static const bool wanted = std::getenv("GOW3_NDGI_PARITY") != nullptr;
+    if (!wanted) {
+        return;
+    }
+    const bool recorded = std::exchange(current_dispatch_valid, false);
+    std::scoped_lock lk{parity_mutex};
+    if (!registry_open) {
+        return;
+    }
+    const auto& info = pipeline->GetStage(Shader::SwStage::Compute);
+    const u32 serial = registry_dispatches++;
+    for (const auto& desc : info.buffers) {
+        if (desc.IsSpecial() || !desc.is_written) {
+            continue;
+        }
+        const AmdGpu::Buffer v = desc.GetSharp(info);
+        const u64 size = v.GetSize();
+        if (!v.base_address || !size) {
+            continue;
+        }
+        // The V# inline in the SRT, or in a V# table an SRT pointer points at (skinning: 2 pointers).
+        bool in_srt = false;
+        for (u32 i = 0; recorded && i + 2 <= current_dispatch.srt_dwords && !in_srt; ++i) {
+            const u64 word = current_dispatch.srt[i] | u64(current_dispatch.srt[i + 1]) << 32;
+            in_srt = (word & 0xfffffffffffull) == v.base_address;
+            if (!in_srt && (word >> 40) == 0 && word >= 0x100000000ull && (word & 3) == 0) {
+                const auto* table = reinterpret_cast<const u32*>(word);
+                for (u32 k = 0; k < 16 && !in_srt; k += 4) {
+                    in_srt = (table[k] | u64(table[k + 1] & 0xfff) << 32) == v.base_address;
+                }
+            }
+        }
+        registry.push_back({v.base_address, v.base_address + size, info.pgm_hash, serial, recorded, in_srt});
+        if (recorded && registry_example_count[info.pgm_hash]++ < 2) {
+            std::string srt;
+            for (u32 i = 0; i < current_dispatch.srt_dwords; ++i) {
+                srt += fmt::format(" {:08x}", current_dispatch.srt[i]);
+            }
+            registry_examples.push_back(fmt::format(
+                "cs {:08x} dims {}x{}x{} writes {:#x}+{:#x} (stride {}), V# {:08x} {:08x} {:08x} {:08x}; NDGI SRT s[{}]:{}",
+                info.pgm_hash, current_dispatch.dim[0], current_dispatch.dim[1], current_dispatch.dim[2],
+                v.base_address, size, v.GetStride(), Word(reinterpret_cast<const u8*>(&v)),
+                Word(reinterpret_cast<const u8*>(&v) + 4), Word(reinterpret_cast<const u8*>(&v) + 8),
+                Word(reinterpret_cast<const u8*>(&v) + 12), current_dispatch.srt_start, srt));
+        }
     }
 }
 

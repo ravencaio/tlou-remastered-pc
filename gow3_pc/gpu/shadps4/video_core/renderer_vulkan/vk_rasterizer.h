@@ -299,6 +299,9 @@ public:
     /// GOW3_NDGI_PARITY: matches the PM4 draw packet at `packet` with the NDGI draw recorded
     /// right before it and compares the decoded registers with the NDGI state.
     void NdgiParityCheck(const void* packet);
+    /// The same for a PM4 dispatch; also records the buffers each dispatch writes.
+    void NdgiParityDispatch(const void* packet, const AmdGpu::ComputeProgram& cs);
+    void NdgiParityRegistry(const ComputePipeline* pipeline);
 
 private:
     static bool DrawPipeWanted();

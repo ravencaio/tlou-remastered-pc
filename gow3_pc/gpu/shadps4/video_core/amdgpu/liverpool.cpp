@@ -2312,6 +2312,9 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
                 if (!rasterizer || (cs_program.dispatch_initiator & 1) == 0) {
                     break;
                 }
+                if (NdgiParityWanted()) [[unlikely]] {
+                    rasterizer->NdgiParityDispatch(GuestPacketAddress(header), cs_program);
+                }
                 const auto cmd_address = reinterpret_cast<const void*>(header);
                 rasterizer->ScopeMarker("gfx:{}:DispatchDirect", fmt::make_format_args(cmd_address),
                                         [&] { rasterizer->DispatchDirect(); });
@@ -3013,6 +3016,9 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
             }
             if (AscStatsEnabled()) {
                 NoteAscProgram(cs_program.Address<u64>());
+            }
+            if (NdgiParityWanted()) [[unlikely]] {
+                rasterizer->NdgiParityDispatch(header, cs_program);
             }
             const auto cmd_address = reinterpret_cast<const void*>(header);
             rasterizer->ScopeMarker("asc[{}]:{}:DispatchDirect",

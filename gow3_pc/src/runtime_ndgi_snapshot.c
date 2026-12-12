@@ -28,7 +28,15 @@ enum {
     /* Resource blocks (0xb31740 with the Gnmx stage: 1 PS, 2 VS). */
     kBlockVs = 0xb31930,      /* (ctx, buffers, n, textures, n, constants, n, extra, mode) */
     kBlockPs = 0xb31980,      /* (ctx, buffers, n, textures, n, extra, mode) */
+    /* Compute contexts (the argument points at the Gnmx compute context). */
+    kSetCsSrt = 0xb2c390,     /* (cctx, data, bytes): copied into the CS user data */
+    kDispatch = 0xb2c540,     /* (cctx, x, y, z, label) */
+    kDispatchLabel = 0xb2c400, /* (cctx, x, y, z, &label) */
+    kDispatchGfx = 0xb30340,  /* (ctx, x, y, z, &label): on a graphics context */
 };
+
+/* Gnmx compute context members (behind the compute context argument). */
+enum { kCcCmdptr = 0x20, kCcShader = 0x1ae8, kCcSrtStart = 0x1af8, kCcSrtDwords = 0x1afc };
 
 /* Cached device context (Unk_GfxContext) members. */
 enum {
@@ -68,6 +76,9 @@ static int shadow_mode;   /* GOW3_NDGI_SHADOW: hand the draws to the GPU library
 static const unsigned char *game_image;
 static int parity_mode;          /* GOW3_NDGI_PARITY */
 static uint64_t parity_close_ms;
+static _Atomic unsigned parity_dispatches;
+/* The SRT 0xb2c390 bound last on this thread (it comes right before the dispatch). */
+static _Thread_local struct { uint64_t cctx; uint32_t dwords; uint32_t data[16]; } last_srt;
 static _Atomic unsigned parity_jobs;
 
 /* Game helpers (SysV), called on the game thread inside the hook. */
@@ -495,7 +506,8 @@ static void parity_draw(uint64_t ctx, const uint64_t *saved) {
     if (now >= parity_close_ms) {
         static atomic_flag reported = ATOMIC_FLAG_INIT;
         if (!atomic_flag_test_and_set(&reported)) {
-            printf("NDGI parity: %u draws recorded\n", atomic_load(&parity_jobs));
+            printf("NDGI parity: %u draws, %u dispatches recorded\n", atomic_load(&parity_jobs),
+                   atomic_load(&parity_dispatches));
             fflush(stdout);
         }
         return;
@@ -686,6 +698,44 @@ void runtime_ndgi_snapshot_call(uint32_t entry, const uint64_t *saved) {
         }
         memcpy(dst, b, offsetof(NdgiParityStage, block) + b->block_bytes);
         memcpy(dst->block_vsharps, b->block_vsharps, sizeof(b->block_vsharps));
+        return;
+    }
+    case kSetCsSrt: {
+        if (!parity_mode) return;
+        const uint32_t bytes = (uint32_t)saved[22];
+        last_srt.cctx = ctx;
+        last_srt.dwords = bytes / 4 <= 16 ? bytes / 4 : 0;
+        if (last_srt.dwords) memcpy(last_srt.data, (const void *)(uintptr_t)saved[21], last_srt.dwords * 4u);
+        return;
+    }
+    case kDispatch:
+    case kDispatchLabel:
+    case kDispatchGfx: {
+        if (!parity_mode) return;
+        const uint64_t now = now_ms();
+        if (now < open_ms || now >= parity_close_ms || ctx < 0x10000) return;
+        NdgiParityDispatch d;
+        memset(&d, 0, sizeof(d));
+        d.entry = entry;
+        d.caller = saved[25];
+        d.dim[0] = (uint32_t)saved[21];
+        d.dim[1] = (uint32_t)saved[22];
+        d.dim[2] = (uint32_t)saved[23];
+        if (entry == kDispatchGfx) {
+            d.cmdptr = *(const uint64_t *)(uintptr_t)(ctx + 0x10);
+        } else {
+            const uint8_t *cc = *(const uint8_t *const *)(uintptr_t)ctx;
+            d.cmdptr = *(const uint64_t *)(cc + kCcCmdptr);
+            const uint8_t *obj = *(const uint8_t *const *)(cc + kCcShader);
+            if (obj) d.cs = *(const uint64_t *)(*(const uint8_t *const *)obj + 8);
+            d.srt_start = *(const uint32_t *)(cc + kCcSrtStart);
+            if (last_srt.cctx == ctx && last_srt.dwords) {
+                d.srt_dwords = last_srt.dwords;
+                memcpy(d.srt, last_srt.data, sizeof(d.srt));
+            }
+        }
+        gow3_ndgi_parity_dispatch(&d);
+        atomic_fetch_add(&parity_dispatches, 1);
         return;
     }
     case kDraw: {
