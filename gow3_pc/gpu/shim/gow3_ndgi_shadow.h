@@ -57,6 +57,7 @@ typedef struct NdgiShadowJob {
     NdgiShadowStage vs_res, ps_res;
     float viewport[6];        /* scale xyz, offset xyz */
     uint32_t blend[8], depth[8], raster[8];
+    float blend_factor[4];    /* blend constant color */
     uint32_t rt_count;
     uint32_t rt[8][16];       /* Gnm::RenderTarget: CB_COLOR registers, size in word 15 */
     uint32_t primitive_type;  /* Gnm primitive type */

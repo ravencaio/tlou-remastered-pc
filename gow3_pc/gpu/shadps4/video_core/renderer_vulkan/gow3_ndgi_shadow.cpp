@@ -307,10 +307,62 @@ float Float10(u32 v) {
     return std::ldexp(1.0f + float(m) / 32.0f, int(e) - 15);
 }
 
-bool DecodePixel(vk::Format format, const u8* p, float rgb[3]) {
-    u32 v;
-    std::memcpy(&v, p, 4);
+float Half(u16 h) {
+    const u32 e = (h >> 10) & 0x1f, m = h & 0x3ff;
+    const float s = (h & 0x8000) ? -1.0f : 1.0f;
+    if (e == 0) return s * std::ldexp(float(m) / 1024.0f, -14);
+    if (e == 31) return m ? NAN : s * INFINITY;
+    return s * std::ldexp(1.0f + float(m) / 1024.0f, int(e) - 15);
+}
+
+u32 BytesPerPixel(vk::Format format) {
     switch (format) {
+    case vk::Format::eR16G16B16A16Sfloat:
+        return 8;
+    case vk::Format::eR8G8Unorm:
+    case vk::Format::eR16Sfloat:
+        return 2;
+    case vk::Format::eR8Unorm:
+        return 1;
+    case vk::Format::eB10G11R11UfloatPack32:
+    case vk::Format::eR8G8B8A8Unorm:
+    case vk::Format::eR8G8B8A8Srgb:
+    case vk::Format::eB8G8R8A8Unorm:
+    case vk::Format::eB8G8R8A8Srgb:
+    case vk::Format::eR32Sfloat:
+    case vk::Format::eR16G16Sfloat:
+        return 4;
+    default:
+        return 0;
+    }
+}
+
+bool DecodePixel(vk::Format format, const u8* p, float rgb[3]) {
+    u32 v = 0;
+    std::memcpy(&v, p, std::min<u32>(BytesPerPixel(format), 4));
+    switch (format) {
+    case vk::Format::eR16G16B16A16Sfloat: {
+        u16 h[3];
+        std::memcpy(h, p, 6);
+        rgb[0] = Half(h[0]), rgb[1] = Half(h[1]), rgb[2] = Half(h[2]);
+        return true;
+    }
+    case vk::Format::eR16G16Sfloat:
+        rgb[0] = Half(u16(v)), rgb[1] = Half(u16(v >> 16)), rgb[2] = 0;
+        return true;
+    case vk::Format::eR16Sfloat:
+        rgb[0] = Half(u16(v)), rgb[1] = rgb[2] = 0;
+        return true;
+    case vk::Format::eR32Sfloat:
+        std::memcpy(&rgb[0], p, 4);
+        rgb[1] = rgb[2] = 0;
+        return true;
+    case vk::Format::eR8G8Unorm:
+        rgb[0] = p[0] / 255.0f, rgb[1] = p[1] / 255.0f, rgb[2] = 0;
+        return true;
+    case vk::Format::eR8Unorm:
+        rgb[0] = p[0] / 255.0f, rgb[1] = rgb[2] = 0;
+        return true;
     case vk::Format::eB10G11R11UfloatPack32:
         rgb[0] = Float11(v & 0x7ff);
         rgb[1] = Float11((v >> 11) & 0x7ff);
@@ -337,7 +389,7 @@ void WritePpm(const std::string& path, vk::Format format, const u8* data, u32 w,
     for (u32 y = 0; y < h; ++y) {
         for (u32 x = 0; x < w; ++x) {
             float rgb[3]{};
-            DecodePixel(format, data + (size_t(y) * w + x) * 4, rgb);
+            DecodePixel(format, data + (size_t(y) * w + x) * BytesPerPixel(format), rgb);
             for (u32 c = 0; c < 3; ++c) {
                 const float v = std::pow(std::clamp(rgb[c] * scale, 0.0f, 1.0f), 1.0f / 2.2f);
                 row[x * 3 + c] = u8(v * 255.0f + 0.5f);
@@ -358,16 +410,20 @@ Comparison ComparePixels(vk::Format format, const u8* a_data, const u8* b_data, 
     Comparison c;
     double sum = 0, worst = 0;
     u64 differing = 0, words_differing = 0;
-    for (u64 p = 0; p < pixels; ++p) {
+    const u32 bpp = BytesPerPixel(format);
+    for (u64 p = 0; bpp && p < pixels; ++p) {
         float a[3], o[3];
-        if (!DecodePixel(format, a_data + p * 4, a) || !DecodePixel(format, b_data + p * 4, o)) {
+        if (!DecodePixel(format, a_data + p * bpp, a) || !DecodePixel(format, b_data + p * bpp, o)) {
             break;
         }
         ++c.decoded;
-        words_differing += std::memcmp(a_data + p * 4, b_data + p * 4, 4) != 0;
+        words_differing += std::memcmp(a_data + p * bpp, b_data + p * bpp, bpp) != 0;
         double d = 0;
         for (u32 ch = 0; ch < 3; ++ch) {
-            d = std::max<double>(d, std::fabs(a[ch] - o[ch]));
+            if (std::isnan(a[ch]) && std::isnan(o[ch])) {
+                continue;
+            }
+            d = std::max<double>(d, std::fabs(double(a[ch]) - double(o[ch])));
             c.peak = std::max(c.peak, o[ch]);
         }
         sum += d;
@@ -391,7 +447,7 @@ struct NdgiProgram;
 namespace {
 
 std::mutex programs_mutex;
-std::map<std::tuple<u64, u64, u32, u32, u32>, std::unique_ptr<Vulkan::NdgiProgram>> programs;
+std::map<std::tuple<u64, u64, u32, u64, u32>, std::unique_ptr<Vulkan::NdgiProgram>> programs;
 
 // GOW3_NDGI_TAKEOVER: records waiting for their PM4 draw packet (by cmdptr; command buffer memory
 // is reused every frame, so one address may hold several frames' records, oldest first), and the
@@ -404,7 +460,12 @@ std::deque<std::unique_ptr<NdgiShadowJob>> takeover_ready;
 
 struct TakeoverConfig {
     std::vector<u32> hashes;
-    bool check = false;
+    bool all = false;   // "*": every draw
+    bool check = false; // ":check": compare with the PM4 draw every 5 s
+    bool list = false;  // ":list": prepare only, report what could be taken over
+    bool Wants(u32 ps) const {
+        return all || std::find(hashes.begin(), hashes.end(), ps) != hashes.end();
+    }
 };
 const TakeoverConfig& Takeover() {
     static const TakeoverConfig config = [] {
@@ -414,7 +475,8 @@ const TakeoverConfig& Takeover() {
             return c;
         }
         const char* p = env;
-        while (*p && *p != ':') {
+        c.all = *p == '*';
+        while (!c.all && *p && *p != ':') {
             char* end = nullptr;
             c.hashes.push_back(u32(std::strtoull(p, &end, 16)));
             if (!end || end == p) {
@@ -423,15 +485,21 @@ const TakeoverConfig& Takeover() {
             p = *end == ',' ? end + 1 : end;
         }
         c.check = std::strstr(env, ":check") != nullptr;
+        c.list = std::strstr(env, ":list") != nullptr;
         return c;
     }();
     return config;
 }
 
 // Takeover counters, printed every 10 s.
+struct TakeoverListed {
+    u64 count = 0;
+    std::string what;
+};
 struct TakeoverStats {
-    u64 drawn = 0, no_record = 0, other_shader = 0, failed = 0, checked = 0;
+    u64 drawn = 0, no_record = 0, other_shader = 0, failed = 0, checked = 0, stale = 0, listed = 0;
     std::map<std::string, u64> failures;
+    std::map<std::pair<u32, u32>, TakeoverListed> list; // ":list": draws that could be taken over
     std::chrono::steady_clock::time_point last = std::chrono::steady_clock::now();
     double prepare_ms = 0;
 } takeover_stats;
@@ -462,6 +530,7 @@ struct NdgiProgram {
     std::vector<u32> attribute_slots; // vertex buffer table slot of each attribute
     vk::PrimitiveTopology topology{};
     bool blending = false;
+    u32 write_mask = 0;
     std::string error; // set once: every later draw of this program falls back
 };
 
@@ -480,7 +549,9 @@ struct NdgiDraw {
     Shader::PushData push{};
     vk::Viewport viewport{};
     vk::Rect2D scissor{};
+    std::array<float, 4> blend_factor{};
     std::string mapping;
+    std::vector<VideoCore::ImageId> sampled; // texture cache images the draw samples
     ~NdgiDraw() {
         for (auto& b : buffers) {
             ReleaseHostBuffer(std::move(b));
@@ -516,6 +587,7 @@ void RecordNdgiDraw(vk::CommandBuffer cmd, const Vulkan::NdgiDraw& d) {
     cmd.bindIndexBuffer(d.index->buffer, 0, vk::IndexType::eUint32);
     cmd.setViewport(0, d.viewport);
     cmd.setScissor(0, d.scissor);
+    cmd.setBlendConstants(d.blend_factor.data());
     cmd.drawIndexed(d.index_count, 1, 0, 0, 0);
 }
 
@@ -530,6 +602,8 @@ struct TakeoverCheck {
     u32 width, height;
     u64 sequence;
     std::chrono::steady_clock::time_point started;
+    u32 vs, ps;
+    std::string pm4_key;
 };
 std::optional<TakeoverCheck> takeover_check;
 
@@ -537,7 +611,7 @@ std::optional<TakeoverCheck> takeover_check;
 
 extern "C" void gow3_ndgi_shadow_submit(const NdgiShadowJob* job) {
     auto copy = std::make_unique<NdgiShadowJob>(*job);
-    if (!Takeover().hashes.empty()) {
+    if (!Takeover().hashes.empty() || Takeover().all) {
         std::scoped_lock lk{takeover_mutex};
         if (takeover_waiting_count > 256) { // packets that never came (a dropped segment)
             takeover_waiting_count -= takeover_waiting.begin()->second.size();
@@ -557,7 +631,7 @@ extern "C" void gow3_ndgi_shadow_submit(const NdgiShadowJob* job) {
 
 namespace AmdGpu {
 bool NdgiTakeoverWanted() {
-    return !Takeover().hashes.empty();
+    return !Takeover().hashes.empty() || Takeover().all;
 }
 // PM4 thread, at every draw packet: the record whose cmdptr is the nearest at or before it is this
 // draw's when its shaders are the bound ones (PGM_LO/HI as the registers hold them).
@@ -597,7 +671,8 @@ namespace Vulkan {
 
 // The program of `job` for a target of `format` (translated and built on first use).
 NdgiProgram* Rasterizer::NdgiGetProgram(const NdgiShadowJob& job, vk::Format format) {
-    const auto key = std::make_tuple(job.vs.hash, job.ps.hash, u32(format), job.blend[0], job.primitive_type);
+    const auto key = std::make_tuple(job.vs.hash, job.ps.hash, u32(format), u64(job.blend[1]) << 32 | job.blend[0],
+                                     job.primitive_type);
     std::scoped_lock lk{programs_mutex};
     auto& slot = programs[key];
     if (slot) {
@@ -679,6 +754,7 @@ NdgiProgram* Rasterizer::NdgiGetProgram(const NdgiShadowJob& job, vk::Format for
                 std::memcpy(&sem, inputs + i * 2, 2);
                 auto& in = rt.hw.fs.inputs[i];
                 in.is_flat = (sem >> 10) & 1;
+                in.default_value = u8((sem >> 8) & 3); // without a VS export: 0000, 0001, 1110, 1111
                 in.is_default = true;
                 for (u32 e = 0; e < vs_exports; ++e) {
                     u16 ex;
@@ -786,7 +862,7 @@ NdgiProgram* Rasterizer::NdgiGetProgram(const NdgiShadowJob& job, vk::Format for
                                                           .lineWidth = 1.0f};
     const vk::PipelineMultisampleStateCreateInfo multisample{.rasterizationSamples = vk::SampleCountFlagBits::e1};
     const vk::PipelineDepthStencilStateCreateInfo depth_state{};
-    // Blend state object: per target a CB_BLEND_CONTROL word and a mask.
+    // Blend state object: CB_BLEND_CONTROL and CB_TARGET_MASK (a nibble per target) pairs.
     AmdGpu::BlendControl control;
     std::memcpy(&control, &job.blend[0], 4);
     p.blending = control.enable;
@@ -804,9 +880,12 @@ NdgiProgram* Rasterizer::NdgiGetProgram(const NdgiShadowJob& job, vk::Format for
         .srcAlphaBlendFactor = LiverpoolToVK::BlendFactor(separate ? control.alpha_src_factor : control.color_src_factor),
         .dstAlphaBlendFactor = LiverpoolToVK::BlendFactor(separate ? control.alpha_dst_factor : control.color_dst_factor),
         .alphaBlendOp = LiverpoolToVK::BlendOp(separate ? control.alpha_func : control.color_func),
-        .colorWriteMask = vk::ColorComponentFlags(cb_shader_mask & 0xf)};
+        // (no blend object: both words 0, every channel written)
+        .colorWriteMask = vk::ColorComponentFlags(cb_shader_mask & (job.blend[0] || job.blend[1] ? job.blend[1] : 0xf) & 0xf)};
+    p.write_mask = u32(blend_attachment.colorWriteMask);
     const vk::PipelineColorBlendStateCreateInfo blend_state{.attachmentCount = 1, .pAttachments = &blend_attachment};
-    const std::array dynamic_states{vk::DynamicState::eViewport, vk::DynamicState::eScissor};
+    const std::array dynamic_states{vk::DynamicState::eViewport, vk::DynamicState::eScissor,
+                                    vk::DynamicState::eBlendConstants};
     const vk::PipelineDynamicStateCreateInfo dynamic{.dynamicStateCount = u32(dynamic_states.size()),
                                                      .pDynamicStates = dynamic_states.data()};
     const vk::PipelineRenderingCreateInfo rendering_info{.colorAttachmentCount = 1, .pColorAttachmentFormats = &format};
@@ -841,6 +920,21 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
     }
     if (job.rt_count != 1) {
         why = fmt::format("{} render targets", job.rt_count);
+        return false;
+    }
+    // Not drawn here yet: depth/stencil (DB_DEPTH_CONTROL bits 0-2) and culling
+    // (PA_SU_SC_MODE_CNTL bits 0-1).
+    if (job.depth[0] & 0x7) {
+        why = "depth/stencil test";
+        return false;
+    }
+    if (job.raster[0] & 0x3) {
+        why = "culling";
+        return false;
+    }
+    // Gnm primitive types handled: 4 triangle list, 6 triangle strip, 0x13 quad list.
+    if (job.primitive_type != 4 && job.primitive_type != 6 && job.primitive_type != 0x13) {
+        why = fmt::format("primitive type {:#x}", job.primitive_type);
         return false;
     }
     NdgiProgram* p = NdgiGetProgram(job, format);
@@ -941,12 +1035,15 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
                                                   : &view.res->texture_buffers[r.slot->api_slot % 16];
                 data = src->data;
                 bytes = src->bytes;
-                // Resource buffers may be written by the GPU (exposure, histograms): the guest
-                // memory copy is stale for those, the renderer's buffer cache holds them.
-                if (r.slot->type == 0x00) {
-                    AmdGpu::Buffer vsharp;
-                    std::memcpy(&vsharp, src->words, 16);
-                    const u32 size = u32(std::max<u64>(vsharp.GetSize(), 4));
+                // Buffers may be written by the GPU (exposure, histograms, constants a compute pass
+                // fills): the guest memory copy is stale for those, the renderer's buffer cache
+                // holds them. Resource buffers always come from it; constant buffers when the GPU
+                // wrote their range.
+                AmdGpu::Buffer vsharp;
+                std::memcpy(&vsharp, src->words, 16);
+                const u32 size = u32(std::max<u64>(vsharp.GetSize(), 4));
+                if (r.slot->type == 0x00 ||
+                    (vsharp.base_address && buffer_cache.IsRegionGpuModified(vsharp.base_address, size))) {
                     std::tie(gpu_buffer, gpu_offset) = buffer_cache.ObtainBuffer(vsharp.base_address, size, false);
                     bytes = size;
                 }
@@ -988,6 +1085,9 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
             }
             AmdGpu::Image tsharp;
             std::memcpy(&tsharp, view.res->textures[r.slot->api_slot % 16], sizeof(tsharp));
+            if (!tsharp.Address()) {
+                return failed(fmt::format("{} image {}: null texture", sname, i));
+            }
             const auto check = desc.GetSharp(info);
             if (std::memcmp(&check, &tsharp, sizeof(tsharp)) != 0) {
                 d.mapping += "(T# differs!)";
@@ -995,6 +1095,7 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
             d.mapping += fmt::format(" {}:image{}=texture api{} {:#x}", sname, i, r.slot->api_slot, tsharp.Address());
             VideoCore::TextureCache::ImageDesc image_desc(tsharp, desc);
             const auto id = texture_cache.FindImage(image_desc);
+            d.sampled.push_back(id);
             auto& image = texture_cache.GetImage(id);
             auto& image_view = texture_cache.FindTexture(id, image_desc);
             runtime.Transit(&image, vk::ImageLayout::eShaderReadOnlyOptimal,
@@ -1122,6 +1223,11 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
     const float ry = hint.height ? float(height) / hint.height : 1.0f;
     d.viewport = vk::Viewport{(ox - sx) * rx, (oy - sy) * ry, sx * 2.0f * rx, sy * 2.0f * ry, 0.0f, 1.0f};
     d.scissor = vk::Rect2D{{0, 0}, {width, height}};
+    std::memcpy(d.blend_factor.data(), job.blend_factor, sizeof(d.blend_factor));
+    d.mapping += fmt::format(" blend {:08x} {:08x} factor {} {} {} {} depth {:08x} raster {:08x} viewport {} {} {} {}",
+                             job.blend[0], job.blend[1], job.blend_factor[0], job.blend_factor[1],
+                             job.blend_factor[2], job.blend_factor[3], job.depth[0], job.raster[0], job.viewport[0],
+                             job.viewport[1], job.viewport[3], job.viewport[4]);
     return true;
 }
 
@@ -1288,7 +1394,8 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
     const auto& config = Takeover();
     const auto* fragment = pipeline->GetStages()[u32(Shader::SwStage::Fragment)];
     const u32 ps_hash = u32(fragment->pgm_hash);
-    if (std::find(config.hashes.begin(), config.hashes.end(), ps_hash) == config.hashes.end()) {
+    const u32 vs_hash = u32(pipeline->GetStage(Shader::SwStage::Vertex).pgm_hash);
+    if (!config.Wants(ps_hash)) {
         return false;
     }
     auto& stats = takeover_stats;
@@ -1297,14 +1404,29 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
         if (now - stats.last < std::chrono::seconds(10)) {
             return;
         }
-        std::string text = fmt::format("NDGI takeover (10 s): {} drawn ({:.3f} ms CPU each), {} checked, {} PM4 draws "
-                                       "without a record, {} with another record's shaders, {} failed; records "
-                                       "{} submitted, {} claimed by a packet, {} far packets, {} shader mismatches",
+        std::string text = fmt::format("NDGI takeover (10 s): {} drawn ({:.3f} ms CPU each), {} checked, {} listed, {} PM4 "
+                                       "draws without a record, {} with another record's shaders, {} stale records, "
+                                       "{} failed; records {} submitted, {} claimed by a packet, {} far packets, {} "
+                                       "shader mismatches",
                                        stats.drawn, stats.drawn ? stats.prepare_ms / stats.drawn : 0.0, stats.checked,
-                                       stats.no_record, stats.other_shader, stats.failed, takeover_submitted.exchange(0),
-                                       takeover_claimed.exchange(0), takeover_far.exchange(0), takeover_mismatch.exchange(0));
+                                       stats.listed, stats.no_record, stats.other_shader, stats.stale, stats.failed,
+                                       takeover_submitted.exchange(0), takeover_claimed.exchange(0),
+                                       takeover_far.exchange(0), takeover_mismatch.exchange(0));
+        std::vector<std::pair<u64, std::string>> failures;
         for (const auto& [why, n] : stats.failures) {
-            text += fmt::format("\n  failed x{}: {}", n, why);
+            failures.emplace_back(n, why);
+        }
+        std::sort(failures.rbegin(), failures.rend());
+        for (size_t i = 0; i < failures.size() && i < 40; ++i) {
+            text += fmt::format("\n  failed x{}: {}", failures[i].first, failures[i].second);
+        }
+        std::vector<std::pair<u64, std::string>> listed;
+        for (const auto& [key, l] : stats.list) {
+            listed.emplace_back(l.count, fmt::format("vs {:08x} ps {:08x}: {}", key.first, key.second, l.what));
+        }
+        std::sort(listed.rbegin(), listed.rend());
+        for (size_t i = 0; i < listed.size() && i < 60; ++i) {
+            text += fmt::format("\n  can take x{}: {}", listed[i].first, listed[i].second);
         }
         std::printf("%s\n", text.c_str());
         std::fflush(stdout);
@@ -1314,9 +1436,16 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
     std::unique_ptr<NdgiShadowJob> job_ptr;
     {
         std::scoped_lock lk{takeover_mutex};
-        if (!takeover_ready.empty()) {
-            job_ptr = std::move(takeover_ready.front());
-            takeover_ready.pop_front();
+        // Records are in PM4 order: the first one with this draw's shaders is this draw's; any
+        // before it belong to draws that passed without one (dropped draws).
+        for (size_t i = 0; i < takeover_ready.size() && i < 16; ++i) {
+            const auto& r = *takeover_ready[i];
+            if (u32(r.ps.hash) == ps_hash && u32(r.vs.hash) == vs_hash) {
+                job_ptr = std::move(takeover_ready[i]);
+                stats.stale += i;
+                takeover_ready.erase(takeover_ready.begin(), takeover_ready.begin() + i + 1);
+                break;
+            }
         }
     }
     if (!job_ptr) {
@@ -1325,7 +1454,7 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
         return false;
     }
     const NdgiShadowJob& job = *job_ptr;
-    if (u32(job.ps.hash) != ps_hash || u32(job.vs.hash) != u32(pipeline->GetStage(Shader::SwStage::Vertex).pgm_hash)) {
+    if (u32(job.ps.hash) != ps_hash || u32(job.vs.hash) != vs_hash) {
         ++stats.other_shader;
         report();
         return false;
@@ -1336,6 +1465,13 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
     AmdGpu::ColorBuffer col{};
     std::memcpy(&col, job.rt[0], sizeof(col));
     const AmdGpu::CbDbExtent hint{.width = u16(job.rt[0][15] & 0xffff), .height = u16(job.rt[0][15] >> 16)};
+    if (job.rt_count != 1 || !col.Address()) {
+        ++stats.failed;
+        ++stats.failures[fmt::format("vs {:08x} ps {:08x}: {} render targets, target 0 at {:#x}", vs_hash, ps_hash,
+                                     job.rt_count, col.Address())];
+        report();
+        return false;
+    }
     VideoCore::TextureCache::ImageDesc rt_desc(col, hint);
     const auto image_id = texture_cache.FindImage(rt_desc);
     auto& image = texture_cache.GetImage(image_id);
@@ -1347,8 +1483,15 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
     std::string why;
     if (image.info.num_samples > 1) {
         why = "multisampled target";
-    } else {
-        NdgiPrepareDraw(job, rt_desc.view_info.format, width, height, hint, *draw, why);
+    } else if (NdgiPrepareDraw(job, rt_desc.view_info.format, width, height, hint, *draw, why) &&
+               std::find(draw->sampled.begin(), draw->sampled.end(), image_id) != draw->sampled.end()) {
+        why = "samples its own target (another mip or slice)";
+    } else if (why.empty() && draw->program &&
+               draw->program->write_mask != u32(pipeline->GetGraphicsKey().write_masks[0])) {
+        // The blend object is not the only source of CB_TARGET_MASK (fa5be240 runs with the
+        // whole target masked off while its blend object writes every channel).
+        why = fmt::format("write mask {:#x}, PM4 {:#x}", draw->program->write_mask,
+                          u32(pipeline->GetGraphicsKey().write_masks[0]));
     }
     if (!why.empty()) {
         ++stats.failed;
@@ -1356,9 +1499,26 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
         report();
         return false;
     }
-    static auto last_check = std::chrono::steady_clock::time_point{};
-    const bool check = config.check && started - last_check > std::chrono::seconds(5);
+    if (config.list) {
+        auto& l = stats.list[{vs_hash, ps_hash}];
+        if (!l.count++) {
+            l.what = fmt::format("{}x{} {} blend {:08x} depth {:08x} raster {:08x} primitive {:#x} indices {}{}", width,
+                                 height, vk::to_string(rt_desc.view_info.format), job.blend[0], job.depth[0],
+                                 job.raster[0], job.primitive_type, job.index_count,
+                                 draw->program->blending ? " (blends)" : "");
+        }
+        ++stats.listed;
+        report();
+        return false;
+    }
+    // Checked: each pixel shader's first draws, then one every 20 s (a stall each).
+    static std::map<u32, std::pair<u32, std::chrono::steady_clock::time_point>> checks;
+    auto& [check_count, last_check] = checks[ps_hash];
+    const bool check = config.check && BytesPerPixel(rt_desc.view_info.format) &&
+                       (check_count < 2 ? started - last_check > std::chrono::seconds(2)
+                                        : started - last_check > std::chrono::seconds(20));
     if (check) {
+        ++check_count;
         last_check = started;
     }
 
@@ -1371,8 +1531,9 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
     std::shared_ptr<HostBuffer> saved, ndgi_result;
     if (check) {
         // The target before the draw, to put back for the PM4 draw.
-        saved = MakeHostBuffer(instance, pixels * 4, vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eTransferSrc);
-        ndgi_result = MakeHostBuffer(instance, pixels * 4, vk::BufferUsageFlagBits::eTransferDst);
+        const u32 bpp = BytesPerPixel(rt_desc.view_info.format);
+        saved = MakeHostBuffer(instance, pixels * bpp, vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eTransferSrc);
+        ndgi_result = MakeHostBuffer(instance, pixels * bpp, vk::BufferUsageFlagBits::eTransferDst);
         scheduler.EndRendering();
         runtime.Transit(&image, vk::ImageLayout::eTransferSrcOptimal, vk::PipelineStageFlagBits2::eTransfer,
                         vk::AccessFlagBits2::eTransferRead, rt_desc.view_info.range);
@@ -1421,7 +1582,17 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
     });
     ++stats.checked;
     takeover_check = TakeoverCheck{draw, saved, ndgi_result, image_id, rt_desc.view_info.range, region,
-                                   rt_desc.view_info.format, width, height, job.sequence, started};
+                                   rt_desc.view_info.format, width, height, job.sequence, started, vs_hash, ps_hash};
+    {
+        const auto& key = pipeline->GetGraphicsKey();
+        u32 blend0, shader_mask;
+        std::memcpy(&blend0, &key.blend_controls[0], 4);
+        std::memcpy(&shader_mask, &key.cb_shader_mask, 4);
+        takeover_check->pm4_key = fmt::format("PM4 key: {} attachments, mrt mask {:#x}, write mask 0 {:#x}, blend 0 {:08x}, "
+                                              "cb shader mask {:08x}; NDGI program write mask {:#x}",
+                                              key.num_color_attachments, key.mrt_mask, u32(key.write_masks[0]), blend0,
+                                              shader_mask, draw->program->write_mask);
+    }
     report();
     return false;
 }
@@ -1439,16 +1610,20 @@ void Rasterizer::NdgiTakeoverCheckAfter() {
                     vk::AccessFlagBits2::eTransferRead, c.range);
     runtime.FlushBarriers();
     std::shared_ptr<HostBuffer> pm4_result =
-        MakeHostBuffer(instance, vk::DeviceSize(c.width) * c.height * 4, vk::BufferUsageFlagBits::eTransferDst);
+        MakeHostBuffer(instance, vk::DeviceSize(c.width) * c.height * BytesPerPixel(c.format),
+                       vk::BufferUsageFlagBits::eTransferDst);
     scheduler.Record([img = image.GetImage(), buf = pm4_result->buffer, region = c.region](vk::CommandBuffer cmd) {
         cmd.copyImageToBuffer(img, vk::ImageLayout::eTransferSrcOptimal, buf, region);
     });
     scheduler.Finish();
     const auto cmp = ComparePixels(c.format, c.ndgi->data, pm4_result->data, u64(c.width) * c.height);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - c.started).count();
-    std::printf("NDGI takeover check #%llu: %ux%u %s; NDGI vs PM4 in the real target: %s; %.1f ms\n",
-                static_cast<unsigned long long>(c.sequence), c.width, c.height, vk::to_string(c.format).c_str(),
+    std::printf("NDGI takeover check #%llu vs %08x ps %08x: %ux%u %s; NDGI vs PM4 in the real target: %s; %.1f ms\n",
+                static_cast<unsigned long long>(c.sequence), c.vs, c.ps, c.width, c.height, vk::to_string(c.format).c_str(),
                 cmp.text.c_str(), ms);
+    if (cmp.text.find(" 0 not bit-identical") == std::string::npos) {
+        std::printf("  resources:%s\n  %s\n", c.draw->mapping.c_str(), c.pm4_key.c_str());
+    }
     std::fflush(stdout);
     const char* dir = std::getenv("GOW3_NDGI_SHADOW_DIR");
     if (dir && *dir && cmp.decoded) {
