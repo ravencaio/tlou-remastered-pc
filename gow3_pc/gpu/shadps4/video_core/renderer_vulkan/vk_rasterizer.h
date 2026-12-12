@@ -291,6 +291,9 @@ private:
     /// Everything of a direct draw after the pipeline selection (GPU thread or stage B).
     void DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw* used_prepared,
                     bool is_indexed, u32 index_offset);
+    /// GOW3_NDGI_SHADOW: after a draw of the traced pixel shader, the NDGI mini-backend redraws
+    /// the captured NDGI draw apart and compares (gow3_ndgi_shadow.cpp).
+    void NdgiShadowDraw(u64 ps_hash);
     static bool DrawPipeWanted();
     bool UseDrawPipe() const;
     bool OnStageA() const;

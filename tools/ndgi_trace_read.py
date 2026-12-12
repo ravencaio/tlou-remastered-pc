@@ -14,13 +14,13 @@ import csv
 import struct
 from pathlib import Path
 
-RECORD = struct.Struct("<QIIQ6Q2Q")
+RECORD = struct.Struct("<QIIQ6Q2Q2Q")
 
 
 def load(path):
     data = Path(path).read_bytes()
     magic, version, count, entries = struct.unpack_from("<4I", data, 0)
-    if magic != 0x5447444E or version != 1:
+    if magic != 0x5447444E or version != 2:
         raise SystemExit("not an NDGI trace")
     offsets = struct.unpack_from(f"<{entries}I", data, 16)
     base = 16 + 4 * entries
@@ -28,7 +28,7 @@ def load(path):
     for i in range(count):
         tsc, eid, thread, caller, *rest = RECORD.unpack_from(data, base + i * RECORD.size)
         if tsc:
-            records.append((tsc, offsets[eid], thread, caller, rest[:6], rest[6:]))
+            records.append((tsc, offsets[eid], thread, caller, rest[:6], rest[6:8], rest[8:]))
     records.sort()
     return records
 
@@ -58,6 +58,8 @@ def main():
     ap.add_argument("decomp", nargs="?")
     ap.add_argument("--top", type=int, default=40)
     ap.add_argument("--dump", type=int, default=0)
+    ap.add_argument("--draws", action="store_true",
+                    help="list the pixel shaders drawn with, per calling source file")
     args = ap.parse_args()
     records = load(args.trace)
     names, source = load_names(args.decomp)
@@ -99,6 +101,23 @@ def main():
     print("\nCalls by calling source file (per frame):")
     for src, n in callers.most_common(25):
         print(f"  {n / frames:9.0f}  {src}")
+
+    if args.draws:
+        # Shader binds (cached SetVs/SetPs, extra = code address, OrbShdr hash) per context (rdi);
+        # draws: 0xb301c0 (auto) and the indexed draw tails.
+        draw_entries = {0xb301c0, 0xb32e20, 0xb30230}
+        ps, vs = {}, {}
+        table = collections.Counter()
+        for r in records:
+            if r[1] == 0xb4c580:
+                ps[r[4][0]] = r[6][1]
+            elif r[1] == 0xb4c540:
+                vs[r[4][0]] = r[6][1]
+            elif r[1] in draw_entries:
+                table[(source(r[3]).split("/")[-1], vs.get(r[4][0], 0), ps.get(r[4][0], 0))] += 1
+        print(f"\nDraws by caller and shaders (per frame over {frames} frames):")
+        for (src, v, p), n in sorted(table.items(), key=lambda kv: -kv[1])[:60]:
+            print(f"  {n / frames:8.1f}  vs {v:016x} ps {p:016x}  {src}")
 
     if args.dump and candidates:
         marker = candidates[0][2]

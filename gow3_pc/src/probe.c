@@ -1661,7 +1661,10 @@ static int install_player_volumetric_gate(unsigned char *stub, Segment *segments
 
 /* A page for hook stubs within relative-jump range of the image (the image sits below 2 GiB with
  * --low-image; a page anywhere may be out of range). */
-static unsigned char *allocate_near_image(uint64_t size) {
+static unsigned char *allocate_near_image_bytes(uint64_t size, size_t bytes);
+static unsigned char *allocate_near_image(uint64_t size) { return allocate_near_image_bytes(size, page_size); }
+/* bytes: a multiple of the page size, all of it within jump range of the image. */
+static unsigned char *allocate_near_image_bytes(uint64_t size, size_t bytes) {
 #ifdef _WIN32
     /* Free regions within +-1.5 GiB of the image (below it too: the linked modules and runtime
      * reservations can fill the space right above it). */
@@ -1672,8 +1675,8 @@ static unsigned char *allocate_near_image(uint64_t size) {
          address = (uintptr_t)info.BaseAddress + info.RegionSize) {
         if (info.State != MEM_FREE) continue;
         const uintptr_t start = ((uintptr_t)info.BaseAddress + 0xffff) & ~(uintptr_t)0xffff;
-        if (start + page_size > (uintptr_t)info.BaseAddress + info.RegionSize) continue;
-        void *p = VirtualAlloc((void *)start, page_size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        if (start + bytes > (uintptr_t)info.BaseAddress + info.RegionSize || start + bytes > hi) continue;
+        void *p = VirtualAlloc((void *)start, bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
         if (p) return p;
     }
     return NULL;
@@ -1700,9 +1703,9 @@ static unsigned char *allocate_near_image(uint64_t size) {
         uint64_t a, b;
         if (!at_start || sscanf(line, "%" SCNx64 "-%" SCNx64, &a, &b) != 2) continue;
         if (a > prev_end) {
-            const uint64_t start = near_gap_page(prev_end, a, lo, hi, page_size);
+            const uint64_t start = near_gap_block(prev_end, a, lo, hi, page_size, bytes);
             if (start) {
-                void *p = mmap((void *)(uintptr_t)start, page_size, PROT_READ | PROT_WRITE,
+                void *p = mmap((void *)(uintptr_t)start, bytes, PROT_READ | PROT_WRITE,
                                MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
                 if (p != MAP_FAILED) found = p;
             }
@@ -1711,9 +1714,9 @@ static unsigned char *allocate_near_image(uint64_t size) {
     }
     fclose(maps);
     if (!found && prev_end < hi) {   /* free up to the window's top, past the last mapping read */
-        const uint64_t start = near_gap_page(prev_end, hi, lo, hi, page_size);
+        const uint64_t start = near_gap_block(prev_end, hi, lo, hi, page_size, bytes);
         if (start) {
-            void *p = mmap((void *)(uintptr_t)start, page_size, PROT_READ | PROT_WRITE,
+            void *p = mmap((void *)(uintptr_t)start, bytes, PROT_READ | PROT_WRITE,
                            MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
             if (p != MAP_FAILED) found = p;
         }
@@ -1812,7 +1815,12 @@ static void install_ndgi_trace(Segment *segments, uint64_t count, uint64_t size)
     enum { kStub = 256 };
     const unsigned total = sizeof(ndgi_trace_entries) / sizeof(ndgi_trace_entries[0]);
     static uint32_t offsets[sizeof(ndgi_trace_entries) / sizeof(ndgi_trace_entries[0])];
-    unsigned char *page = NULL;
+    const size_t block = ((size_t)total * kStub + page_size - 1) / page_size * page_size;
+    unsigned char *page = allocate_near_image_bytes(size, block);
+    if (!page) {
+        puts("NDGI trace: no stub block in range");
+        return;
+    }
     unsigned used = 0, hooked = 0, mismatched = 0;
     for (unsigned i = 0; i < total; ++i) {
         const NdgiTraceEntry *e = &ndgi_trace_entries[i];
@@ -1820,14 +1828,6 @@ static void install_ndgi_trace(Segment *segments, uint64_t count, uint64_t size)
             memcmp(image + e->offset, e->bytes, e->length)) {
             ++mismatched;
             continue;
-        }
-        if (!page || used + kStub > page_size) {
-            if (page) protect(page, page_size, 5);
-            if (!(page = allocate_near_image(size))) {
-                puts("NDGI trace: no stub page in range");
-                break;
-            }
-            used = 0;
         }
         unsigned char *p = page + used;
         unsigned n = 0;
@@ -1853,7 +1853,7 @@ static void install_ndgi_trace(Segment *segments, uint64_t count, uint64_t size)
         offsets[hooked++] = e->offset;
         used += kStub;
     }
-    if (page) protect(page, page_size, 5);
+    protect(page, block, 5);
     if (mismatched) printf("NDGI trace: %u of %u entry points not hooked (bytes differ)\n", mismatched, total);
     runtime_ndgi_trace_set_image(image, offsets, hooked);
 }

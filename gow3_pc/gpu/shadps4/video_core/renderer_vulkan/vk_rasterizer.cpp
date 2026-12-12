@@ -3353,6 +3353,12 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
     DebugState.IncDrawCall();
 
     ResetBindings(false);
+    if (fragment) [[unlikely]] {
+        static const bool ndgi_shadow = std::getenv("GOW3_NDGI_SHADOW") != nullptr;
+        if (ndgi_shadow) {
+            NdgiShadowDraw(fragment->pgm_hash);
+        }
+    }
     scheduler.KickRecording();
 }
 

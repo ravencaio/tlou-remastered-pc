@@ -6,11 +6,17 @@
 #pragma once
 #include <stdint.h>
 
-static inline uint64_t near_gap_page(uint64_t gap_lo, uint64_t gap_hi, uint64_t lo, uint64_t hi,
-                                     uint64_t page) {
+static inline uint64_t near_gap_block(uint64_t gap_lo, uint64_t gap_hi, uint64_t lo, uint64_t hi,
+                                      uint64_t page, uint64_t bytes) {
     if (gap_lo < lo) gap_lo = lo;
     if (gap_hi > hi) gap_hi = hi;
     if (gap_lo >= gap_hi) return 0;
     const uint64_t start = (gap_lo + page - 1) & ~(page - 1);
-    return start >= gap_lo && start <= gap_hi && gap_hi - start >= page ? start : 0;
+    return start >= gap_lo && start <= gap_hi && gap_hi - start >= bytes ? start : 0;
+}
+
+/* One page (bytes = page). */
+static inline uint64_t near_gap_page(uint64_t gap_lo, uint64_t gap_hi, uint64_t lo, uint64_t hi,
+                                     uint64_t page) {
+    return near_gap_block(gap_lo, gap_hi, lo, hi, page, page);
 }

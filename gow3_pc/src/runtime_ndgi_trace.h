@@ -6,12 +6,22 @@
  * GOW3_NDGI_TRACE=<start s>[:<window ms>] hooks the entry points and records every call in a window
  * that opens <start s> seconds after the hooks are installed (default window 250 ms, at most
  * 2,000,000 calls) to GOW3_NDGI_TRACE_FILE (default ndgi-trace.bin). tools/ndgi_trace_read.py
- * prints it with the TLOUDecomp names. Unset: no hooks. */
+ * prints it with the TLOUDecomp names. Unset: no hooks.
+ *
+ * GOW3_NDGI_SNAPSHOT=<ps hash>[:<start s>[:<count>]] (runtime_ndgi_snapshot.c) uses the same hooks
+ * to write the complete NDGI state of the first <count> draws (default 1) with that pixel shader
+ * after <start s> to GOW3_NDGI_SNAPSHOT_FILE (default ndgi-snapshot.txt).
+ * GOW3_NDGI_SHADOW=<ps hash>[:<start s>[:<count>]]: those draws go to the GPU library's NDGI
+ * mini-backend instead (gpu/shim/gow3_ndgi_shadow.h), which redraws them and compares. */
 #pragma once
 #include <stdint.h>
 
-/* Non-zero when GOW3_NDGI_TRACE asks for the hooks. */
+/* Non-zero when GOW3_NDGI_TRACE or GOW3_NDGI_SNAPSHOT asks for the hooks. */
 int runtime_ndgi_trace_wanted(void);
+int runtime_ndgi_snapshot_wanted(void);
+void runtime_ndgi_snapshot_start(const unsigned char *image);
+/* Every hooked call while a snapshot is pending: entry offset, saved registers as below. */
+void runtime_ndgi_snapshot_call(uint32_t entry, const uint64_t *saved);
 /* The image base and the entry offsets, in table order (ids). */
 void runtime_ndgi_trace_set_image(const unsigned char *image, const uint32_t *offsets, unsigned count);
 /* Called by an entry's stub: id, then the saved registers (xmm0-7, r11, r10, r9, r8, rdi, rsi,
