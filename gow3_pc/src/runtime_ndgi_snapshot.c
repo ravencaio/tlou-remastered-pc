@@ -9,6 +9,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stddef.h>
 #include <string.h>
 #ifdef _WIN32
 #include <windows.h>
@@ -24,6 +25,9 @@ enum {
     kSetPrimitive = 0xb2f710, /* (ctx, index) */
     kSetStages = 0xb32920,    /* (ctx, index) */
     kDraw = 0xb301c0,         /* (ctx, count, a, b) */
+    /* Resource blocks (0xb31740 with the Gnmx stage: 1 PS, 2 VS). */
+    kBlockVs = 0xb31930,      /* (ctx, buffers, n, textures, n, constants, n, extra, mode) */
+    kBlockPs = 0xb31980,      /* (ctx, buffers, n, textures, n, extra, mode) */
 };
 
 /* Cached device context (Unk_GfxContext) members. */
@@ -46,6 +50,8 @@ typedef struct {
     uint64_t vb_layout, vb_buffer;
     uint32_t vb_stride, vb_offset, vb_count;
     uint32_t primitive, stages;
+    NdgiParityStage block_vs, block_ps;   /* only the block_* fields */
+    uint64_t rt_ms;                       /* when SetTargets was last called */
 } CtxState;
 
 /* Contexts are created per job and frame (~150 per frame): a direct-mapped table whose entry a
@@ -60,6 +66,9 @@ static atomic_flag writing = ATOMIC_FLAG_INIT;
 static FILE *out;
 static int shadow_mode;   /* GOW3_NDGI_SHADOW: hand the draws to the GPU library's mini-backend */
 static const unsigned char *game_image;
+static int parity_mode;          /* GOW3_NDGI_PARITY */
+static uint64_t parity_close_ms;
+static _Atomic unsigned parity_jobs;
 
 /* Game helpers (SysV), called on the game thread inside the hook. */
 typedef __attribute__((sysv_abi)) uint32_t (*GetFormatFn)(uint32_t format);             /* 0xb282a0 */
@@ -67,6 +76,7 @@ typedef __attribute__((sysv_abi)) void (*BuildVSharpFn)(void *out, uint64_t addr
                                                         uint32_t stride, uint32_t count); /* 0xdde540 */
 typedef __attribute__((sysv_abi)) const uint32_t *(*BufferDescFn)(void *const *handle); /* 0xb43550 */
 typedef __attribute__((sysv_abi)) uint32_t (*PrimitiveTypeFn)(int32_t index);           /* 0xb284f0 */
+typedef __attribute__((sysv_abi)) void (*MemoryTypeFn)(void *desc, uint32_t type);     /* 0xdde5d0, 0xe08d30 */
 
 static uint64_t now_ms(void) {
 #ifdef _WIN32
@@ -81,11 +91,25 @@ static uint64_t now_ms(void) {
 int runtime_ndgi_snapshot_wanted(void) {
     const char *env = getenv("GOW3_NDGI_SNAPSHOT");
     const char *shadow = getenv("GOW3_NDGI_SHADOW");
-    return (env && *env) || (shadow && *shadow);
+    const char *parity = getenv("GOW3_NDGI_PARITY");
+    return (env && *env) || (shadow && *shadow) || (parity && *parity);
 }
 
 void runtime_ndgi_snapshot_start(const unsigned char *image) {
     game_image = image;
+    const char *parity = getenv("GOW3_NDGI_PARITY");
+    if (parity && *parity) {
+        char *end = NULL;
+        const double start_s = strtod(parity, &end);
+        double window_ms = 60;
+        if (end && *end == ':') window_ms = strtod(end + 1, NULL);
+        parity_mode = 1;
+        open_ms = now_ms() + (uint64_t)(start_s * 1000.0);
+        parity_close_ms = open_ms + (uint64_t)window_ms;
+        printf("NDGI parity: every draw from %.1f s on for %.0f ms\n", start_s, window_ms);
+        fflush(stdout);
+        return;
+    }
     const char *env = getenv("GOW3_NDGI_SNAPSHOT");
     const char *shadow = getenv("GOW3_NDGI_SHADOW");
     if (shadow && *shadow) {
@@ -108,6 +132,7 @@ void runtime_ndgi_snapshot_start(const unsigned char *image) {
 }
 
 static CtxState *state_of(uint64_t ctx, int claim) {
+    if (ctx < 0x10000) return NULL;   /* the empty table entries hold 0 */
     CtxState *st = &contexts[((ctx >> 7) ^ (ctx >> 19)) & (kContexts - 1)];
     if (atomic_load_explicit(&st->ctx, memory_order_acquire) == ctx) return st;
     if (!claim) return NULL;
@@ -429,9 +454,116 @@ static void submit_job(uint64_t ctx, const uint64_t *saved) {
     gow3_ndgi_shadow_submit(&job);
 }
 
+static void parity_stage(NdgiParityStage *out_stage, uint64_t ctx, unsigned textures, unsigned samplers,
+                         unsigned cbs, const NdgiParityStage *block) {
+    const uint64_t *tex = (const uint64_t *)(uintptr_t)(ctx + textures);
+    for (unsigned i = 0; i < NDGI_SHADOW_SLOTS; ++i) {
+        const uint8_t *r = (const uint8_t *)(uintptr_t)tex[i];
+        if (!r) continue;
+        const uint32_t kind = *(const uint32_t *)r & 3;
+        const void *desc = *(const void *const *)(r + 8);
+        if (!desc) continue;
+        out_stage->texture_kind[i] = kind == 1 ? 1 : 2;
+        memcpy(out_stage->textures[i], desc, kind == 1 ? 16 : 32);
+    }
+    const uint64_t *smp = (const uint64_t *)(uintptr_t)(ctx + samplers);
+    for (unsigned i = 0; i < NDGI_SHADOW_SLOTS; ++i) {
+        if (!smp[i]) continue;
+        out_stage->sampler_mask |= 1u << i;
+        memcpy(out_stage->samplers[i], (const void *)(uintptr_t)smp[i], 16);
+    }
+    const uint64_t *cb = (const uint64_t *)(uintptr_t)(ctx + cbs);
+    for (unsigned i = 0; i < NDGI_SHADOW_SLOTS; ++i) {
+        if (!cb[i]) continue;
+        out_stage->cb_mask |= 1u << i;
+        memcpy(out_stage->cbs[i], (const void *)(uintptr_t)cb[i], 16);
+    }
+    out_stage->block_set = block->block_set;
+    out_stage->block_buffers = block->block_buffers;
+    out_stage->block_textures = block->block_textures;
+    out_stage->block_constants = block->block_constants;
+    out_stage->block_mode = block->block_mode;
+    out_stage->block_extra = block->block_extra;
+    out_stage->block_bytes = block->block_bytes;
+    memcpy(out_stage->block, block->block, block->block_bytes);
+    memcpy(out_stage->block_vsharps, block->block_vsharps, sizeof(block->block_vsharps));
+}
+
+/* Every draw in the window: the parity record, keyed by the command buffer write pointer. */
+static void parity_draw(uint64_t ctx, const uint64_t *saved) {
+    const uint64_t now = now_ms();
+    if (now >= parity_close_ms) {
+        static atomic_flag reported = ATOMIC_FLAG_INIT;
+        if (!atomic_flag_test_and_set(&reported)) {
+            printf("NDGI parity: %u draws recorded\n", atomic_load(&parity_jobs));
+            fflush(stdout);
+        }
+        return;
+    }
+    if (now < open_ms) return;
+    CtxState *st = state_of(ctx, 0);
+    NdgiParityJob *job = calloc(1, sizeof(*job));
+    if (!job) return;
+    const uint8_t *c = (const uint8_t *)(uintptr_t)ctx;
+    job->cmdptr = *(const uint64_t *)(c + 0x10);   /* Gnmx context: draw command buffer cmdptr */
+    job->caller = saved[25];
+    job_shader(&job->vs, *(const uint64_t *)(c + kCtxVs), 1);
+    job_shader(&job->ps, *(const uint64_t *)(c + kCtxPs), 0);
+    const uint64_t ps_handle = *(const uint64_t *)(c + kCtxPs);
+    if (ps_handle) job->ps_disabled = (*(const uint8_t *const *)(uintptr_t)ps_handle)[0xc] != 0;
+    static const NdgiParityStage no_block;
+    parity_stage(&job->vs_res, ctx, kCtxVsTextures, kCtxVsSamplers, kCtxVsCbs, st ? &st->block_vs : &no_block);
+    parity_stage(&job->ps_res, ctx, kCtxPsTextures, kCtxPsSamplers, kCtxPsCbs, st ? &st->block_ps : &no_block);
+    const uint64_t blend = *(const uint64_t *)(c + kCtxBlend), depth = *(const uint64_t *)(c + kCtxDepth),
+                   raster = *(const uint64_t *)(c + kCtxRaster);
+    if (blend) memcpy(job->blend, (const void *)(uintptr_t)blend, 32);
+    if (depth) memcpy(job->depth, (const void *)(uintptr_t)depth, 32);
+    if (raster) memcpy(job->raster, (const void *)(uintptr_t)raster, 32);
+    job->rt_age_ms = ~0u;
+    if (st) {
+        if (st->rt_ms) job->rt_age_ms = (uint32_t)(now - st->rt_ms);
+        job->rt_count = st->rt_count;
+        memcpy(job->rt, st->rt, sizeof(job->rt));
+        job->primitive_type = ((PrimitiveTypeFn)(uintptr_t)(game_image + 0xb284f0))((int32_t)st->primitive);
+        memset(&st->block_vs, 0, sizeof(st->block_vs));
+        memset(&st->block_ps, 0, sizeof(st->block_ps));
+    } else {
+        job->primitive_type = ~0u;   /* no state tracked for this context */
+    }
+    gow3_ndgi_parity_submit(job);
+    free(job);
+    atomic_fetch_add(&parity_jobs, 1);
+}
+
+/* A resource block call with a null array entry (the original would read address 0). */
+static void note_null_block(uint32_t entry, const char *what, uint32_t index, const NdgiParityStage *b,
+                            uint64_t caller) {
+    static _Atomic unsigned count;
+    const unsigned n = atomic_fetch_add(&count, 1);
+    if (n < 8)
+        printf("NDGI parity: block %#x from %#llx: null %s %u (%u constants, %u buffers, %u textures, mode %u)\n",
+               entry, (unsigned long long)caller, what, index, b->block_constants, b->block_buffers,
+               b->block_textures, b->block_mode);
+}
+
 void runtime_ndgi_snapshot_call(uint32_t entry, const uint64_t *saved) {
-    if (!wanted_hash || remaining <= 0) return;
+    if (!parity_mode && (!wanted_hash || remaining <= 0)) return;
     const uint64_t ctx = saved[20];
+    if (parity_mode && entry != kDraw) {
+        const uint64_t now = now_ms();
+        /* Device-context entry points take the context first: any context in the range of the
+         * ones seen (they come from one heap) is read. */
+        static _Atomic uint64_t ctx_lo = ~0ull, ctx_hi;
+        if (state_of(ctx, 0)) {
+            uint64_t lo = atomic_load(&ctx_lo), hi = atomic_load(&ctx_hi);
+            while (ctx < lo && !atomic_compare_exchange_weak(&ctx_lo, &lo, ctx)) {}
+            while (ctx > hi && !atomic_compare_exchange_weak(&ctx_hi, &hi, ctx)) {}
+        }
+        const int device_context = (entry >= 0xb2e4d0 && entry < 0xb32e50) || (entry >= 0xb4a000 && entry < 0xb4d000);
+        if (now >= open_ms && now < parity_close_ms && device_context && !(ctx & 0xf) &&
+            ctx >= atomic_load(&ctx_lo) && ctx <= atomic_load(&ctx_hi))
+            gow3_ndgi_parity_call(*(const uint64_t *)(uintptr_t)(ctx + 0x10), entry, saved[25]);
+    }
     switch (entry) {
     case kSetPs: {
         if (atomic_load_explicit(&target_shader, memory_order_relaxed)) return;
@@ -456,6 +588,7 @@ void runtime_ndgi_snapshot_call(uint32_t entry, const uint64_t *saved) {
         st->has_depth = depth != NULL;
         if (depth) memcpy(st->depth, (const void *)(uintptr_t)*depth, 0x34);
         st->slice = (int32_t)saved[19];
+        st->rt_ms = now_ms();
         return;
     }
     case kSetIndexBuffer: {
@@ -486,7 +619,80 @@ void runtime_ndgi_snapshot_call(uint32_t entry, const uint64_t *saved) {
         if (st) st->stages = (uint32_t)saved[21];
         return;
     }
+    case kBlockPs:
+    case kBlockVs: {
+        CtxState *st = state_of(ctx, 1);
+        if (!st) return;
+        /* Built in a local copy: the table entry may be shared with another thread's context. */
+        static _Thread_local NdgiParityStage local;
+        NdgiParityStage *b = &local;
+        memset(b, 0, offsetof(NdgiParityStage, block));
+        b->block_set = 1;
+        const uint32_t nbuf = b->block_buffers = (uint32_t)saved[22];
+        const uint32_t ntex = b->block_textures = (uint32_t)saved[19];          /* r8 */
+        const uint8_t *constants = NULL;
+        if (entry == kBlockVs) {                          /* (.., constants r9, n, extra, mode) */
+            constants = (const uint8_t *)(uintptr_t)saved[18];
+            b->block_constants = (uint32_t)saved[26];     /* stack arguments past the return address */
+            b->block_extra = saved[27];
+            b->block_mode = (uint32_t)saved[28];
+        } else {                                          /* (.., extra r9, mode) */
+            b->block_extra = saved[18];
+            b->block_mode = (uint32_t)saved[26];
+        }
+        const uint32_t nconst = b->block_constants;
+        NdgiParityStage *dst = entry == kBlockPs ? &st->block_ps : &st->block_vs;
+        /* The block 0xb31740 builds: constants, buffer data addresses, descriptors. */
+        uint32_t size = nconst * 16 + nbuf * 8;
+        const uint8_t *const *textures = (const uint8_t *const *)(uintptr_t)saved[23];
+        const uint32_t *const *buffers = (const uint32_t *const *)(uintptr_t)saved[21];
+        int ok = 1;
+        for (uint32_t i = 0; i < ntex && ok; ++i) {
+            const uint8_t *r = textures ? textures[i] : NULL;
+            if (!r) { note_null_block(entry, "texture", i, b, saved[25]); ok = 0; break; }
+            const uint32_t kind = *(const uint32_t *)r & 3;
+            const void *desc = *(const void *const *)(r + 8);
+            if (!desc) { note_null_block(entry, "descriptor", i, b, saved[25]); ok = 0; break; }
+            size += kind == 2 || kind == 3 ? 32 : 16;
+        }
+        for (uint32_t i = 0; i < nbuf && ok; ++i)
+            if (!buffers || !buffers[i]) { note_null_block(entry, "buffer", i, b, saved[25]); ok = 0; }
+        if (nconst && !constants) { note_null_block(entry, "constants", 0, b, saved[25]); ok = 0; }
+        if (ok && size <= NDGI_BLOCK_BYTES && parity_mode) {
+            uint8_t *p = b->block;
+            if (nconst) memcpy(p, constants, nconst * 16u);
+            p += nconst * 16u;
+            for (uint32_t i = 0; i < nbuf; ++i, p += 8) {
+                const uint32_t *v = buffers[i];
+                const uint64_t addr = v[0] | (uint64_t)(v[1] & 0xfff) << 32;
+                memcpy(p, &addr, 8);
+                if (i < NDGI_BLOCK_BUFFERS) memcpy(b->block_vsharps[i], v, 16);
+            }
+            for (uint32_t i = 0; i < ntex; ++i) {
+                const uint8_t *r = textures[i];
+                const uint32_t kind = *(const uint32_t *)r & 3;
+                const void *desc = *(const void *const *)(r + 8);
+                if (kind == 2 || kind == 3) {
+                    memcpy(p, desc, 32);
+                    ((MemoryTypeFn)(uintptr_t)(game_image + 0xe08d30))(p, 0x10);
+                    p += 32;
+                } else {
+                    memcpy(p, desc, 16);
+                    ((MemoryTypeFn)(uintptr_t)(game_image + 0xdde5d0))(p, 0x10);
+                    p += 16;
+                }
+            }
+            b->block_bytes = size;
+        }
+        memcpy(dst, b, offsetof(NdgiParityStage, block) + b->block_bytes);
+        memcpy(dst->block_vsharps, b->block_vsharps, sizeof(b->block_vsharps));
+        return;
+    }
     case kDraw: {
+        if (parity_mode) {
+            parity_draw(ctx, saved);
+            return;
+        }
         const uint64_t target = atomic_load_explicit(&target_shader, memory_order_relaxed);
         if (!target || now_ms() < open_ms) return;
         const uint8_t *ps = gnmx_shader(*(const uint64_t *)(uintptr_t)(ctx + kCtxPs));

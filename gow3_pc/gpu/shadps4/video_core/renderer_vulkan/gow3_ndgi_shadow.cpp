@@ -16,6 +16,8 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -27,6 +29,7 @@
 #include "shader_recompiler/info.h"
 #include "shader_recompiler/recompiler.h"
 #include "shader_recompiler/runtime_info.h"
+#include "video_core/amdgpu/liverpool.h"
 #include "video_core/amdgpu/regs_shader.h"
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
@@ -185,6 +188,26 @@ u32 CodeWords(const u32* code) {
         }
     }
     return info ? info->length / 4 : 0;
+}
+
+// The OrbShdr hash of the shader whose code starts at `code` (0: none found).
+u64 ShaderHashAt(u64 code) {
+    if (!code) {
+        return 0;
+    }
+    const u32* words = reinterpret_cast<const u32*>(code);
+    const u32 n = CodeWords(words);
+    if (!n) {
+        return 0;
+    }
+    const auto* info = std::bit_cast<const AmdGpu::BinaryInfo*>(words + n - sizeof(AmdGpu::BinaryInfo) / 4);
+    for (const u32* it = words; it < words + 0x4000; ++it) {
+        if (const auto* c = std::bit_cast<const AmdGpu::BinaryInfo*>(it); c->Valid()) {
+            return c->shader_hash;
+        }
+    }
+    (void)info;
+    return 0;
 }
 
 // Host-visible buffer for constants, geometry and read-backs.
@@ -405,8 +428,8 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
             const u8* exports = vg + 0x28 + vs_slots * 4 + vs_inputs * 4;
             const u8* inputs = g + 0x3c + b.view.slots.size() * 4;
             for (u32 i = 0; i < rt.hw.fs.num_inputs && i < 32; ++i) {
-                u32 sem;
-                std::memcpy(&sem, inputs + i * 4, 4);
+                u16 sem; // Gnm PixelInputSemantic: 16 bits
+                std::memcpy(&sem, inputs + i * 2, 2);
                 auto& in = rt.hw.fs.inputs[i];
                 in.is_flat = (sem >> 10) & 1;
                 in.is_default = true;
@@ -938,6 +961,464 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
     device.destroyPipelineLayout(layout);
     device.destroyDescriptorSetLayout(set_layout);
     (void)sampled;
+}
+
+} // namespace Vulkan
+
+// ---- NDGI/PM4 parity (GOW3_NDGI_PARITY) ----------------------------------------------------
+
+namespace {
+
+std::mutex parity_mutex;
+std::map<u64, std::unique_ptr<NdgiParityJob>> parity_jobs; // by command buffer write pointer
+
+struct ParityCheck {
+    u64 match{}, mismatch{};
+    std::vector<std::string> examples;
+};
+std::map<std::string, ParityCheck> parity_checks;
+std::map<std::string, u64> parity_usage; // usage slot type sets per stage and binding model
+u64 parity_draws{}, parity_matched{}, parity_unmatched{}, parity_far{};
+std::map<std::pair<u64, u64>, u64> parity_unmatched_shaders; // PM4 draws without a record: VS, PS code
+std::map<u64, std::pair<u32, u64>> parity_calls;              // cmdptr -> NDGI entry, caller
+std::map<std::pair<u32, u64>, u64> parity_unmatched_calls;    // last NDGI call before such draws
+struct BlockStats {
+    u64 buffers{}, gpu_written{}, textures{}, constants_bytes{};
+    std::map<u64, u64> unique_buffers;        // data address -> bytes (from the V#)
+    std::map<u64, u64> unique_gpu_buffers;
+    std::map<std::string, u64> buffer_shapes; // stride of the buffer objects
+    // Constants that decode as buffer descriptors (V#: guest base, stride, records).
+    u64 const_vsharps{}, const_other{}, const_gpu{};
+    std::map<u64, u64> const_buffers, const_gpu_buffers; // base -> bytes
+    std::map<u32, u64> const_strides;
+};
+std::map<std::string, BlockStats> block_stats; // per stage
+
+void ParityNote(const std::string& name, bool ok, const std::function<std::string()>& detail) {
+    auto& c = parity_checks[name];
+    if (ok) {
+        ++c.match;
+        return;
+    }
+    ++c.mismatch;
+    if (c.examples.size() < 3) {
+        c.examples.push_back(detail());
+    }
+}
+
+u32 Word(const void* p) {
+    u32 v;
+    std::memcpy(&v, p, 4);
+    return v;
+}
+
+void PrintParity(const char* why) {
+    std::string out = fmt::format("NDGI parity ({}): {} PM4 draws while records were pending, {} matched, "
+                                  "{} without a record, {} records left\n",
+                                  why, parity_draws, parity_matched, parity_unmatched, parity_jobs.size());
+    for (const auto& [name, c] : parity_checks) {
+        out += fmt::format("  {:24s} {:6} match {:6} differ\n", name, c.match, c.mismatch);
+        for (const auto& e : c.examples) {
+            out += fmt::format("      {}\n", e);
+        }
+    }
+    {
+        std::vector<std::pair<u64, std::pair<u32, u64>>> calls;
+        for (const auto& [k, n] : parity_unmatched_calls) {
+            calls.emplace_back(n, k);
+        }
+        std::sort(calls.rbegin(), calls.rend());
+        out += "  PM4 draws without an NDGI record, by the last NDGI call before them (entry, caller):\n";
+        for (size_t i = 0; i < calls.size() && i < 16; ++i) {
+            out += fmt::format("    {:6}  {:#x} from {:#x}\n", calls[i].first, calls[i].second.first, calls[i].second.second);
+        }
+        std::vector<std::pair<u64, std::pair<u64, u64>>> top;
+        for (const auto& [k, n] : parity_unmatched_shaders) {
+            top.emplace_back(n, k);
+        }
+        std::sort(top.rbegin(), top.rend());
+        out += "  PM4 draws without an NDGI record, by VS / PS code address:\n";
+        for (size_t i = 0; i < top.size() && i < 12; ++i) {
+            out += fmt::format("    {:6}  vs {:08x} ps {:08x}\n", top[i].first, u32(ShaderHashAt(top[i].second.first)),
+                               u32(ShaderHashAt(top[i].second.second)));
+        }
+    }
+    for (const auto& [stage, s] : block_stats) {
+        u64 bytes = 0, gpu_bytes = 0;
+        for (const auto& [a, n] : s.unique_buffers) {
+            bytes += n;
+        }
+        for (const auto& [a, n] : s.unique_gpu_buffers) {
+            gpu_bytes += n;
+        }
+        out += fmt::format("  {} resource blocks: {} buffer refs ({} GPU-written), {} unique buffers {:.1f} MiB "
+                           "({} GPU-written, {:.1f} MiB), {} texture refs, {:.1f} KiB of constants\n",
+                           stage, s.buffers, s.gpu_written, s.unique_buffers.size(), bytes / 1048576.0,
+                           s.unique_gpu_buffers.size(), gpu_bytes / 1048576.0, s.textures, s.constants_bytes / 1024.0);
+        std::vector<std::pair<u64, std::string>> shapes;
+        for (const auto& [k, n] : s.buffer_shapes) {
+            shapes.emplace_back(n, k);
+        }
+        std::sort(shapes.rbegin(), shapes.rend());
+        out += "      buffer objects by stride (stride xrefs):";
+        for (size_t i = 0; i < shapes.size() && i < 10; ++i) {
+            out += fmt::format(" {} x{}", shapes[i].second, shapes[i].first);
+        }
+        out += "\n";
+        u64 cbytes = 0, cgpu = 0;
+        for (const auto& [a, n] : s.const_buffers) {
+            cbytes += n;
+        }
+        for (const auto& [a, n] : s.const_gpu_buffers) {
+            cgpu += n;
+        }
+        out += fmt::format("      constants that are V#s: {} ({} other), {} unique buffers {:.1f} MiB, {} refs / {} "
+                           "unique GPU-written ({:.1f} MiB); strides:",
+                           s.const_vsharps, s.const_other, s.const_buffers.size(), cbytes / 1048576.0, s.const_gpu,
+                           s.const_gpu_buffers.size(), cgpu / 1048576.0);
+        std::vector<std::pair<u64, u32>> strides;
+        for (const auto& [k, n] : s.const_strides) {
+            strides.emplace_back(n, k);
+        }
+        std::sort(strides.rbegin(), strides.rend());
+        for (size_t i = 0; i < strides.size() && i < 10; ++i) {
+            out += fmt::format(" {} x{}", strides[i].second, strides[i].first);
+        }
+        out += "\n";
+    }
+    out += "  input usage slot types (stage, binding model: types):\n";
+    std::vector<std::pair<u64, std::string>> usage;
+    for (const auto& [k, n] : parity_usage) {
+        usage.emplace_back(n, k);
+    }
+    std::sort(usage.rbegin(), usage.rend());
+    for (const auto& [n, k] : usage) {
+        out += fmt::format("    {:6}  {}\n", n, k);
+    }
+    std::printf("%s", out.c_str());
+    std::fflush(stdout);
+}
+
+} // namespace
+
+extern "C" void gow3_ndgi_parity_call(uint64_t cmdptr, uint32_t entry, uint64_t caller) {
+    std::scoped_lock lk{parity_mutex};
+    parity_calls[cmdptr] = {entry, caller};
+}
+
+extern "C" void gow3_ndgi_parity_submit(const NdgiParityJob* job) {
+    auto copy = std::make_unique<NdgiParityJob>(*job);
+    std::scoped_lock lk{parity_mutex};
+    parity_jobs[job->cmdptr] = std::move(copy);
+}
+
+namespace Vulkan {
+
+void Rasterizer::NdgiParityCheck(const void* packet) {
+    const u64 address = reinterpret_cast<u64>(packet);
+    std::unique_ptr<NdgiParityJob> job_ptr;
+    {
+        std::scoped_lock lk{parity_mutex};
+        if (parity_jobs.empty()) {
+            if (parity_draws && parity_matched) {
+                static bool printed_empty = false;
+                if (!printed_empty) {
+                    printed_empty = true;
+                    PrintParity("all records matched or left");
+                }
+            }
+            return;
+        }
+        ++parity_draws;
+        const auto unmatched = [&] {
+            ++parity_unmatched;
+            const auto& r = liverpool->regs;
+            parity_unmatched_shaders[{u64(r.vs_program.address) << 8, u64(r.ps_program.address) << 8}]++;
+            auto c = parity_calls.upper_bound(address);
+            if (c != parity_calls.begin() && address - std::prev(c)->first < 64 * 1024) {
+                parity_unmatched_calls[std::prev(c)->second]++;
+            } else {
+                parity_unmatched_calls[{0u, 0ull}]++;
+            }
+        };
+        auto it = parity_jobs.upper_bound(address);
+        if (it == parity_jobs.begin()) {
+            unmatched();
+            return;
+        }
+        --it;
+        if (address - it->first > 64 * 1024) {
+            ++parity_far;
+            unmatched();
+            return;
+        }
+        job_ptr = std::move(it->second);
+        parity_jobs.erase(it);
+        ++parity_matched;
+    }
+    const NdgiParityJob& job = *job_ptr;
+    const auto& regs = liverpool->regs; // the PM4 thread, right before the draw
+    const std::string where = fmt::format("caller {:#x} vs {:08x} ps {:08x}", job.caller, u32(job.vs.hash),
+                                          u32(job.ps.hash));
+
+    // Shader programs: PGM_LO/HI, RSRC1/RSRC2 as the Gnmx structs hold them.
+    const auto program = [&](const char* name, const AmdGpu::ShaderProgram& pgm, const NdgiShadowShader& s) {
+        u32 expected[4], actual[4];
+        std::memcpy(expected, s.gnmx + 8, 16);
+        std::memcpy(actual, &pgm, 16);
+        ParityNote(fmt::format("{} program", name), std::memcmp(expected, actual, 8) == 0,
+              [&] { return fmt::format("{}: NDGI {:08x}{:08x} PM4 {:08x}{:08x}", where, expected[1], expected[0], actual[1], actual[0]); });
+        ParityNote(fmt::format("{} rsrc1/rsrc2", name), std::memcmp(expected + 2, actual + 2, 8) == 0,
+              [&] { return fmt::format("{}: NDGI {:08x} {:08x} PM4 {:08x} {:08x}", where, expected[2], expected[3], actual[2], actual[3]); });
+    };
+    program("vs", regs.vs_program, job.vs);
+    if (job.ps_disabled) {
+        ParityNote("ps disabled (empty ps)", regs.ps_program.address == 0,
+                   [&] { return fmt::format("{}: PM4 ps {:#x}", where, u64(regs.ps_program.address) << 8); });
+    } else {
+        program("ps", regs.ps_program, job.ps);
+    }
+
+    const auto reg_check = [&](const char* name, u32 expected, u32 actual) {
+        ParityNote(name, expected == actual,
+              [&] { return fmt::format("{}: NDGI {:#x} PM4 {:#x}", where, expected, actual); });
+    };
+    const auto Check2 = [&](const char* name, u32 expected, u32 actual, u32 cb) {
+        ParityNote(name, expected == actual, [&] {
+            return fmt::format("{}: rt {} of {}: NDGI {:#x} PM4 {:#x} (PM4 rt base {:#x})", where, cb, job.rt_count,
+                               expected, actual, regs.color_buffers[cb].base_address);
+        });
+    };
+    const u8* vg = job.vs.gnmx;
+    const u8* pg = job.ps.gnmx;
+    reg_check("vs out config", Word(vg + 0x18), Word(&regs.vs_output_config));
+    reg_check("vs pos format", Word(vg + 0x1c), Word(&regs.shader_pos_format));
+    reg_check("vs out cntl", Word(vg + 0x20), Word(&regs.vs_output_control));
+    if (!job.ps_disabled) { // an unbound PS leaves its registers as they were
+        reg_check("ps z format", Word(pg + 0x18), Word(&regs.z_export_format));
+        reg_check("ps color format", Word(pg + 0x1c), Word(&regs.color_export_format));
+        reg_check("ps input ena", Word(pg + 0x20), Word(&regs.ps_input_ena));
+        reg_check("ps input addr", Word(pg + 0x24), Word(&regs.ps_input_addr));
+        reg_check("ps num interp", Word(pg + 0x28) & 0x3f, regs.num_interp);
+        reg_check("ps db shader cntl", Word(pg + 0x30), Word(&regs.depth_shader_control));
+        reg_check("ps cb shader mask", Word(pg + 0x34), Word(&regs.color_shader_mask));
+    }
+
+    // PS inputs: each PS input semantic takes the VS export of the same semantic.
+    {
+        const u32 vs_slots = vg[3], vs_inputs = vg[0x24], vs_exports = vg[0x25];
+        const u8* exports = vg + 0x28 + vs_slots * 4 + vs_inputs * 4;
+        const u8* inputs = pg + 0x3c + pg[3] * 4; // PixelInputSemantic: 16 bits each
+        bool ok = true;
+        std::string detail;
+        for (u32 i = 0; i < regs.num_interp && i < 32 && !job.ps_disabled; ++i) {
+            const u32 sem = Word(inputs + i * 2) & 0xffff;
+            u32 offset = ~0u;
+            for (u32 e = 0; e < vs_exports; ++e) {
+                const u16 ex = u16(vg[0x28 + vs_slots * 4 + vs_inputs * 4 + e * 2] |
+                                   vg[0x28 + vs_slots * 4 + vs_inputs * 4 + e * 2 + 1] << 8);
+                if ((ex & 0xff) == (sem & 0xff)) {
+                    offset = (ex >> 8) & 0x1f;
+                }
+            }
+            (void)exports;
+            const auto& in = regs.ps_inputs[i];
+            const bool same = offset == ~0u ? bool(in.use_default)
+                                            : (!in.use_default && in.input_offset == offset);
+            if (!same) {
+                ok = false;
+                if (detail.empty()) {
+                    detail = fmt::format("{}: input {} semantic {:#x}: NDGI offset {} PM4 offset {} default {} flat {}"
+                                         "; vs slots {} inputs {} exports {}:",
+                                         where, i, sem, offset == ~0u ? -1 : int(offset), u32(in.input_offset),
+                                         u32(in.use_default), u32(in.flat_shade), vs_slots, vs_inputs, vs_exports);
+                    for (u32 e = 0; e < vs_exports && e < 8; ++e) {
+                        detail += fmt::format(" {:04x}", Word(exports + e * 2) & 0xffff);
+                    }
+                    detail += "; ps inputs:";
+                    for (u32 k = 0; k < regs.num_interp && k < 8; ++k) {
+                        detail += fmt::format(" {:04x}", Word(inputs + k * 2) & 0xffff);
+                    }
+                }
+            }
+        }
+        ParityNote("ps input mapping", ok, [&] { return detail; });
+    }
+
+    // Render targets: CB_COLOR registers (BASE .. FMASK_SLICE), when this context set them in
+    // this frame; job contexts inherit the targets of the context that runs their commands.
+    const bool own_targets = job.rt_age_ms < 15;
+    ParityNote("rt set by this context", own_targets,
+               [&] { return fmt::format("{}: last SetTargets {} ms ago", where, int(job.rt_age_ms)); });
+    for (u32 cb = 0; cb < job.rt_count && cb < 8 && own_targets; ++cb) {
+        u32 actual[11];
+        std::memcpy(actual, &regs.color_buffers[cb], sizeof(actual));
+        // A null NDGI target: Gnmx clears CB_COLOR_INFO only (format invalid).
+        if (job.rt[cb][0] == 0 && job.rt[cb][4] == 0) {
+            Check2("rt null (info 0)", 0, actual[4], cb);
+            continue;
+        }
+        // Without an FMASK the binder points FMASK at the colour surface (base, slice).
+        if (job.rt[cb][9] == 0 && job.rt[cb][10] == 0) {
+            Check2("rt fmask = base", actual[0], actual[9], cb);
+            Check2("rt fmask slice = slice", actual[2], actual[10], cb);
+            actual[9] = actual[10] = 0;
+        }
+        for (u32 w = 0; w < 11; ++w) {
+            if (w == 6) {
+                continue; // DCC control (no Gnm field)
+            }
+            static const char* names[11] = {"rt base", "rt pitch", "rt slice", "rt view", "rt info", "rt attrib",
+                                            "", "rt cmask", "rt cmask slice", "rt fmask", "rt fmask slice"};
+            Check2(names[w], job.rt[cb][w], actual[w], cb);
+        }
+    }
+    reg_check("blend control rt0", job.blend[0], Word(&regs.blend_control[0]));
+    reg_check("depth control", job.depth[0], Word(&regs.depth_control));
+    reg_check("polygon control", job.raster[0], Word(&regs.polygon_control));
+    if (job.primitive_type != ~0u) {
+        reg_check("primitive type", job.primitive_type, u32(regs.primitive_type));
+    }
+
+    // User data: the descriptor slots (resource, sampler, constant buffer) of the input usage
+    // table, filled from the NDGI API slots; pointer slots are only counted.
+    const auto user_data = [&](const char* name, const NdgiShadowShader& s, const NdgiParityStage& res,
+                               const AmdGpu::ShaderProgram& pgm, bool pixel) {
+        const u32 count = s.gnmx[3];
+        const u32 slots_at = pixel ? 0x3c : 0x28;
+        std::string types;
+        bool ok = true, any = false;
+        std::string detail;
+        for (u32 i = 0; i < count; ++i) {
+            UsageSlot slot;
+            std::memcpy(&slot, s.gnmx + slots_at + i * 4, 4);
+            types += fmt::format(" {:x}", slot.type);
+            if (slot.type == 0x0a && res.block_set) {
+                // User SRT: the resource block pointer (and, mode 3, the extra pointer).
+                const u64 block = u64(pgm.user_data[slot.start]) | u64(pgm.user_data[slot.start + 1]) << 32;
+                if (res.block_mode == 3 && slot.start + 3 < 16) {
+                    const u64 extra = u64(pgm.user_data[slot.start + 2]) | u64(pgm.user_data[slot.start + 3]) << 32;
+                    ParityNote(fmt::format("{} block extra pointer", name), extra == res.block_extra, [&] {
+                        return fmt::format("{}: NDGI {:#x} PM4 {:#x}", where, res.block_extra, extra);
+                    });
+                }
+                ParityNote(fmt::format("{} block mode 1 or 3", name), res.block_mode == 1 || res.block_mode == 3,
+                           [&] { return fmt::format("{}: mode {}", where, res.block_mode); });
+                if (!res.block_bytes) {
+                    ParityNote(fmt::format("{} block captured", name), false, [&] {
+                        return fmt::format("{}: {} constants {} buffers {} textures", where, res.block_constants,
+                                           res.block_buffers, res.block_textures);
+                    });
+                    continue;
+                }
+                const bool plausible = block && (block >> 40) == 0 && (block & 3) == 0;
+                ParityNote(fmt::format("{} block pointer is a guest address", name), plausible, [&] {
+                    return fmt::format("{}: slot s[{}] flags {:#x}: {:08x} {:08x} {:08x} {:08x}", where, slot.start,
+                                       slot.flags, pgm.user_data[slot.start], pgm.user_data[(slot.start + 1) % 16],
+                                       pgm.user_data[(slot.start + 2) % 16], pgm.user_data[(slot.start + 3) % 16]);
+                });
+                if (!plausible) {
+                    continue;
+                }
+                const auto* actual = reinterpret_cast<const u8*>(block);
+                const bool same = block && std::memcmp(actual, res.block, res.block_bytes) == 0;
+                ParityNote(fmt::format("{} block contents", name), same, [&] {
+                    u32 at = 0;
+                    while (block && at < res.block_bytes && actual[at] == res.block[at]) {
+                        ++at;
+                    }
+                    return fmt::format("{}: block {:#x}, {} bytes ({} constants {} buffers {} textures), first "
+                                       "difference at byte {}",
+                                       where, block, res.block_bytes, res.block_constants, res.block_buffers,
+                                       res.block_textures, at);
+                });
+                auto& s = block_stats[name];
+                s.constants_bytes += res.block_constants * 16;
+                for (u32 c = 0; c < res.block_constants; ++c) {
+                    AmdGpu::Buffer v;
+                    std::memcpy(&v, res.block + c * 16, 16);
+                    const u64 base = v.base_address;
+                    const u32 words3 = Word(res.block + c * 16 + 12);
+                    // A V#: a guest address, a plausible stride, records, and the buffer type
+                    // bits of word 3 (TYPE = 0 at bits 30-31).
+                    const bool vsharp = base >= 0x100000000ull && (base >> 40) == 0 && v.num_records != 0 &&
+                                        v.GetStride() <= 256 && (words3 >> 30) == 0 && (words3 & 0xfff) != 0;
+                    if (!vsharp) {
+                        ++s.const_other;
+                        continue;
+                    }
+                    const u64 size = std::max<u64>(v.GetSize(), 4);
+                    ++s.const_vsharps;
+                    s.const_buffers[base] = std::max(s.const_buffers[base], size);
+                    s.const_strides[v.GetStride()]++;
+                    if (buffer_cache.IsRangeGpuWritten(base, size)) {
+                        ++s.const_gpu;
+                        s.const_gpu_buffers[base] = size;
+                    }
+                }
+                s.textures += res.block_textures;
+                for (u32 b = 0; b < res.block_buffers && b < NDGI_BLOCK_BUFFERS; ++b) {
+                    AmdGpu::Buffer v;
+                    std::memcpy(&v, res.block_vsharps[b], 16);
+                    const u64 addr = v.base_address;
+                    const u64 size = std::max<u64>(v.GetSize(), 4);
+                    const bool gpu = buffer_cache.IsRangeGpuWritten(addr, size);
+                    ++s.buffers;
+                    s.gpu_written += gpu;
+                    s.unique_buffers[addr] = size;
+                    if (gpu) {
+                        s.unique_gpu_buffers[addr] = size;
+                    }
+                    s.buffer_shapes[fmt::format("{}", v.GetStride())]++;
+                }
+                continue;
+            }
+            const u32* expected = nullptr;
+            const u32 index = slot.api_slot % NDGI_SHADOW_SLOTS;
+            if (slot.type == 0x00 && res.texture_kind[index]) {
+                expected = res.textures[index];
+            } else if (slot.type == 0x01 && (res.sampler_mask >> index & 1)) {
+                expected = res.samplers[index];
+            } else if (slot.type == 0x02 && (res.cb_mask >> index & 1)) {
+                expected = res.cbs[index];
+            }
+            if (!expected) {
+                continue;
+            }
+            any = true;
+            const u32 dwords = slot.type == 0x00 && res.texture_kind[index] == 2 && (slot.flags & 1) ? 8 : 4;
+            for (u32 d = 0; d < dwords && slot.start + d < 16; ++d) {
+                // The binder sets the memory type (cache policy) bits of V# and T#
+                // (0xdde5d0, 0xe08d30): not compared.
+                u32 mask = ~0u;
+                if (slot.type == 0x00 && dwords == 8) {
+                    mask = d == 1 ? ~0xc00000c0u : d == 3 ? ~0x04000000u : ~0u;
+                } else if (slot.type != 0x01) {
+                    mask = d == 1 ? ~0x0000f000u : d == 3 ? ~0x38000000u : ~0u;
+                }
+                if ((pgm.user_data[slot.start + d] & mask) != (expected[d] & mask)) {
+                    ok = false;
+                    if (detail.empty()) {
+                        detail = fmt::format("{}: slot type {:#x} api {} s[{}]: NDGI {:#010x} PM4 {:#010x}", where,
+                                             slot.type, slot.api_slot, slot.start + d, expected[d],
+                                             pgm.user_data[slot.start + d]);
+                    }
+                }
+            }
+        }
+        const char* model = res.block_set ? "resource block" : "API slots";
+        parity_usage[fmt::format("{} {}:{}", name, model, types)]++;
+        if (any) {
+            ParityNote(fmt::format("{} slot descriptors", name), ok, [&] { return detail; });
+        }
+    };
+    user_data("vs", job.vs, job.vs_res, regs.vs_program, false);
+    user_data("ps", job.ps, job.ps_res, regs.ps_program, true);
+
+    if (parity_matched % 1000 == 0) {
+        std::scoped_lock lk{parity_mutex};
+        PrintParity("progress");
+    }
 }
 
 } // namespace Vulkan

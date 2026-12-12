@@ -45,6 +45,26 @@
 
 namespace AmdGpu {
 
+/// gow3: GOW3_NDGI_PARITY (NDGI/PM4 parity check before each draw, gow3_ndgi_shadow.cpp).
+static bool NdgiParityWanted() {
+    static const bool wanted = std::getenv("GOW3_NDGI_PARITY") != nullptr;
+    return wanted;
+}
+
+/// The rest of a buffer copied on a signal packet (copy_on_signal): its packets' guest addresses.
+struct DcbCopyMap {
+    const u32* lo{};
+    const u32* hi{};
+    intptr_t delta{};
+};
+static thread_local DcbCopyMap dcb_copy_map;
+
+static const void* GuestPacketAddress(const void* packet) {
+    const auto* p = static_cast<const u32*>(packet);
+    const auto& m = dcb_copy_map;
+    return p >= m.lo && p < m.hi ? reinterpret_cast<const u8*>(p) + m.delta : packet;
+}
+
 static const char* dcb_task_name{"DCB_TASK"};
 static const char* ccb_task_name{"CCB_TASK"};
 
@@ -1861,6 +1881,13 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
         return !env || env[0] != '0';
     }();
     std::vector<u32> remainder;
+    const DcbCopyMap outer_copy_map = dcb_copy_map;
+    struct RestoreCopyMap {
+        DcbCopyMap saved;
+        ~RestoreCopyMap() {
+            dcb_copy_map = saved;
+        }
+    } restore_copy_map{outer_copy_map};
     while (!dcb.empty()) {
         ProcessCommands();
 
@@ -1871,6 +1898,11 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
             case PM4ItOpcode::EventWriteEos:
             case PM4ItOpcode::ReleaseMem:
                 remainder.assign(dcb.begin(), dcb.end());
+                if (NdgiParityWanted()) {
+                    dcb_copy_map = {remainder.data(), remainder.data() + remainder.size(),
+                                    reinterpret_cast<const u8*>(dcb.data()) -
+                                        reinterpret_cast<const u8*>(remainder.data())};
+                }
                 dcb = remainder;
                 break;
             default:
@@ -2120,6 +2152,9 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
                     break;
                 }
                 const auto cmd_address = reinterpret_cast<const void*>(header);
+                if (NdgiParityWanted()) [[unlikely]] {
+                    rasterizer->NdgiParityCheck(GuestPacketAddress(header));
+                }
                 const auto* prepared = draw_prep ? draw_prep->NextDraw() : nullptr;
                 rasterizer->ScopeMarker("gfx:{}:DrawIndex2", fmt::make_format_args(cmd_address),
                                         [&] { rasterizer->Draw(true, 0, prepared); });
@@ -2135,6 +2170,9 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
                     break;
                 }
                 const auto cmd_address = reinterpret_cast<const void*>(header);
+                if (NdgiParityWanted()) [[unlikely]] {
+                    rasterizer->NdgiParityCheck(GuestPacketAddress(header));
+                }
                 const auto* prepared = draw_prep ? draw_prep->NextDraw() : nullptr;
                 rasterizer->ScopeMarker(
                     "gfx:{}:DrawIndexOffset2", fmt::make_format_args(cmd_address),
@@ -2150,6 +2188,9 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
                     break;
                 }
                 const auto cmd_address = reinterpret_cast<const void*>(header);
+                if (NdgiParityWanted()) [[unlikely]] {
+                    rasterizer->NdgiParityCheck(GuestPacketAddress(header));
+                }
                 const auto* prepared = draw_prep ? draw_prep->NextDraw() : nullptr;
                 rasterizer->ScopeMarker("gfx:{}:DrawIndexAuto", fmt::make_format_args(cmd_address),
                                         [&] { rasterizer->Draw(false, 0, prepared); });

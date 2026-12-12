@@ -17,6 +17,8 @@ enum {
     NDGI_SHADOW_SHADER_BYTES = 0x200,
     NDGI_SHADOW_DATA_BYTES = 4096,
     NDGI_SHADOW_ELEMENTS = 8,
+    NDGI_BLOCK_BYTES = 2048,
+    NDGI_BLOCK_BUFFERS = 16,
 };
 
 typedef struct {
@@ -70,6 +72,44 @@ typedef struct NdgiShadowJob {
 /* GPU library: queues a copy of the job for the next draw of the same pixel shader on the GPU
  * recording thread. */
 void gow3_ndgi_shadow_submit(const NdgiShadowJob* job);
+
+/* NDGI/PM4 parity (GOW3_NDGI_PARITY, step 3 of the study): every NDGI draw of a short window,
+ * keyed by the Gnmx draw command buffer's write pointer at the draw call (its packets follow
+ * from there). The GPU library matches it with the PM4 draw packet at or after that address and
+ * compares the registers the PM4 path decoded with what the NDGI state gives. */
+typedef struct {
+    uint32_t texture_kind[NDGI_SHADOW_SLOTS];
+    uint32_t textures[NDGI_SHADOW_SLOTS][8];
+    uint32_t sampler_mask;
+    uint32_t samplers[NDGI_SHADOW_SLOTS][4];
+    uint32_t cb_mask;
+    uint32_t cbs[NDGI_SHADOW_SLOTS][4];
+    /* Mesh-style resource block (0xb31740: constants, buffer addresses, descriptors in frame
+     * memory, bound as a user-data pointer) set for this stage since the previous draw. */
+    uint32_t block_set, block_buffers, block_textures, block_constants, block_mode;
+    uint64_t block_extra;                 /* mode 3: the second user-data pointer */
+    uint32_t block_bytes;                 /* expected contents (0: too large or unreadable) */
+    uint8_t block[NDGI_BLOCK_BYTES];      /* as 0xb31740 lays it out */
+    uint32_t block_vsharps[NDGI_BLOCK_BUFFERS][4]; /* the buffer objects' V#s */
+} NdgiParityStage;
+
+typedef struct NdgiParityJob {
+    uint64_t cmdptr;          /* Gnmx draw command buffer write pointer at the draw call */
+    uint64_t caller;          /* return address of the NDGI draw call */
+    NdgiShadowShader vs, ps;
+    NdgiParityStage vs_res, ps_res;
+    uint32_t blend[8], depth[8], raster[8];
+    uint32_t rt_count;
+    uint32_t rt[8][16];
+    uint32_t primitive_type;
+    uint32_t ps_disabled;     /* the bound pixel shader is an empty one: NDGI unbinds it (0xb2b040) */
+    uint32_t rt_age_ms;       /* since this context's last SetTargets (~0u: none seen) */
+} NdgiParityJob;
+
+void gow3_ndgi_parity_submit(const NdgiParityJob* job);
+/* Any NDGI call on a known context in the window: where its command buffer stood (the last call
+ * before a PM4 draw without a draw record names the path that drew it). */
+void gow3_ndgi_parity_call(uint64_t cmdptr, uint32_t entry, uint64_t caller);
 
 #ifdef __cplusplus
 }

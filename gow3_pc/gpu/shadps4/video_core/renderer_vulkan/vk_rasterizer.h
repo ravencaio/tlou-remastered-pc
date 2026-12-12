@@ -294,6 +294,13 @@ private:
     /// GOW3_NDGI_SHADOW: after a draw of the traced pixel shader, the NDGI mini-backend redraws
     /// the captured NDGI draw apart and compares (gow3_ndgi_shadow.cpp).
     void NdgiShadowDraw(u64 ps_hash);
+
+public:
+    /// GOW3_NDGI_PARITY: matches the PM4 draw packet at `packet` with the NDGI draw recorded
+    /// right before it and compares the decoded registers with the NDGI state.
+    void NdgiParityCheck(const void* packet);
+
+private:
     static bool DrawPipeWanted();
     bool UseDrawPipe() const;
     bool OnStageA() const;
