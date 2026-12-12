@@ -2871,6 +2871,11 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
                       is_indexed ? Regs().index_base_address.Address<VAddr>() : 0)) {
         return;
     }
+    static const bool ndgi_takeover = std::getenv("GOW3_NDGI_TAKEOVER") != nullptr;
+    if (ndgi_takeover && fragment && NdgiTakeoverDraw(pipeline)) [[unlikely]] {
+        scheduler.KickRecording();
+        return;
+    }
     scheduler.Checkpoint("draw",pipeline->GetStage(Shader::SwStage::Vertex).pgm_hash,
                          fragment ? fragment->pgm_hash : 0);
     // gow3 21 Oct 2026 diagnostics (a missing carpet), GOW3_MESH_DUMP=<index buffer hex>:
@@ -3357,6 +3362,9 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         static const bool ndgi_shadow = std::getenv("GOW3_NDGI_SHADOW") != nullptr;
         if (ndgi_shadow) {
             NdgiShadowDraw(fragment->pgm_hash);
+        }
+        if (ndgi_takeover) {
+            NdgiTakeoverCheckAfter();
         }
     }
     scheduler.KickRecording();

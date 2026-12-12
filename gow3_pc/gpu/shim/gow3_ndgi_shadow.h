@@ -52,6 +52,7 @@ typedef struct {
 
 typedef struct NdgiShadowJob {
     uint64_t sequence;
+    uint64_t cmdptr;          /* Gnmx draw command buffer write pointer at the draw call */
     NdgiShadowShader vs, ps;
     NdgiShadowStage vs_res, ps_res;
     float viewport[6];        /* scale xyz, offset xyz */
@@ -70,7 +71,8 @@ typedef struct NdgiShadowJob {
 } NdgiShadowJob;
 
 /* GPU library: queues a copy of the job for the next draw of the same pixel shader on the GPU
- * recording thread. */
+ * recording thread (GOW3_NDGI_SHADOW), or, with GOW3_NDGI_TAKEOVER, for the PM4 draw packet at
+ * or after its cmdptr, which the mini-backend then draws in place of the PM4 path. */
 void gow3_ndgi_shadow_submit(const NdgiShadowJob* job);
 
 /* NDGI/PM4 parity (GOW3_NDGI_PARITY, step 3 of the study): every NDGI draw of a short window,

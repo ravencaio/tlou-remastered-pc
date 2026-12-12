@@ -65,7 +65,13 @@ static const void* GuestPacketAddress(const void* packet) {
     return p >= m.lo && p < m.hi ? reinterpret_cast<const u8*>(p) + m.delta : packet;
 }
 
-void NdgiParityPacket(u64 address, u32 opcode, const u32* words); // gow3_ndgi_shadow.cpp
+void NdgiParityPacket(u64 address, u32 opcode, const u32* words);
+bool NdgiTakeoverWanted();
+void NdgiTakeoverPacket(u64 address, u64 vs_program, u64 ps_program);
+static bool NdgiTakeoverOn() {
+    static const bool on = NdgiTakeoverWanted();
+    return on;
+} // gow3_ndgi_shadow.cpp
 
 static const char* dcb_task_name{"DCB_TASK"};
 static const char* ccb_task_name{"CCB_TASK"};
@@ -1900,7 +1906,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
             case PM4ItOpcode::EventWriteEos:
             case PM4ItOpcode::ReleaseMem:
                 remainder.assign(dcb.begin(), dcb.end());
-                if (NdgiParityWanted()) {
+                if (NdgiParityWanted() || NdgiTakeoverOn()) {
                     dcb_copy_map = {remainder.data(), remainder.data() + remainder.size(),
                                     reinterpret_cast<const u8*>(dcb.data()) -
                                         reinterpret_cast<const u8*>(remainder.data())};
@@ -2161,6 +2167,12 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
                 if (NdgiParityWanted()) [[unlikely]] {
                     rasterizer->NdgiParityCheck(GuestPacketAddress(header));
                 }
+                if (NdgiTakeoverOn()) [[unlikely]] {
+                    u64 vs_pgm, ps_pgm;
+                    std::memcpy(&vs_pgm, &regs.vs_program, 8);
+                    std::memcpy(&ps_pgm, &regs.ps_program, 8);
+                    NdgiTakeoverPacket(reinterpret_cast<u64>(GuestPacketAddress(header)), vs_pgm, ps_pgm);
+                }
                 const auto* prepared = draw_prep ? draw_prep->NextDraw() : nullptr;
                 rasterizer->ScopeMarker("gfx:{}:DrawIndex2", fmt::make_format_args(cmd_address),
                                         [&] { rasterizer->Draw(true, 0, prepared); });
@@ -2179,6 +2191,12 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
                 if (NdgiParityWanted()) [[unlikely]] {
                     rasterizer->NdgiParityCheck(GuestPacketAddress(header));
                 }
+                if (NdgiTakeoverOn()) [[unlikely]] {
+                    u64 vs_pgm, ps_pgm;
+                    std::memcpy(&vs_pgm, &regs.vs_program, 8);
+                    std::memcpy(&ps_pgm, &regs.ps_program, 8);
+                    NdgiTakeoverPacket(reinterpret_cast<u64>(GuestPacketAddress(header)), vs_pgm, ps_pgm);
+                }
                 const auto* prepared = draw_prep ? draw_prep->NextDraw() : nullptr;
                 rasterizer->ScopeMarker(
                     "gfx:{}:DrawIndexOffset2", fmt::make_format_args(cmd_address),
@@ -2196,6 +2214,12 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
                 const auto cmd_address = reinterpret_cast<const void*>(header);
                 if (NdgiParityWanted()) [[unlikely]] {
                     rasterizer->NdgiParityCheck(GuestPacketAddress(header));
+                }
+                if (NdgiTakeoverOn()) [[unlikely]] {
+                    u64 vs_pgm, ps_pgm;
+                    std::memcpy(&vs_pgm, &regs.vs_program, 8);
+                    std::memcpy(&ps_pgm, &regs.ps_program, 8);
+                    NdgiTakeoverPacket(reinterpret_cast<u64>(GuestPacketAddress(header)), vs_pgm, ps_pgm);
                 }
                 const auto* prepared = draw_prep ? draw_prep->NextDraw() : nullptr;
                 rasterizer->ScopeMarker("gfx:{}:DrawIndexAuto", fmt::make_format_args(cmd_address),

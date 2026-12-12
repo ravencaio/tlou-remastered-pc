@@ -11,6 +11,8 @@
 // by T#). After the original draw of the same pass the shadow draw renders into its own image,
 // both are read back, compared, and written to GOW3_NDGI_SHADOW_DIR (a stall: diagnostics only).
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -22,6 +24,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "gow3_ndgi_shadow.h"
@@ -258,6 +261,38 @@ std::unique_ptr<HostBuffer> MakeHostBuffer(const Vulkan::Instance& instance, vk:
     return b;
 }
 
+// Reused host buffers and descriptor pools of NDGI draws (one allocation each per draw cost
+// ~0.8 ms of the recording thread per draw).
+std::mutex reuse_mutex;
+std::vector<std::unique_ptr<HostBuffer>> free_buffers;
+std::vector<vk::DescriptorPool> free_pools;
+
+std::unique_ptr<HostBuffer> AcquireHostBuffer(const Vulkan::Instance& instance, vk::DeviceSize size) {
+    {
+        std::scoped_lock lk{reuse_mutex};
+        for (auto it = free_buffers.begin(); it != free_buffers.end(); ++it) {
+            if ((*it)->size >= size && (*it)->size <= std::max<vk::DeviceSize>(size * 4, 64 * 1024)) {
+                auto b = std::move(*it);
+                free_buffers.erase(it);
+                return b;
+            }
+        }
+    }
+    return MakeHostBuffer(instance, std::max<vk::DeviceSize>((size + 4095) & ~vk::DeviceSize(4095), 4096),
+                          vk::BufferUsageFlagBits::eUniformBuffer | vk::BufferUsageFlagBits::eStorageBuffer |
+                              vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eIndexBuffer);
+}
+
+void ReleaseHostBuffer(std::unique_ptr<HostBuffer> b) {
+    if (!b) {
+        return;
+    }
+    std::scoped_lock lk{reuse_mutex};
+    if (free_buffers.size() < 128) {
+        free_buffers.push_back(std::move(b));
+    }
+}
+
 // Packed float formats for the comparison.
 float Float11(u32 v) {
     const u32 e = (v >> 6) & 0x1f, m = v & 0x3f;
@@ -313,10 +348,206 @@ void WritePpm(const std::string& path, vk::Format format, const u8* data, u32 w,
     std::fclose(f);
 }
 
+// Pixel comparison of two read-backs of `format` (the formats DecodePixel knows, 4 bytes each).
+struct Comparison {
+    std::string text;
+    u64 decoded = 0;
+    float peak = 0;
+};
+Comparison ComparePixels(vk::Format format, const u8* a_data, const u8* b_data, u64 pixels) {
+    Comparison c;
+    double sum = 0, worst = 0;
+    u64 differing = 0, words_differing = 0;
+    for (u64 p = 0; p < pixels; ++p) {
+        float a[3], o[3];
+        if (!DecodePixel(format, a_data + p * 4, a) || !DecodePixel(format, b_data + p * 4, o)) {
+            break;
+        }
+        ++c.decoded;
+        words_differing += std::memcmp(a_data + p * 4, b_data + p * 4, 4) != 0;
+        double d = 0;
+        for (u32 ch = 0; ch < 3; ++ch) {
+            d = std::max<double>(d, std::fabs(a[ch] - o[ch]));
+            c.peak = std::max(c.peak, o[ch]);
+        }
+        sum += d;
+        worst = std::max(worst, d);
+        differing += d > 1e-3;
+    }
+    if (c.decoded) {
+        c.text = fmt::format("compared {} pixels: {} not bit-identical, mean |diff| {:.6f}, max {:.6f}, "
+                             "{:.3f}% over 0.001 (peak {:.3f})",
+                             c.decoded, words_differing, sum / c.decoded, worst, 100.0 * differing / c.decoded, c.peak);
+    } else {
+        c.text = fmt::format("format {} not compared", vk::to_string(format));
+    }
+    return c;
+}
+
+} // namespace
+namespace Vulkan {
+struct NdgiProgram;
+}
+namespace {
+
+std::mutex programs_mutex;
+std::map<std::tuple<u64, u64, u32, u32, u32>, std::unique_ptr<Vulkan::NdgiProgram>> programs;
+
+// GOW3_NDGI_TAKEOVER: records waiting for their PM4 draw packet (by cmdptr; command buffer memory
+// is reused every frame, so one address may hold several frames' records, oldest first), and the
+// ones a packet claimed, in PM4 order, for the recording thread.
+std::mutex takeover_mutex;
+std::map<u64, std::deque<std::unique_ptr<NdgiShadowJob>>> takeover_waiting;
+size_t takeover_waiting_count = 0;
+std::atomic<u64> takeover_submitted{0}, takeover_claimed{0}, takeover_far{0}, takeover_mismatch{0};
+std::deque<std::unique_ptr<NdgiShadowJob>> takeover_ready;
+
+struct TakeoverConfig {
+    std::vector<u32> hashes;
+    bool check = false;
+};
+const TakeoverConfig& Takeover() {
+    static const TakeoverConfig config = [] {
+        TakeoverConfig c;
+        const char* env = std::getenv("GOW3_NDGI_TAKEOVER");
+        if (!env || !*env) {
+            return c;
+        }
+        const char* p = env;
+        while (*p && *p != ':') {
+            char* end = nullptr;
+            c.hashes.push_back(u32(std::strtoull(p, &end, 16)));
+            if (!end || end == p) {
+                break;
+            }
+            p = *end == ',' ? end + 1 : end;
+        }
+        c.check = std::strstr(env, ":check") != nullptr;
+        return c;
+    }();
+    return config;
+}
+
+// Takeover counters, printed every 10 s.
+struct TakeoverStats {
+    u64 drawn = 0, no_record = 0, other_shader = 0, failed = 0, checked = 0;
+    std::map<std::string, u64> failures;
+    std::chrono::steady_clock::time_point last = std::chrono::steady_clock::now();
+    double prepare_ms = 0;
+} takeover_stats;
+
+} // namespace
+
+namespace Vulkan {
+
+// A translated NDGI program: both stages, the descriptor layout the translator's bindings give
+// and the pipeline (fixed state from the first job: the key holds what may change it).
+struct NdgiBuilt {
+    std::unique_ptr<Shader::Info> info;
+    Shader::RuntimeInfo runtime{};
+    std::vector<u32> spv;
+    std::optional<Shader::Gcn::FetchShaderData> fetch;
+};
+
+struct NdgiProgram {
+    Shader::Pools pools;
+    std::array<NdgiBuilt, 2> st;
+    std::vector<vk::DescriptorSetLayoutBinding> layout_bindings;
+    vk::DescriptorSetLayout set_layout;
+    vk::PipelineLayout layout;
+    vk::ShaderModule vs_module, ps_module;
+    vk::Pipeline pipeline;
+    std::vector<vk::VertexInputAttributeDescription> attributes;
+    std::vector<vk::VertexInputBindingDescription> vbindings;
+    std::vector<u32> attribute_slots; // vertex buffer table slot of each attribute
+    vk::PrimitiveTopology topology{};
+    bool blending = false;
+    std::string error; // set once: every later draw of this program falls back
+};
+
+// One draw: its user data, resources, descriptor set and geometry.
+struct NdgiDraw {
+    vk::Device device;
+    NdgiProgram* program{};
+    std::array<StageView, 2> views;
+    std::array<UserData, 2> ud, tags;
+    vk::DescriptorPool pool;
+    vk::DescriptorSet set;
+    std::vector<std::unique_ptr<HostBuffer>> buffers;
+    std::unique_ptr<HostBuffer> vertex, index;
+    u32 index_count{};
+    std::vector<vk::DeviceSize> voffsets;
+    Shader::PushData push{};
+    vk::Viewport viewport{};
+    vk::Rect2D scissor{};
+    std::string mapping;
+    ~NdgiDraw() {
+        for (auto& b : buffers) {
+            ReleaseHostBuffer(std::move(b));
+        }
+        ReleaseHostBuffer(std::move(vertex));
+        ReleaseHostBuffer(std::move(index));
+        if (pool) {
+            (void)device.resetDescriptorPool(pool);
+            std::scoped_lock lk{reuse_mutex};
+            if (free_pools.size() < 64) {
+                free_pools.push_back(pool);
+            } else {
+                device.destroyDescriptorPool(pool);
+            }
+        }
+    }
+};
+
+} // namespace Vulkan
+
+namespace {
+
+// Records the draw (inside rendering, with the target bound).
+void RecordNdgiDraw(vk::CommandBuffer cmd, const Vulkan::NdgiDraw& d) {
+    const Vulkan::NdgiProgram& p = *d.program;
+    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, p.pipeline);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, p.layout, 0, d.set, {});
+    cmd.pushConstants(p.layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0,
+                      sizeof(d.push), &d.push);
+    for (u32 i = 0; i < p.vbindings.size(); ++i) {
+        cmd.bindVertexBuffers(p.vbindings[i].binding, d.vertex->buffer, d.voffsets[i]);
+    }
+    cmd.bindIndexBuffer(d.index->buffer, 0, vk::IndexType::eUint32);
+    cmd.setViewport(0, d.viewport);
+    cmd.setScissor(0, d.scissor);
+    cmd.drawIndexed(d.index_count, 1, 0, 0, 0);
+}
+
+// A checked takeover draw, waiting for the PM4 draw after it.
+struct TakeoverCheck {
+    std::shared_ptr<Vulkan::NdgiDraw> draw;
+    std::shared_ptr<HostBuffer> saved, ndgi;
+    VideoCore::ImageId image_id;
+    VideoCore::SubresourceRange range;
+    vk::BufferImageCopy region;
+    vk::Format format;
+    u32 width, height;
+    u64 sequence;
+    std::chrono::steady_clock::time_point started;
+};
+std::optional<TakeoverCheck> takeover_check;
+
 } // namespace
 
 extern "C" void gow3_ndgi_shadow_submit(const NdgiShadowJob* job) {
     auto copy = std::make_unique<NdgiShadowJob>(*job);
+    if (!Takeover().hashes.empty()) {
+        std::scoped_lock lk{takeover_mutex};
+        if (takeover_waiting_count > 256) { // packets that never came (a dropped segment)
+            takeover_waiting_count -= takeover_waiting.begin()->second.size();
+            takeover_waiting.erase(takeover_waiting.begin());
+        }
+        takeover_submitted.fetch_add(1, std::memory_order_relaxed);
+        takeover_waiting[job->cmdptr].push_back(std::move(copy));
+        ++takeover_waiting_count;
+        return;
+    }
     std::scoped_lock lk{jobs_mutex};
     jobs.push_back(std::move(copy));
     while (jobs.size() > 4) {
@@ -324,68 +555,83 @@ extern "C" void gow3_ndgi_shadow_submit(const NdgiShadowJob* job) {
     }
 }
 
-namespace Vulkan {
-
-void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
-    const u64 target = TargetHash();
-    if (!target || u32(ps_hash) != u32(target)) {
+namespace AmdGpu {
+bool NdgiTakeoverWanted() {
+    return !Takeover().hashes.empty();
+}
+// PM4 thread, at every draw packet: the record whose cmdptr is the nearest at or before it is this
+// draw's when its shaders are the bound ones (PGM_LO/HI as the registers hold them).
+void NdgiTakeoverPacket(u64 address, u64 vs_program, u64 ps_program) {
+    std::scoped_lock lk{takeover_mutex};
+    if (takeover_waiting.empty()) {
         return;
     }
-    std::unique_ptr<NdgiShadowJob> job_ptr;
-    {
-        std::scoped_lock lk{jobs_mutex};
-        if (jobs.empty()) {
-            return;
-        }
-        job_ptr = std::move(jobs.front());
-        jobs.pop_front();
+    auto it = takeover_waiting.upper_bound(address);
+    if (it == takeover_waiting.begin()) {
+        return;
     }
-    const NdgiShadowJob& job = *job_ptr;
-    const auto started = std::chrono::steady_clock::now();
-    std::string report = fmt::format("NDGI shadow #{}: vs {:08x} ps {:08x}", job.sequence, u32(job.vs.hash),
-                                     u32(job.ps.hash));
-    const auto fail = [&](const std::string& why) {
-        std::printf("%s: %s\n", report.c_str(), why.c_str());
-        std::fflush(stdout);
-    };
-    if (!job.vs.code || !job.ps.code || job.rt_count == 0) {
-        return fail("no shaders or no render target in the record");
+    --it;
+    if (address - it->first > 64 * 1024) {
+        takeover_far.fetch_add(1, std::memory_order_relaxed);
+        return;
     }
+    auto& job = it->second.front();
+    u64 vs_pgm, ps_pgm;
+    std::memcpy(&vs_pgm, job->vs.gnmx + 8, 8);
+    std::memcpy(&ps_pgm, job->ps.gnmx + 8, 8);
+    if (vs_pgm != vs_program || ps_pgm != ps_program) {
+        takeover_mismatch.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+    takeover_claimed.fetch_add(1, std::memory_order_relaxed);
+    takeover_ready.push_back(std::move(job));
+    it->second.pop_front();
+    --takeover_waiting_count;
+    if (it->second.empty()) {
+        takeover_waiting.erase(it);
+    }
+}
+} // namespace AmdGpu
+
+namespace Vulkan {
+
+// The program of `job` for a target of `format` (translated and built on first use).
+NdgiProgram* Rasterizer::NdgiGetProgram(const NdgiShadowJob& job, vk::Format format) {
+    const auto key = std::make_tuple(job.vs.hash, job.ps.hash, u32(format), job.blend[0], job.primitive_type);
+    std::scoped_lock lk{programs_mutex};
+    auto& slot = programs[key];
+    if (slot) {
+        return slot.get();
+    }
+    slot = std::make_unique<NdgiProgram>();
+    NdgiProgram& p = *slot;
     const vk::Device device = instance.GetDevice();
     const auto& profile = pipeline_cache.GetProfile();
-
-    // 1. Stages: user data from the input usage slots, translation, flattened user data.
-    struct Built {
-        StageView view;
-        UserData ud, tags;
-        std::unique_ptr<Shader::Info> info;
-        Shader::RuntimeInfo runtime{};
-        std::vector<u32> spv;
-        std::optional<Shader::Gcn::FetchShaderData> fetch;
-        std::vector<u32> tag_flat; // flattened user data of the tagged registers
+    const auto fail = [&](std::string why) {
+        p.error = std::move(why);
+        return &p;
     };
-    std::array<Built, 2> st{Built{MakeStage(job.vs, job.vs_res, false)}, Built{MakeStage(job.ps, job.ps_res, true)}};
-    Shader::Pools pools;
     Shader::Backend::Bindings binding{};
     for (u32 s = 0; s < 2; ++s) {
-        auto& b = st[s];
+        auto& b = p.st[s];
         const bool pixel = s == 1;
-        BuildUserData(b.view, job, b.ud, false);
-        BuildUserData(b.view, job, b.tags, true);
-        if (!b.ud.error.empty()) {
-            return fail(fmt::format("{}: {}", pixel ? "PS" : "VS", b.ud.error));
+        const StageView view = pixel ? MakeStage(job.ps, job.ps_res, true) : MakeStage(job.vs, job.vs_res, false);
+        UserData ud;
+        BuildUserData(view, job, ud, false);
+        if (!ud.error.empty()) {
+            return fail(fmt::format("{}: {}", pixel ? "PS" : "VS", ud.error));
         }
         AmdGpu::ShaderProgram program{};
-        std::memcpy(&program, b.view.shader->gnmx + 8, 16); // PGM_LO/HI, RSRC1/RSRC2
-        const auto* code = reinterpret_cast<const u32*>(b.view.shader->code);
+        std::memcpy(&program, view.shader->gnmx + 8, 16); // PGM_LO/HI, RSRC1/RSRC2
+        const auto* code = reinterpret_cast<const u32*>(view.shader->code);
         const u32 words = CodeWords(code);
         if (!words) {
             return fail("no binary info after the shader code");
         }
         const Shader::ShaderParams params{
-            .user_data = std::span<const u32, 16>{b.ud.ud},
+            .user_data = std::span<const u32, 16>{ud.ud},
             .code = std::span<const u32>{code, words},
-            .hash = b.view.shader->hash,
+            .hash = view.shader->hash,
         };
         const auto hw = pixel ? Shader::HwStage::Fragment : Shader::HwStage::Vertex;
         const auto sw = pixel ? Shader::SwStage::Fragment : Shader::SwStage::Vertex;
@@ -399,7 +645,7 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
         rt.props.fp_denorm_mode16_64 = program.settings.fp_denorm_mode64;
         rt.props.fp_round_mode32 = program.settings.fp_round_mode32;
         rt.props.fp_round_mode16_64 = program.settings.fp_round_mode64;
-        const u8* g = b.view.shader->gnmx;
+        const u8* g = view.shader->gnmx;
         const auto reg = [&](u32 offset) {
             u32 v;
             std::memcpy(&v, g + offset, 4);
@@ -427,7 +673,7 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
             const u8* vg = job.vs.gnmx;
             const u32 vs_slots = vg[3], vs_inputs = vg[0x24], vs_exports = vg[0x25];
             const u8* exports = vg + 0x28 + vs_slots * 4 + vs_inputs * 4;
-            const u8* inputs = g + 0x3c + b.view.slots.size() * 4;
+            const u8* inputs = g + 0x3c + view.slots.size() * 4;
             for (u32 i = 0; i < rt.hw.fs.num_inputs && i < 32; ++i) {
                 u16 sem; // Gnm PixelInputSemantic: 16 bits
                 std::memcpy(&sem, inputs + i * 2, 2);
@@ -455,235 +701,57 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
                 out.swizzle = col.Swizzle();
             }
         }
-        const auto program_ir = Shader::TranslateProgram(params.code, pools, *b.info, rt, profile);
+        const auto program_ir = Shader::TranslateProgram(params.code, p.pools, *b.info, rt, profile);
         b.spv = Shader::Backend::SPIRV::EmitSPIRV(profile, rt, program_ir, binding);
-        // The flattened user data once with tags (the API slot map), then for real.
-        b.info->user_data = std::span<const u32>{b.tags.ud};
-        b.info->RefreshFlatBuf();
-        b.tag_flat = b.info->flattened_ud_buf;
-        b.info->user_data = std::span<const u32>{b.ud.ud};
-        b.info->RefreshFlatBuf();
         if (!pixel) {
+            b.info->user_data = std::span<const u32>{ud.ud};
             b.fetch = Shader::Gcn::ParseFetchShader(*b.info);
         }
+        b.info->user_data = {};
     }
 
-    // 2. Resource -> API slot, from the tagged user data (flattened by the same SRT walker).
-    struct Resolved {
-        const UsageSlot* slot{};
-        bool immediate{};
-    };
-    const auto resolve = [&](Built& b, const auto& fetch) -> Resolved {
-        if (!(fetch.load_mask & 1)) {
-            return {nullptr, true};
-        }
-        const u32 loc = fetch.offsets[0];
-        if (loc >= b.tag_flat.size()) {
-            return {};
-        }
-        const u32 v = b.tag_flat[loc];
-        if ((v >> 24) != 0xA5) {
-            return {};
-        }
-        return {SlotOfRegister(b.view, v & 0xffff), false};
-    };
-
-    // 3. Descriptor set layout and writes in the translator's binding order (per stage:
-    // buffers, images, samplers), every resource from its API slot.
-    std::vector<vk::DescriptorSetLayoutBinding> layout_bindings;
-    std::vector<std::unique_ptr<HostBuffer>> buffers;
-    std::vector<vk::DescriptorBufferInfo> buffer_infos;
-    std::vector<vk::DescriptorImageInfo> image_infos;
-    struct Write {
-        u32 binding;
-        vk::DescriptorType type;
-        u32 info_index;
-        bool image;
-    };
-    std::vector<Write> writes;
-    buffer_infos.reserve(64);
-    image_infos.reserve(64);
-    Shader::PushData push{};
-    std::string mapping;
+    // Descriptor set layout in the translator's binding order (per stage: buffers, images,
+    // samplers).
     u32 next = 0;
-    u32 buffer_index = 0; // the translator's buffer numbering (buffer offsets in the push data)
-    std::vector<VideoCore::ImageId> sampled;
     for (u32 s = 0; s < 2; ++s) {
-        auto& b = st[s];
+        const auto& info = *p.st[s].info;
         const auto stage_bit = s == 0 ? vk::ShaderStageFlagBits::eVertex : vk::ShaderStageFlagBits::eFragment;
-        const char* sname = s == 0 ? "vs" : "ps";
-        for (u32 i = 0; i < b.info->buffers.size(); ++i) {
-            const auto& desc = b.info->buffers[i];
-            const auto type = BufferDescriptorType(desc);
-            const u8* data = nullptr;
-            u32 bytes = 0;
-            const VideoCore::Buffer* gpu_buffer = nullptr; // GPU-resident contents (buffer cache)
-            u64 gpu_offset = 0;
-            if (desc.buffer_type == Shader::BufferType::Flatbuf) {
-                data = reinterpret_cast<const u8*>(b.info->flattened_ud_buf.data());
-                bytes = u32(b.info->flattened_ud_buf.size() * 4);
-                mapping += fmt::format(" {}:buffer{}=flat user data", sname, i);
-            } else if (desc.buffer_type == Shader::BufferType::ClipPlanes) {
-                // User clip planes: none enabled here (the lowering reads nothing then).
-                static const std::array<u32, 24> no_planes{};
-                data = reinterpret_cast<const u8*>(no_planes.data());
-                bytes = sizeof(no_planes);
-                mapping += fmt::format(" {}:buffer{}=clip planes (none)", sname, i);
-            } else if (desc.IsSpecial()) {
-                return fail(fmt::format("{} buffer {}: special type {} not handled", sname, i,
-                                        u32(desc.buffer_type)));
-            } else {
-                const auto r = resolve(b, desc.sharp_fetch);
-                if (!r.slot) {
-                    return fail(fmt::format("{} buffer {}: no API slot found", sname, i));
-                }
-                const NdgiShadowBuffer* src = r.slot->type == 0x02
-                                                  ? &b.view.res->cbs[r.slot->api_slot % 16]
-                                                  : &b.view.res->texture_buffers[r.slot->api_slot % 16];
-                data = src->data;
-                bytes = src->bytes;
-                // Resource buffers may be written by the GPU (exposure, histograms): the guest
-                // memory copy is stale for those, the renderer's buffer cache holds them.
-                if (r.slot->type == 0x00) {
-                    AmdGpu::Buffer vsharp;
-                    std::memcpy(&vsharp, src->words, 16);
-                    const u32 size = u32(std::max<u64>(vsharp.GetSize(), 4));
-                    std::tie(gpu_buffer, gpu_offset) = buffer_cache.ObtainBuffer(vsharp.base_address, size, false);
-                    bytes = size;
-                }
-                // Check: the descriptor the slot gave = the one the PM4-style fetch reads.
-                const auto sharp = desc.GetSharp(*b.info);
-                if (std::memcmp(&sharp, src->words, 16) != 0) {
-                    mapping += "(V# differs!)";
-                }
-                mapping += fmt::format(" {}:buffer{}={} api{}", sname, i,
-                                       r.slot->type == 0x02 ? "cb" : "resource", r.slot->api_slot);
-            }
-            if (gpu_buffer) {
-                const u64 align = type == vk::DescriptorType::eUniformBuffer ? instance.UniformMinAlignment()
-                                                                              : instance.StorageMinAlignment();
-                const u64 aligned = gpu_offset & ~(align - 1);
-                buffer_infos.push_back({gpu_buffer->Handle(), aligned, bytes + (gpu_offset - aligned)});
-                push.AddOffset(buffer_index++, u32(gpu_offset - aligned));
-                mapping += fmt::format("(GPU buffer, {} B)", bytes);
-                layout_bindings.push_back({.binding = next, .descriptorType = type, .descriptorCount = 1, .stageFlags = stage_bit});
-                writes.push_back({next++, type, u32(buffer_infos.size() - 1), false});
-                continue;
-            }
-            mapping += fmt::format("({} B{})", bytes, bytes >= 16 ? fmt::format(" {:.3g} {:.3g} {:.3g} {:.3g}",
-                                   reinterpret_cast<const float*>(data)[0], reinterpret_cast<const float*>(data)[1],
-                                   reinterpret_cast<const float*>(data)[2], reinterpret_cast<const float*>(data)[3]) : "");
-            auto hb = MakeHostBuffer(instance, (bytes + 255) & ~255u,
-                                     vk::BufferUsageFlagBits::eUniformBuffer | vk::BufferUsageFlagBits::eStorageBuffer);
-            std::memcpy(hb->data, data, bytes);
-            buffer_infos.push_back({hb->buffer, 0, hb->size});
-            buffers.push_back(std::move(hb));
-            push.AddOffset(buffer_index++, 0);
-            layout_bindings.push_back({.binding = next, .descriptorType = type, .descriptorCount = 1, .stageFlags = stage_bit});
-            writes.push_back({next++, type, u32(buffer_infos.size() - 1), false});
+        for (const auto& desc : info.buffers) {
+            p.layout_bindings.push_back({.binding = next++, .descriptorType = BufferDescriptorType(desc),
+                                         .descriptorCount = 1, .stageFlags = stage_bit});
         }
-        for (u32 i = 0; i < b.info->images.size(); ++i) {
-            const auto& desc = b.info->images[i];
-            const auto r = resolve(b, desc.sharp_fetch);
-            if (!r.slot || r.slot->type != 0x00 || b.view.res->texture_kind[r.slot->api_slot % 16] != 2) {
-                return fail(fmt::format("{} image {}: no texture API slot found", sname, i));
-            }
-            AmdGpu::Image tsharp;
-            std::memcpy(&tsharp, b.view.res->textures[r.slot->api_slot % 16], sizeof(tsharp));
-            const auto check = desc.GetSharp(*b.info);
-            if (std::memcmp(&check, &tsharp, sizeof(tsharp)) != 0) {
-                mapping += "(T# differs!)";
-            }
-            mapping += fmt::format(" {}:image{}=texture api{} {:#x}", sname, i, r.slot->api_slot, tsharp.Address());
-            VideoCore::TextureCache::ImageDesc image_desc(tsharp, desc);
-            const auto id = texture_cache.FindImage(image_desc);
-            auto& image = texture_cache.GetImage(id);
-            auto& view = texture_cache.FindTexture(id, image_desc);
-            runtime.Transit(&image, vk::ImageLayout::eShaderReadOnlyOptimal,
-                            vk::PipelineStageFlagBits2::eAllCommands, vk::AccessFlagBits2::eShaderRead,
-                            image_desc.view_info.range);
-            sampled.push_back(id);
-            image_infos.push_back({VK_NULL_HANDLE, *view.image_view, vk::ImageLayout::eShaderReadOnlyOptimal});
-            layout_bindings.push_back({.binding = next, .descriptorType = vk::DescriptorType::eSampledImage,
-                                       .descriptorCount = 1, .stageFlags = stage_bit});
-            writes.push_back({next++, vk::DescriptorType::eSampledImage, u32(image_infos.size() - 1), true});
+        for (u32 i = 0; i < info.images.size(); ++i) {
+            p.layout_bindings.push_back({.binding = next++, .descriptorType = vk::DescriptorType::eSampledImage,
+                                         .descriptorCount = 1, .stageFlags = stage_bit});
         }
-        for (u32 i = 0; i < b.info->samplers.size(); ++i) {
-            const auto& desc = b.info->samplers[i];
-            const auto r = resolve(b, desc.sharp_fetch);
-            AmdGpu::Sampler ssharp = desc.GetSharp(*b.info);
-            if (r.immediate) {
-                mapping += fmt::format(" {}:sampler{}=literal", sname, i);
-            } else if (!r.slot || r.slot->type != 0x01) {
-                return fail(fmt::format("{} sampler {}: no sampler API slot found", sname, i));
-            } else {
-                AmdGpu::Sampler from_slot;
-                std::memcpy(&from_slot, b.view.res->samplers[r.slot->api_slot % 16], sizeof(from_slot));
-                if (desc.post_op == Shader::SharpFetchPostOp::None) {
-                    if (std::memcmp(&from_slot, &ssharp, sizeof(ssharp)) != 0) {
-                        mapping += "(S# differs!)";
-                    }
-                    ssharp = from_slot;
-                }
-                mapping += fmt::format(" {}:sampler{}=sampler api{}", sname, i, r.slot->api_slot);
-            }
-            const auto sampler = texture_cache.GetSampler(ssharp, AmdGpu::BorderColorBuffer{}, desc.is_depth);
-            image_infos.push_back({sampler, VK_NULL_HANDLE, vk::ImageLayout::eGeneral});
-            layout_bindings.push_back({.binding = next, .descriptorType = vk::DescriptorType::eSampler,
-                                       .descriptorCount = 1, .stageFlags = stage_bit});
-            writes.push_back({next++, vk::DescriptorType::eSampler, u32(image_infos.size() - 1), true});
+        for (u32 i = 0; i < info.samplers.size(); ++i) {
+            p.layout_bindings.push_back({.binding = next++, .descriptorType = vk::DescriptorType::eSampler,
+                                         .descriptorCount = 1, .stageFlags = stage_bit});
         }
     }
-    // User data registers the shaders read directly (push constants, in stage order).
-    {
-        Shader::Backend::Bindings ud_binding{};
-        st[0].info->PushUd(ud_binding, push);
-        st[1].info->PushUd(ud_binding, push);
-    }
-
-    // 4. Render target: the original (for the comparison) and the shadow one of its format.
-    AmdGpu::ColorBuffer col{};
-    std::memcpy(&col, job.rt[0], sizeof(col));
-    const AmdGpu::CbDbExtent hint{.width = u16(job.rt[0][15] & 0xffff), .height = u16(job.rt[0][15] >> 16)};
-    VideoCore::TextureCache::ImageDesc rt_desc(col, hint);
-    const auto original_id = texture_cache.FindImage(rt_desc);
-    auto& original = texture_cache.GetImage(original_id);
-    const vk::Format format = original.info.pixel_format;
-    const u32 width = original.info.size.width, height = original.info.size.height;
-    runtime.Transit(&original, vk::ImageLayout::eTransferSrcOptimal, vk::PipelineStageFlagBits2::eTransfer,
-                    vk::AccessFlagBits2::eTransferRead);
-    const vk::Image original_image = original.GetImage();
-    report += fmt::format(" rt {:#x} {}x{} {}", col.Address(), width, height, vk::to_string(format));
-    scheduler.EndRendering();
-    scheduler.Finish(); // inputs, the original draw and the transitions are done
-
-    // 5. Pipeline objects (kept for the job only).
-    vk::DescriptorSetLayout set_layout =
-        device.createDescriptorSetLayout({.bindingCount = u32(layout_bindings.size()),
-                                          .pBindings = layout_bindings.data()})
-            .value;
+    p.set_layout = device
+                       .createDescriptorSetLayout({.bindingCount = u32(p.layout_bindings.size()),
+                                                   .pBindings = p.layout_bindings.data()})
+                       .value;
     const vk::PushConstantRange push_range{.stageFlags = vk::ShaderStageFlagBits::eVertex |
                                                          vk::ShaderStageFlagBits::eFragment,
                                            .offset = 0,
                                            .size = sizeof(Shader::PushData)};
-    vk::PipelineLayout layout = device
-                                    .createPipelineLayout({.setLayoutCount = 1,
-                                                           .pSetLayouts = &set_layout,
-                                                           .pushConstantRangeCount = 1,
-                                                           .pPushConstantRanges = &push_range})
-                                    .value;
-    const vk::ShaderModule vs_module = CompileSPV(st[0].spv, device);
-    const vk::ShaderModule ps_module = CompileSPV(st[1].spv, device);
+    p.layout = device
+                   .createPipelineLayout({.setLayoutCount = 1,
+                                          .pSetLayouts = &p.set_layout,
+                                          .pushConstantRangeCount = 1,
+                                          .pPushConstantRanges = &push_range})
+                   .value;
+    p.vs_module = CompileSPV(p.st[0].spv, device);
+    p.ps_module = CompileSPV(p.st[1].spv, device);
     const std::array stages{
-        vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eVertex, .module = vs_module, .pName = "main"},
-        vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eFragment, .module = ps_module, .pName = "main"},
+        vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eVertex, .module = p.vs_module, .pName = "main"},
+        vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eFragment, .module = p.ps_module, .pName = "main"},
     };
     // Vertex input: every fetch shader attribute from the V# of its vertex buffer table slot.
-    std::vector<vk::VertexInputAttributeDescription> attributes;
-    std::vector<vk::VertexInputBindingDescription> vbindings;
-    std::vector<vk::DeviceSize> voffsets;
-    if (st[0].fetch) {
-        for (const auto& attrib : st[0].fetch->attributes) {
+    if (p.st[0].fetch) {
+        for (const auto& attrib : p.st[0].fetch->attributes) {
             const u32 table_slot = attrib.dword_offset / 4;
             const NdgiShadowElement* element = nullptr;
             for (u32 e = 0; e < job.element_count; ++e) {
@@ -696,54 +764,21 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
             }
             AmdGpu::Buffer vsharp;
             std::memcpy(&vsharp, element->vsharp, 16);
-            attributes.push_back({.location = attrib.semantic, .binding = attrib.semantic,
-                                  .format = LiverpoolToVK::SurfaceFormat(vsharp.GetDataFmt(), vsharp.GetNumberFmt()),
-                                  .offset = 0});
-            vbindings.push_back({.binding = attrib.semantic, .stride = vsharp.GetStride(),
-                                 .inputRate = vk::VertexInputRate::eVertex});
-            voffsets.push_back(vsharp.base_address - job.vertex_base);
-            mapping += fmt::format(" attr{}=element slot {} +{} {} stride {}", attrib.semantic, table_slot,
-                                   voffsets.back(), vk::to_string(attributes.back().format), vbindings.back().stride);
+            p.attributes.push_back({.location = attrib.semantic, .binding = attrib.semantic,
+                                    .format = LiverpoolToVK::SurfaceFormat(vsharp.GetDataFmt(), vsharp.GetNumberFmt()),
+                                    .offset = 0});
+            p.vbindings.push_back({.binding = attrib.semantic, .stride = vsharp.GetStride(),
+                                   .inputRate = vk::VertexInputRate::eVertex});
+            p.attribute_slots.push_back(table_slot);
         }
     }
     const vk::PipelineVertexInputStateCreateInfo vertex_input{
-        .vertexBindingDescriptionCount = u32(vbindings.size()), .pVertexBindingDescriptions = vbindings.data(),
-        .vertexAttributeDescriptionCount = u32(attributes.size()), .pVertexAttributeDescriptions = attributes.data()};
+        .vertexBindingDescriptionCount = u32(p.vbindings.size()), .pVertexBindingDescriptions = p.vbindings.data(),
+        .vertexAttributeDescriptionCount = u32(p.attributes.size()), .pVertexAttributeDescriptions = p.attributes.data()};
     // Gnm primitive types: 4 triangle list, 6 triangle strip; a quad list (0x13) becomes a list.
-    std::vector<u32> indices;
-    for (u32 i = 0; i < job.index_count; ++i) {
-        const u32 at = job.first_index + i;
-        u32 v = 0;
-        if (job.index_size == 2) {
-            u16 v16;
-            std::memcpy(&v16, job.indices + at * 2, 2);
-            v = v16;
-        } else if (job.index_size == 4) {
-            std::memcpy(&v, job.indices + at * 4, 4);
-        } else {
-            v = at;
-        }
-        indices.push_back(v);
-    }
-    vk::PrimitiveTopology topology;
-    if (job.primitive_type == 0x13) { // quad list: 0 1 2 3 -> 0 1 2, 0 2 3
-        std::vector<u32> tris;
-        for (size_t q = 0; q + 3 < indices.size(); q += 4) {
-            tris.insert(tris.end(), {indices[q], indices[q + 1], indices[q + 2], indices[q], indices[q + 2], indices[q + 3]});
-        }
-        indices = std::move(tris);
-        topology = vk::PrimitiveTopology::eTriangleList;
-    } else {
-        topology = LiverpoolToVK::PrimitiveType(AmdGpu::PrimitiveType(job.primitive_type));
-    }
-    report += fmt::format(" primitive {:#x} indices {} vertices ({} B):", job.primitive_type, job.index_count,
-                          job.vertex_bytes);
-    for (u32 i = 0; i < job.vertex_bytes / 4 && i < 20; ++i) {
-        float f;
-        std::memcpy(&f, job.vertex_data + i * 4, 4);
-        report += fmt::format(" {:.3g}", f);
-    }
-    const vk::PipelineInputAssemblyStateCreateInfo input_assembly{.topology = topology};
+    p.topology = job.primitive_type == 0x13 ? vk::PrimitiveTopology::eTriangleList
+                                            : LiverpoolToVK::PrimitiveType(AmdGpu::PrimitiveType(job.primitive_type));
+    const vk::PipelineInputAssemblyStateCreateInfo input_assembly{.topology = p.topology};
     const vk::PipelineViewportStateCreateInfo viewport_state{.viewportCount = 1, .scissorCount = 1};
     const vk::PipelineRasterizationStateCreateInfo raster{.polygonMode = vk::PolygonMode::eFill,
                                                           .cullMode = vk::CullModeFlagBits::eNone,
@@ -751,17 +786,25 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
                                                           .lineWidth = 1.0f};
     const vk::PipelineMultisampleStateCreateInfo multisample{.rasterizationSamples = vk::SampleCountFlagBits::e1};
     const vk::PipelineDepthStencilStateCreateInfo depth_state{};
-    // Blend state object: per target a CB_BLEND_CONTROL word and a mask; bit 30 enables blending.
-    if (job.blend[0] & (1u << 30)) {
-        report += " (blending on: drawn without it)";
-    }
+    // Blend state object: per target a CB_BLEND_CONTROL word and a mask.
+    AmdGpu::BlendControl control;
+    std::memcpy(&control, &job.blend[0], 4);
+    p.blending = control.enable;
     const u32 cb_shader_mask = [&] {
         u32 v;
         std::memcpy(&v, job.ps.gnmx + 0x34, 4);
         return v;
     }();
+    const bool separate = control.separate_alpha_blend;
     const vk::PipelineColorBlendAttachmentState blend_attachment{
-        .blendEnable = false, .colorWriteMask = vk::ColorComponentFlags(cb_shader_mask & 0xf)};
+        .blendEnable = bool(control.enable),
+        .srcColorBlendFactor = LiverpoolToVK::BlendFactor(control.color_src_factor),
+        .dstColorBlendFactor = LiverpoolToVK::BlendFactor(control.color_dst_factor),
+        .colorBlendOp = LiverpoolToVK::BlendOp(control.color_func),
+        .srcAlphaBlendFactor = LiverpoolToVK::BlendFactor(separate ? control.alpha_src_factor : control.color_src_factor),
+        .dstAlphaBlendFactor = LiverpoolToVK::BlendFactor(separate ? control.alpha_dst_factor : control.color_dst_factor),
+        .alphaBlendOp = LiverpoolToVK::BlendOp(separate ? control.alpha_func : control.color_func),
+        .colorWriteMask = vk::ColorComponentFlags(cb_shader_mask & 0xf)};
     const vk::PipelineColorBlendStateCreateInfo blend_state{.attachmentCount = 1, .pAttachments = &blend_attachment};
     const std::array dynamic_states{vk::DynamicState::eViewport, vk::DynamicState::eScissor};
     const vk::PipelineDynamicStateCreateInfo dynamic{.dynamicStateCount = u32(dynamic_states.size()),
@@ -778,10 +821,223 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
                                                      .pDepthStencilState = &depth_state,
                                                      .pColorBlendState = &blend_state,
                                                      .pDynamicState = &dynamic,
-                                                     .layout = layout};
+                                                     .layout = p.layout};
     const auto [pipe_result, pipeline] = device.createGraphicsPipeline({}, pipeline_ci);
     if (pipe_result != vk::Result::eSuccess) {
         return fail("pipeline creation failed: " + vk::to_string(pipe_result));
+    }
+    p.pipeline = pipeline;
+    return &p;
+}
+
+// Everything of one draw but the target: user data, resources from their API slots, descriptor
+// set, geometry, viewport. Sampled images are transitioned (on the scheduler) for reading.
+// `width`/`height`: the renderer's target size; `hint`: the guest's.
+bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u32 width, u32 height,
+                                 const AmdGpu::CbDbExtent& hint, NdgiDraw& d, std::string& why) {
+    if (!job.vs.code || !job.ps.code || job.rt_count == 0) {
+        why = "no shaders or no render target in the record";
+        return false;
+    }
+    if (job.rt_count != 1) {
+        why = fmt::format("{} render targets", job.rt_count);
+        return false;
+    }
+    NdgiProgram* p = NdgiGetProgram(job, format);
+    if (!p->error.empty()) {
+        why = p->error;
+        return false;
+    }
+    d.device = instance.GetDevice();
+    d.program = p;
+    d.views = {MakeStage(job.vs, job.vs_res, false), MakeStage(job.ps, job.ps_res, true)};
+
+    // User data, untagged and tagged (the map from flattened user data back to API slots).
+    std::array<std::vector<u32>, 2> tag_flat;
+    for (u32 s = 0; s < 2; ++s) {
+        BuildUserData(d.views[s], job, d.ud[s], false);
+        BuildUserData(d.views[s], job, d.tags[s], true);
+        if (!d.ud[s].error.empty()) {
+            why = d.ud[s].error;
+            return false;
+        }
+        auto& info = *p->st[s].info;
+        info.user_data = std::span<const u32>{d.tags[s].ud};
+        info.RefreshFlatBuf();
+        tag_flat[s] = info.flattened_ud_buf;
+        info.user_data = std::span<const u32>{d.ud[s].ud};
+        info.RefreshFlatBuf();
+    }
+    struct Resolved {
+        const UsageSlot* slot{};
+        bool immediate{};
+    };
+    const auto resolve = [&](u32 s, const auto& fetch) -> Resolved {
+        if (!(fetch.load_mask & 1)) {
+            return {nullptr, true};
+        }
+        const u32 loc = fetch.offsets[0];
+        if (loc >= tag_flat[s].size()) {
+            return {};
+        }
+        const u32 v = tag_flat[s][loc];
+        if ((v >> 24) != 0xA5) {
+            return {};
+        }
+        return {SlotOfRegister(d.views[s], v & 0xffff), false};
+    };
+
+    // Resources in the layout's order, every one from its API slot.
+    std::vector<vk::DescriptorBufferInfo> buffer_infos;
+    std::vector<vk::DescriptorImageInfo> image_infos;
+    struct Write {
+        u32 binding;
+        vk::DescriptorType type;
+        u32 info_index;
+        bool image;
+    };
+    std::vector<Write> writes;
+    buffer_infos.reserve(64);
+    image_infos.reserve(64);
+    u32 next = 0;
+    u32 buffer_index = 0; // the translator's buffer numbering (buffer offsets in the push data)
+    const auto failed = [&](std::string text) {
+        why = std::move(text);
+        for (auto& b : p->st) {
+            b.info->user_data = {};
+        }
+        return false;
+    };
+    for (u32 s = 0; s < 2; ++s) {
+        const auto& view = d.views[s];
+        const auto& info = *p->st[s].info;
+        const char* sname = s == 0 ? "vs" : "ps";
+        for (u32 i = 0; i < info.buffers.size(); ++i) {
+            const auto& desc = info.buffers[i];
+            const auto type = BufferDescriptorType(desc);
+            const u8* data = nullptr;
+            u32 bytes = 0;
+            const VideoCore::Buffer* gpu_buffer = nullptr; // GPU-resident contents (buffer cache)
+            u64 gpu_offset = 0;
+            if (desc.buffer_type == Shader::BufferType::Flatbuf) {
+                data = reinterpret_cast<const u8*>(info.flattened_ud_buf.data());
+                bytes = u32(info.flattened_ud_buf.size() * 4);
+                d.mapping += fmt::format(" {}:buffer{}=flat user data", sname, i);
+            } else if (desc.buffer_type == Shader::BufferType::ClipPlanes) {
+                // User clip planes: none enabled here (the lowering reads nothing then).
+                static const std::array<u32, 24> no_planes{};
+                data = reinterpret_cast<const u8*>(no_planes.data());
+                bytes = sizeof(no_planes);
+                d.mapping += fmt::format(" {}:buffer{}=clip planes (none)", sname, i);
+            } else if (desc.IsSpecial()) {
+                return failed(fmt::format("{} buffer {}: special type {} not handled", sname, i, u32(desc.buffer_type)));
+            } else {
+                const auto r = resolve(s, desc.sharp_fetch);
+                if (!r.slot) {
+                    return failed(fmt::format("{} buffer {}: no API slot found", sname, i));
+                }
+                const NdgiShadowBuffer* src = r.slot->type == 0x02
+                                                  ? &view.res->cbs[r.slot->api_slot % 16]
+                                                  : &view.res->texture_buffers[r.slot->api_slot % 16];
+                data = src->data;
+                bytes = src->bytes;
+                // Resource buffers may be written by the GPU (exposure, histograms): the guest
+                // memory copy is stale for those, the renderer's buffer cache holds them.
+                if (r.slot->type == 0x00) {
+                    AmdGpu::Buffer vsharp;
+                    std::memcpy(&vsharp, src->words, 16);
+                    const u32 size = u32(std::max<u64>(vsharp.GetSize(), 4));
+                    std::tie(gpu_buffer, gpu_offset) = buffer_cache.ObtainBuffer(vsharp.base_address, size, false);
+                    bytes = size;
+                }
+                // Check: the descriptor the slot gave = the one the PM4-style fetch reads.
+                const auto sharp = desc.GetSharp(info);
+                if (std::memcmp(&sharp, src->words, 16) != 0) {
+                    d.mapping += "(V# differs!)";
+                }
+                d.mapping += fmt::format(" {}:buffer{}={} api{}", sname, i,
+                                         r.slot->type == 0x02 ? "cb" : "resource", r.slot->api_slot);
+            }
+            if (gpu_buffer) {
+                const u64 align = type == vk::DescriptorType::eUniformBuffer ? instance.UniformMinAlignment()
+                                                                              : instance.StorageMinAlignment();
+                const u64 aligned = gpu_offset & ~(align - 1);
+                buffer_infos.push_back({gpu_buffer->Handle(), aligned, bytes + (gpu_offset - aligned)});
+                d.push.AddOffset(buffer_index++, u32(gpu_offset - aligned));
+                d.mapping += fmt::format("(GPU buffer, {} B)", bytes);
+                writes.push_back({next++, type, u32(buffer_infos.size() - 1), false});
+                continue;
+            }
+            d.mapping += fmt::format("({} B{})", bytes, bytes >= 16 ? fmt::format(" {:.3g} {:.3g} {:.3g} {:.3g}",
+                                     reinterpret_cast<const float*>(data)[0], reinterpret_cast<const float*>(data)[1],
+                                     reinterpret_cast<const float*>(data)[2], reinterpret_cast<const float*>(data)[3]) : "");
+            const u32 range = std::max((bytes + 255) & ~255u, 256u);
+            auto hb = AcquireHostBuffer(instance, range);
+            std::memcpy(hb->data, data, bytes);
+            std::memset(hb->data + bytes, 0, range - bytes);
+            buffer_infos.push_back({hb->buffer, 0, range});
+            d.buffers.push_back(std::move(hb));
+            d.push.AddOffset(buffer_index++, 0);
+            writes.push_back({next++, type, u32(buffer_infos.size() - 1), false});
+        }
+        for (u32 i = 0; i < info.images.size(); ++i) {
+            const auto& desc = info.images[i];
+            const auto r = resolve(s, desc.sharp_fetch);
+            if (!r.slot || r.slot->type != 0x00 || view.res->texture_kind[r.slot->api_slot % 16] != 2) {
+                return failed(fmt::format("{} image {}: no texture API slot found", sname, i));
+            }
+            AmdGpu::Image tsharp;
+            std::memcpy(&tsharp, view.res->textures[r.slot->api_slot % 16], sizeof(tsharp));
+            const auto check = desc.GetSharp(info);
+            if (std::memcmp(&check, &tsharp, sizeof(tsharp)) != 0) {
+                d.mapping += "(T# differs!)";
+            }
+            d.mapping += fmt::format(" {}:image{}=texture api{} {:#x}", sname, i, r.slot->api_slot, tsharp.Address());
+            VideoCore::TextureCache::ImageDesc image_desc(tsharp, desc);
+            const auto id = texture_cache.FindImage(image_desc);
+            auto& image = texture_cache.GetImage(id);
+            auto& image_view = texture_cache.FindTexture(id, image_desc);
+            runtime.Transit(&image, vk::ImageLayout::eShaderReadOnlyOptimal,
+                            vk::PipelineStageFlagBits2::eAllCommands, vk::AccessFlagBits2::eShaderRead,
+                            image_desc.view_info.range);
+            image_infos.push_back({VK_NULL_HANDLE, *image_view.image_view, vk::ImageLayout::eShaderReadOnlyOptimal});
+            writes.push_back({next++, vk::DescriptorType::eSampledImage, u32(image_infos.size() - 1), true});
+        }
+        for (u32 i = 0; i < info.samplers.size(); ++i) {
+            const auto& desc = info.samplers[i];
+            const auto r = resolve(s, desc.sharp_fetch);
+            AmdGpu::Sampler ssharp = desc.GetSharp(info);
+            if (r.immediate) {
+                d.mapping += fmt::format(" {}:sampler{}=literal", sname, i);
+            } else if (!r.slot || r.slot->type != 0x01) {
+                return failed(fmt::format("{} sampler {}: no sampler API slot found", sname, i));
+            } else {
+                AmdGpu::Sampler from_slot;
+                std::memcpy(&from_slot, view.res->samplers[r.slot->api_slot % 16], sizeof(from_slot));
+                if (desc.post_op == Shader::SharpFetchPostOp::None) {
+                    if (std::memcmp(&from_slot, &ssharp, sizeof(ssharp)) != 0) {
+                        d.mapping += "(S# differs!)";
+                    }
+                    ssharp = from_slot;
+                }
+                d.mapping += fmt::format(" {}:sampler{}=sampler api{}", sname, i, r.slot->api_slot);
+            }
+            const auto sampler = texture_cache.GetSampler(ssharp, AmdGpu::BorderColorBuffer{}, desc.is_depth);
+            image_infos.push_back({sampler, VK_NULL_HANDLE, vk::ImageLayout::eGeneral});
+            writes.push_back({next++, vk::DescriptorType::eSampler, u32(image_infos.size() - 1), true});
+        }
+    }
+    if (next != p->layout_bindings.size()) {
+        return failed(fmt::format("{} bindings, the layout has {}", next, p->layout_bindings.size()));
+    }
+    // User data registers the shaders read directly (push constants, in stage order).
+    {
+        Shader::Backend::Bindings ud_binding{};
+        p->st[0].info->PushUd(ud_binding, d.push);
+        p->st[1].info->PushUd(ud_binding, d.push);
+    }
+    for (auto& b : p->st) {
+        b.info->user_data = {}; // the draw's user data dies with it
     }
 
     // Descriptor set from a pool of its own.
@@ -789,33 +1045,134 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
                                                       {vk::DescriptorType::eStorageBuffer, 32},
                                                       {vk::DescriptorType::eSampledImage, 32},
                                                       {vk::DescriptorType::eSampler, 32}}};
-    vk::DescriptorPool pool = device
-                                  .createDescriptorPool({.maxSets = 1, .poolSizeCount = u32(pool_sizes.size()),
-                                                         .pPoolSizes = pool_sizes.data()})
-                                  .value;
-    vk::DescriptorSet set = device.allocateDescriptorSets({.descriptorPool = pool, .descriptorSetCount = 1,
-                                                           .pSetLayouts = &set_layout})
-                                .value[0];
+    {
+        std::scoped_lock lk{reuse_mutex};
+        if (!free_pools.empty()) {
+            d.pool = free_pools.back();
+            free_pools.pop_back();
+        }
+    }
+    if (!d.pool) {
+        d.pool = d.device
+                     .createDescriptorPool({.maxSets = 1, .poolSizeCount = u32(pool_sizes.size()),
+                                            .pPoolSizes = pool_sizes.data()})
+                     .value;
+    }
+    d.set = d.device.allocateDescriptorSets({.descriptorPool = d.pool, .descriptorSetCount = 1,
+                                             .pSetLayouts = &p->set_layout})
+                .value[0];
     std::vector<vk::WriteDescriptorSet> set_writes;
     for (const auto& w : writes) {
-        set_writes.push_back({.dstSet = set, .dstBinding = w.binding, .descriptorCount = 1, .descriptorType = w.type,
+        set_writes.push_back({.dstSet = d.set, .dstBinding = w.binding, .descriptorCount = 1, .descriptorType = w.type,
                               .pImageInfo = w.image ? &image_infos[w.info_index] : nullptr,
                               .pBufferInfo = w.image ? nullptr : &buffer_infos[w.info_index]});
     }
-    device.updateDescriptorSets(set_writes, {});
+    d.device.updateDescriptorSets(set_writes, {});
 
-    // Geometry and push data.
-    auto vertex_buffer = MakeHostBuffer(instance, job.vertex_bytes, vk::BufferUsageFlagBits::eVertexBuffer);
-    std::memcpy(vertex_buffer->data, job.vertex_data, job.vertex_bytes);
-    auto index_buffer = MakeHostBuffer(instance, indices.size() * 4, vk::BufferUsageFlagBits::eIndexBuffer);
-    std::memcpy(index_buffer->data, indices.data(), indices.size() * 4);
+    // Geometry: vertex attributes as the program laid them out (same formats and strides).
+    for (u32 a = 0; a < p->attributes.size(); ++a) {
+        const NdgiShadowElement* element = nullptr;
+        for (u32 e = 0; e < job.element_count; ++e) {
+            if (job.elements[e].user_data_slot == p->attribute_slots[a]) {
+                element = &job.elements[e];
+            }
+        }
+        AmdGpu::Buffer vsharp{};
+        if (element) {
+            std::memcpy(&vsharp, element->vsharp, 16);
+        }
+        if (!element || vsharp.GetStride() != p->vbindings[a].stride ||
+            LiverpoolToVK::SurfaceFormat(vsharp.GetDataFmt(), vsharp.GetNumberFmt()) != p->attributes[a].format) {
+            why = fmt::format("vertex attribute {} differs from the program's", a);
+            return false;
+        }
+        d.voffsets.push_back(vsharp.base_address - job.vertex_base);
+    }
+    std::vector<u32> indices;
+    for (u32 i = 0; i < job.index_count; ++i) {
+        const u32 at = job.first_index + i;
+        u32 v = 0;
+        if (job.index_size == 2) {
+            u16 v16;
+            std::memcpy(&v16, job.indices + at * 2, 2);
+            v = v16;
+        } else if (job.index_size == 4) {
+            std::memcpy(&v, job.indices + at * 4, 4);
+        } else {
+            v = at;
+        }
+        indices.push_back(v);
+    }
+    if (job.primitive_type == 0x13) { // quad list: 0 1 2 3 -> 0 1 2, 0 2 3
+        std::vector<u32> tris;
+        for (size_t q = 0; q + 3 < indices.size(); q += 4) {
+            tris.insert(tris.end(), {indices[q], indices[q + 1], indices[q + 2], indices[q], indices[q + 2], indices[q + 3]});
+        }
+        indices = std::move(tris);
+    }
+    d.vertex = AcquireHostBuffer(instance, std::max<u32>(job.vertex_bytes, 16));
+    std::memcpy(d.vertex->data, job.vertex_data, job.vertex_bytes);
+    d.index = AcquireHostBuffer(instance, std::max<size_t>(indices.size() * 4, 16));
+    std::memcpy(d.index->data, indices.data(), indices.size() * 4);
+    d.index_count = u32(indices.size());
     const float sx = job.viewport[0], sy = job.viewport[1], ox = job.viewport[3], oy = job.viewport[4];
-    push.xoffset = ox, push.yoffset = oy, push.xscale = sx, push.yscale = sy;
+    d.push.xoffset = ox, d.push.yoffset = oy, d.push.xscale = sx, d.push.yscale = sy;
     // The renderer may run at another size than the guest's (render scale): scale the viewport.
     const float rx = hint.width ? float(width) / hint.width : 1.0f;
     const float ry = hint.height ? float(height) / hint.height : 1.0f;
-    const vk::Viewport viewport{(ox - sx) * rx, (oy - sy) * ry, sx * 2.0f * rx, sy * 2.0f * ry, 0.0f, 1.0f};
-    const vk::Rect2D scissor{{0, 0}, {width, height}};
+    d.viewport = vk::Viewport{(ox - sx) * rx, (oy - sy) * ry, sx * 2.0f * rx, sy * 2.0f * ry, 0.0f, 1.0f};
+    d.scissor = vk::Rect2D{{0, 0}, {width, height}};
+    return true;
+}
+
+void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
+    const u64 target = TargetHash();
+    if (!target || u32(ps_hash) != u32(target)) {
+        return;
+    }
+    std::unique_ptr<NdgiShadowJob> job_ptr;
+    {
+        std::scoped_lock lk{jobs_mutex};
+        if (jobs.empty()) {
+            return;
+        }
+        job_ptr = std::move(jobs.front());
+        jobs.pop_front();
+    }
+    const NdgiShadowJob& job = *job_ptr;
+    const auto started = std::chrono::steady_clock::now();
+    std::string report = fmt::format("NDGI shadow #{}: vs {:08x} ps {:08x}", job.sequence, u32(job.vs.hash),
+                                     u32(job.ps.hash));
+    const auto fail = [&](const std::string& why) {
+        std::printf("%s: %s\n", report.c_str(), why.c_str());
+        std::fflush(stdout);
+    };
+    const vk::Device device = instance.GetDevice();
+
+    // Render target: the original (for the comparison) and the shadow one of its format.
+    AmdGpu::ColorBuffer col{};
+    std::memcpy(&col, job.rt[0], sizeof(col));
+    const AmdGpu::CbDbExtent hint{.width = u16(job.rt[0][15] & 0xffff), .height = u16(job.rt[0][15] >> 16)};
+    VideoCore::TextureCache::ImageDesc rt_desc(col, hint);
+    const auto original_id = texture_cache.FindImage(rt_desc);
+    auto& original = texture_cache.GetImage(original_id);
+    const vk::Format format = original.info.pixel_format;
+    const u32 width = original.info.size.width, height = original.info.size.height;
+    NdgiDraw draw;
+    std::string why;
+    if (!NdgiPrepareDraw(job, format, width, height, hint, draw, why)) {
+        return fail(why);
+    }
+    if (draw.program->blending) {
+        report += " (blending on: drawn over a cleared target)";
+    }
+    runtime.Transit(&original, vk::ImageLayout::eTransferSrcOptimal, vk::PipelineStageFlagBits2::eTransfer,
+                    vk::AccessFlagBits2::eTransferRead);
+    const vk::Image original_image = original.GetImage();
+    report += fmt::format(" rt {:#x} {}x{} {} primitive {:#x} indices {}", col.Address(), width, height,
+                          vk::to_string(format), job.primitive_type, job.index_count);
+    scheduler.EndRendering();
+    scheduler.Finish(); // inputs, the original draw and the transitions are done
 
     // Shadow target and read-back buffers.
     vk::Image shadow = device
@@ -850,7 +1207,7 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
     auto readback_original = MakeHostBuffer(instance, vk::DeviceSize(width) * height * pixel_bytes,
                                             vk::BufferUsageFlagBits::eTransferDst);
 
-    // 6. Record and submit on a command buffer of its own.
+    // Record and submit on a command buffer of its own.
     vk::CommandPool cmd_pool = device
                                    .createCommandPool({.flags = vk::CommandPoolCreateFlagBits::eTransient,
                                                        .queueFamilyIndex = instance.GetGraphicsQueueFamilyIndex()})
@@ -886,19 +1243,9 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
                                                        .loadOp = vk::AttachmentLoadOp::eClear,
                                                        .storeOp = vk::AttachmentStoreOp::eStore,
                                                        .clearValue = vk::ClearValue{vk::ClearColorValue{std::array{0.0f, 0.0f, 0.0f, 0.0f}}}};
-    cmd.beginRendering({.renderArea = scissor, .layerCount = 1, .colorAttachmentCount = 1,
+    cmd.beginRendering({.renderArea = draw.scissor, .layerCount = 1, .colorAttachmentCount = 1,
                         .pColorAttachments = &color_attachment});
-    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, layout, 0, set, {});
-    cmd.pushConstants(layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0,
-                      sizeof(push), &push);
-    for (u32 i = 0; i < vbindings.size(); ++i) {
-        cmd.bindVertexBuffers(vbindings[i].binding, vertex_buffer->buffer, voffsets[i]);
-    }
-    cmd.bindIndexBuffer(index_buffer->buffer, 0, vk::IndexType::eUint32);
-    cmd.setViewport(0, viewport);
-    cmd.setScissor(0, scissor);
-    cmd.drawIndexed(u32(indices.size()), 1, 0, 0, 0);
+    RecordNdgiDraw(cmd, draw);
     cmd.endRendering();
     barrier(shadow, vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eTransferSrcOptimal);
     const vk::BufferImageCopy region{.imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
@@ -914,38 +1261,15 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
     }
     (void)device.waitForFences(fence, true, ~0ull);
 
-    // 7. Compare and write both images.
-    double sum = 0, worst = 0;
-    u64 differing = 0, decoded = 0;
-    float peak = 0;
-    for (u64 p = 0; p < u64(width) * height; ++p) {
-        float a[3], o[3];
-        if (!DecodePixel(format, readback_shadow->data + p * 4, a) ||
-            !DecodePixel(format, readback_original->data + p * 4, o)) {
-            break;
-        }
-        ++decoded;
-        double d = 0;
-        for (u32 c = 0; c < 3; ++c) {
-            d = std::max<double>(d, std::fabs(a[c] - o[c]));
-            peak = std::max(peak, o[c]);
-        }
-        sum += d;
-        worst = std::max(worst, d);
-        differing += d > 1e-3;
-    }
+    // Compare and write both images.
+    const auto cmp = ComparePixels(format, readback_shadow->data, readback_original->data, u64(width) * height);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
-    if (decoded) {
-        report += fmt::format("; compared {} pixels: mean |diff| {:.6f}, max {:.6f}, {:.3f}% over 0.001 (peak {:.3f}); {:.1f} ms",
-                              decoded, sum / decoded, worst, 100.0 * differing / decoded, peak, ms);
-    } else {
-        report += fmt::format("; format {} not compared; {:.1f} ms", vk::to_string(format), ms);
-    }
-    std::printf("%s\n  resources:%s\n", report.c_str(), mapping.c_str());
+    report += "; " + cmp.text + fmt::format("; {:.1f} ms", ms);
+    std::printf("%s\n  resources:%s\n", report.c_str(), draw.mapping.c_str());
     std::fflush(stdout);
     const char* dir = std::getenv("GOW3_NDGI_SHADOW_DIR");
-    if (dir && *dir && decoded) {
-        const float scale = peak > 1.0f ? 1.0f / peak : 1.0f;
+    if (dir && *dir && cmp.decoded) {
+        const float scale = cmp.peak > 1.0f ? 1.0f / cmp.peak : 1.0f;
         WritePpm(fmt::format("{}/ndgi-shadow-{}.ppm", dir, job.sequence), format, readback_shadow->data, width, height, scale);
         WritePpm(fmt::format("{}/ndgi-original-{}.ppm", dir, job.sequence), format, readback_original->data, width, height, scale);
     }
@@ -955,13 +1279,183 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
     device.destroyImageView(shadow_view);
     device.destroyImage(shadow);
     device.freeMemory(shadow_memory);
-    device.destroyDescriptorPool(pool);
-    device.destroyPipeline(pipeline);
-    device.destroyShaderModule(vs_module);
-    device.destroyShaderModule(ps_module);
-    device.destroyPipelineLayout(layout);
-    device.destroyDescriptorSetLayout(set_layout);
-    (void)sampled;
+}
+
+// GOW3_NDGI_TAKEOVER: the mini-backend draws the NDGI record of this draw into the real target in
+// place of the PM4 draw (false: the PM4 path draws it). With ":check", every 5 s the PM4 draw runs
+// as well, on the target as it was before, and the two results are compared (read back: a stall).
+bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
+    const auto& config = Takeover();
+    const auto* fragment = pipeline->GetStages()[u32(Shader::SwStage::Fragment)];
+    const u32 ps_hash = u32(fragment->pgm_hash);
+    if (std::find(config.hashes.begin(), config.hashes.end(), ps_hash) == config.hashes.end()) {
+        return false;
+    }
+    auto& stats = takeover_stats;
+    const auto report = [&] {
+        const auto now = std::chrono::steady_clock::now();
+        if (now - stats.last < std::chrono::seconds(10)) {
+            return;
+        }
+        std::string text = fmt::format("NDGI takeover (10 s): {} drawn ({:.3f} ms CPU each), {} checked, {} PM4 draws "
+                                       "without a record, {} with another record's shaders, {} failed; records "
+                                       "{} submitted, {} claimed by a packet, {} far packets, {} shader mismatches",
+                                       stats.drawn, stats.drawn ? stats.prepare_ms / stats.drawn : 0.0, stats.checked,
+                                       stats.no_record, stats.other_shader, stats.failed, takeover_submitted.exchange(0),
+                                       takeover_claimed.exchange(0), takeover_far.exchange(0), takeover_mismatch.exchange(0));
+        for (const auto& [why, n] : stats.failures) {
+            text += fmt::format("\n  failed x{}: {}", n, why);
+        }
+        std::printf("%s\n", text.c_str());
+        std::fflush(stdout);
+        stats = TakeoverStats{};
+        stats.last = now;
+    };
+    std::unique_ptr<NdgiShadowJob> job_ptr;
+    {
+        std::scoped_lock lk{takeover_mutex};
+        if (!takeover_ready.empty()) {
+            job_ptr = std::move(takeover_ready.front());
+            takeover_ready.pop_front();
+        }
+    }
+    if (!job_ptr) {
+        ++stats.no_record;
+        report();
+        return false;
+    }
+    const NdgiShadowJob& job = *job_ptr;
+    if (u32(job.ps.hash) != ps_hash || u32(job.vs.hash) != u32(pipeline->GetStage(Shader::SwStage::Vertex).pgm_hash)) {
+        ++stats.other_shader;
+        report();
+        return false;
+    }
+    const auto started = std::chrono::steady_clock::now();
+
+    // The target, as the PM4 path binds it (the texture cache's image of the NDGI target).
+    AmdGpu::ColorBuffer col{};
+    std::memcpy(&col, job.rt[0], sizeof(col));
+    const AmdGpu::CbDbExtent hint{.width = u16(job.rt[0][15] & 0xffff), .height = u16(job.rt[0][15] >> 16)};
+    VideoCore::TextureCache::ImageDesc rt_desc(col, hint);
+    const auto image_id = texture_cache.FindImage(rt_desc);
+    auto& image = texture_cache.GetImage(image_id);
+    const u32 slice = rt_desc.view_info.range.base.layer;
+    const u32 mip = rt_desc.view_info.range.base.level;
+    const u32 width = std::max(image.info.size.width >> mip, 1u);
+    const u32 height = std::max(image.info.size.height >> mip, 1u);
+    auto draw = std::make_shared<NdgiDraw>();
+    std::string why;
+    if (image.info.num_samples > 1) {
+        why = "multisampled target";
+    } else {
+        NdgiPrepareDraw(job, rt_desc.view_info.format, width, height, hint, *draw, why);
+    }
+    if (!why.empty()) {
+        ++stats.failed;
+        ++stats.failures[fmt::format("vs {:08x} ps {:08x}: {}", u32(job.vs.hash), ps_hash, why)];
+        report();
+        return false;
+    }
+    static auto last_check = std::chrono::steady_clock::time_point{};
+    const bool check = config.check && started - last_check > std::chrono::seconds(5);
+    if (check) {
+        last_check = started;
+    }
+
+    const bool is_clear = texture_cache.IsMetaCleared(col.CmaskAddress(), slice);
+    const auto& image_view = texture_cache.FindRenderTarget(image_id, rt_desc);
+    texture_cache.TouchMeta(col.CmaskAddress(), slice, false);
+    const vk::DeviceSize pixels = vk::DeviceSize(width) * height;
+    const vk::BufferImageCopy region{.imageSubresource = {vk::ImageAspectFlagBits::eColor, mip, slice, 1},
+                                     .imageExtent = {width, height, 1}};
+    std::shared_ptr<HostBuffer> saved, ndgi_result;
+    if (check) {
+        // The target before the draw, to put back for the PM4 draw.
+        saved = MakeHostBuffer(instance, pixels * 4, vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eTransferSrc);
+        ndgi_result = MakeHostBuffer(instance, pixels * 4, vk::BufferUsageFlagBits::eTransferDst);
+        scheduler.EndRendering();
+        runtime.Transit(&image, vk::ImageLayout::eTransferSrcOptimal, vk::PipelineStageFlagBits2::eTransfer,
+                        vk::AccessFlagBits2::eTransferRead, rt_desc.view_info.range);
+        runtime.FlushBarriers();
+        scheduler.Record([img = image.GetImage(), buf = saved->buffer, region](vk::CommandBuffer cmd) {
+            cmd.copyImageToBuffer(img, vk::ImageLayout::eTransferSrcOptimal, buf, region);
+        });
+    }
+    runtime.Transit(&image, vk::ImageLayout::eColorAttachmentOptimal, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                    vk::AccessFlagBits2::eColorAttachmentWrite | vk::AccessFlagBits2::eColorAttachmentRead,
+                    rt_desc.view_info.range);
+    runtime.FlushBarriers();
+    RenderState state{};
+    state.width = u16(width);
+    state.height = u16(height);
+    state.num_layers = 1;
+    state.num_color_attachments = 1;
+    auto& attachment = state.color_attachments[0];
+    attachment.image_view = *image_view.image_view;
+    attachment.image_layout = image.backing->state.layout;
+    attachment.clear_value = (is_clear ? LiverpoolToVK::ColorBufferClearValue(col) : vk::ClearValue{}).color.uint32;
+    attachment.is_clear = is_clear;
+    scheduler.BeginRendering(state);
+    scheduler.Record([draw](vk::CommandBuffer cmd) { RecordNdgiDraw(cmd, *draw); });
+    scheduler.GetDynamicState().Invalidate(); // the PM4 path's dynamic state is unknown now
+    ++stats.drawn;
+    if (!check) {
+        scheduler.DeferOperation([draw] {}); // released once the GPU is past this draw
+        stats.prepare_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+        report();
+        return true;
+    }
+    // Check: read the NDGI result back, put the target back, let the PM4 path draw, read it back.
+    scheduler.EndRendering();
+    runtime.Transit(&image, vk::ImageLayout::eTransferSrcOptimal, vk::PipelineStageFlagBits2::eTransfer,
+                    vk::AccessFlagBits2::eTransferRead, rt_desc.view_info.range);
+    runtime.FlushBarriers();
+    scheduler.Record([img = image.GetImage(), buf = ndgi_result->buffer, region](vk::CommandBuffer cmd) {
+        cmd.copyImageToBuffer(img, vk::ImageLayout::eTransferSrcOptimal, buf, region);
+    });
+    runtime.Transit(&image, vk::ImageLayout::eTransferDstOptimal, vk::PipelineStageFlagBits2::eTransfer,
+                    vk::AccessFlagBits2::eTransferWrite, rt_desc.view_info.range);
+    runtime.FlushBarriers();
+    scheduler.Record([img = image.GetImage(), buf = saved->buffer, region](vk::CommandBuffer cmd) {
+        cmd.copyBufferToImage(buf, img, vk::ImageLayout::eTransferDstOptimal, region);
+    });
+    ++stats.checked;
+    takeover_check = TakeoverCheck{draw, saved, ndgi_result, image_id, rt_desc.view_info.range, region,
+                                   rt_desc.view_info.format, width, height, job.sequence, started};
+    report();
+    return false;
+}
+
+// After the PM4 draw of a checked takeover draw: read its result back and compare.
+void Rasterizer::NdgiTakeoverCheckAfter() {
+    if (!takeover_check) {
+        return;
+    }
+    auto c = std::move(*takeover_check);
+    takeover_check.reset();
+    auto& image = texture_cache.GetImage(c.image_id);
+    scheduler.EndRendering();
+    runtime.Transit(&image, vk::ImageLayout::eTransferSrcOptimal, vk::PipelineStageFlagBits2::eTransfer,
+                    vk::AccessFlagBits2::eTransferRead, c.range);
+    runtime.FlushBarriers();
+    std::shared_ptr<HostBuffer> pm4_result =
+        MakeHostBuffer(instance, vk::DeviceSize(c.width) * c.height * 4, vk::BufferUsageFlagBits::eTransferDst);
+    scheduler.Record([img = image.GetImage(), buf = pm4_result->buffer, region = c.region](vk::CommandBuffer cmd) {
+        cmd.copyImageToBuffer(img, vk::ImageLayout::eTransferSrcOptimal, buf, region);
+    });
+    scheduler.Finish();
+    const auto cmp = ComparePixels(c.format, c.ndgi->data, pm4_result->data, u64(c.width) * c.height);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - c.started).count();
+    std::printf("NDGI takeover check #%llu: %ux%u %s; NDGI vs PM4 in the real target: %s; %.1f ms\n",
+                static_cast<unsigned long long>(c.sequence), c.width, c.height, vk::to_string(c.format).c_str(),
+                cmp.text.c_str(), ms);
+    std::fflush(stdout);
+    const char* dir = std::getenv("GOW3_NDGI_SHADOW_DIR");
+    if (dir && *dir && cmp.decoded) {
+        const float scale = cmp.peak > 1.0f ? 1.0f / cmp.peak : 1.0f;
+        WritePpm(fmt::format("{}/ndgi-takeover-{}.ppm", dir, c.sequence), c.format, c.ndgi->data, c.width, c.height, scale);
+        WritePpm(fmt::format("{}/ndgi-pm4-{}.ppm", dir, c.sequence), c.format, pm4_result->data, c.width, c.height, scale);
+    }
 }
 
 } // namespace Vulkan

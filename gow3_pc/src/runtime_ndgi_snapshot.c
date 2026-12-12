@@ -72,6 +72,13 @@ static uint64_t wanted_hash;
 static uint64_t open_ms;
 static int remaining;
 static _Atomic uint64_t target_shader; /* the Gnmx shader struct whose hash matched */
+/* GOW3_NDGI_TAKEOVER=<ps hash>[,<ps hash>...][:check]: every draw of these pixel shaders goes to
+ * the GPU library's mini-backend, which draws it in place of the PM4 draw. */
+enum { kTakeoverShaders = 8 };
+static int takeover_mode;
+static unsigned takeover_count;
+static uint64_t takeover_hashes[kTakeoverShaders];
+static _Atomic uint64_t takeover_shaders[kTakeoverShaders]; /* their Gnmx shader structs */
 static atomic_flag writing = ATOMIC_FLAG_INIT;
 static FILE *out;
 static int shadow_mode;   /* GOW3_NDGI_SHADOW: hand the draws to the GPU library's mini-backend */
@@ -106,7 +113,8 @@ int runtime_ndgi_snapshot_wanted(void) {
     const char *env = getenv("GOW3_NDGI_SNAPSHOT");
     const char *shadow = getenv("GOW3_NDGI_SHADOW");
     const char *parity = getenv("GOW3_NDGI_PARITY");
-    return (env && *env) || (shadow && *shadow) || (parity && *parity);
+    const char *takeover = getenv("GOW3_NDGI_TAKEOVER");
+    return (env && *env) || (shadow && *shadow) || (parity && *parity) || (takeover && *takeover);
 }
 
 void runtime_ndgi_snapshot_start(const unsigned char *image) {
@@ -121,6 +129,23 @@ void runtime_ndgi_snapshot_start(const unsigned char *image) {
         open_ms = now_ms() + (uint64_t)(start_s * 1000.0);
         parity_close_ms = open_ms + (uint64_t)window_ms;
         printf("NDGI parity: every draw from %.1f s on for %.0f ms\n", start_s, window_ms);
+        fflush(stdout);
+        return;
+    }
+    const char *takeover = getenv("GOW3_NDGI_TAKEOVER");
+    if (takeover && *takeover) {
+        const char *p = takeover;
+        while (*p && *p != ':' && takeover_count < kTakeoverShaders) {
+            char *end = NULL;
+            takeover_hashes[takeover_count++] = strtoull(p, &end, 16) & 0xffffffffu;
+            p = end && *end == ',' ? end + 1 : end;
+            if (!end || (*end != ',' && *end != ':' && *end)) break;
+        }
+        takeover_mode = shadow_mode = 1;
+        remaining = 1;
+        wanted_hash = takeover_hashes[0];
+        printf("NDGI takeover: %u pixel shader(s), first %08llx\n", takeover_count,
+               (unsigned long long)wanted_hash);
         fflush(stdout);
         return;
     }
@@ -419,6 +444,7 @@ static void submit_job(uint64_t ctx, const uint64_t *saved) {
     if (!st || !game_image) return;
     memset(&job, 0, sizeof(job));
     job.sequence = ++sequence;
+    job.cmdptr = *(const uint64_t *)(uintptr_t)(ctx + 0x10);
     const uint8_t *c = (const uint8_t *)(uintptr_t)ctx;
     job_shader(&job.vs, *(const uint64_t *)(c + kCtxVs), 1);
     job_shader(&job.ps, *(const uint64_t *)(c + kCtxPs), 0);
@@ -587,6 +613,16 @@ void runtime_ndgi_snapshot_call(uint32_t entry, const uint64_t *saved) {
     }
     switch (entry) {
     case kSetPs: {
+        if (takeover_mode) {
+            const uint8_t *s = gnmx_shader(saved[21]);
+            if (!s) return;
+            for (unsigned i = 0; i < takeover_count; ++i) {
+                if (atomic_load_explicit(&takeover_shaders[i], memory_order_relaxed)) continue;
+                if ((shader_hash(s) & 0xffffffffu) == takeover_hashes[i])
+                    atomic_store(&takeover_shaders[i], (uint64_t)(uintptr_t)s);
+            }
+            return;
+        }
         if (atomic_load_explicit(&target_shader, memory_order_relaxed)) return;
         const uint8_t *s = gnmx_shader(saved[21]);
         if (s && (shader_hash(s) & 0xffffffffu) == (wanted_hash & 0xffffffffu))
@@ -778,6 +814,16 @@ void runtime_ndgi_snapshot_call(uint32_t entry, const uint64_t *saved) {
     case kDraw: {
         if (parity_mode) {
             parity_draw(ctx, saved);
+            return;
+        }
+        if (takeover_mode) {
+            const uint64_t ps = (uint64_t)(uintptr_t)gnmx_shader(*(const uint64_t *)(uintptr_t)(ctx + kCtxPs));
+            unsigned i = 0;
+            while (i < takeover_count && atomic_load_explicit(&takeover_shaders[i], memory_order_relaxed) != ps) ++i;
+            if (!ps || i == takeover_count) return;
+            if (atomic_flag_test_and_set(&writing)) return; /* another thread's: the PM4 path draws it */
+            submit_job(ctx, saved);
+            atomic_flag_clear(&writing);
             return;
         }
         const uint64_t target = atomic_load_explicit(&target_shader, memory_order_relaxed);

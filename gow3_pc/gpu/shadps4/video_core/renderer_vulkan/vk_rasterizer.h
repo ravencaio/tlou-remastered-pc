@@ -34,7 +34,13 @@ namespace Core {
 class MemoryManager;
 }
 
+struct NdgiShadowJob;
+
 namespace Vulkan {
+
+struct NdgiProgram;
+struct NdgiDraw;
+
 
 /// gow3 diagnostics (GOW3_FAULT_STATS): which GPU command thread write into guest memory takes
 /// a write fault (1 WriteData, 2 graphics WriteData inline, 3 compute WriteData, 4 DMA, 5 fence
@@ -294,6 +300,13 @@ private:
     /// GOW3_NDGI_SHADOW: after a draw of the traced pixel shader, the NDGI mini-backend redraws
     /// the captured NDGI draw apart and compares (gow3_ndgi_shadow.cpp).
     void NdgiShadowDraw(u64 ps_hash);
+    /// GOW3_NDGI_TAKEOVER: draws this draw from its NDGI record in place of the PM4 path (true:
+    /// drawn); NdgiTakeoverCheckAfter compares a checked one after its PM4 draw.
+    bool NdgiTakeoverDraw(const GraphicsPipeline* pipeline);
+    void NdgiTakeoverCheckAfter();
+    NdgiProgram* NdgiGetProgram(const NdgiShadowJob& job, vk::Format format);
+    bool NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u32 width, u32 height,
+                         const AmdGpu::CbDbExtent& hint, NdgiDraw& d, std::string& why);
 
 public:
     /// GOW3_NDGI_PARITY: matches the PM4 draw packet at `packet` with the NDGI draw recorded
