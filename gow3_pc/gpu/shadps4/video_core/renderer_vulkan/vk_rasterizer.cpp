@@ -53,6 +53,10 @@
 #include "gow3_prompts.h"
 #include "gow3_loading.h"
 
+namespace AmdGpu {
+u64 NdgiTakeoverTakeAddress(); // gow3_ndgi_shadow.cpp
+}
+
 namespace Vulkan {
 
 static Shader::PushData MakeUserData(const AmdGpu::Regs& regs) {
@@ -1452,6 +1456,7 @@ struct DrawPacket {
     std::array<AmdGpu::CbDbExtent, AmdGpu::NUM_COLOR_BUFFERS> cb_extent;
     AmdGpu::CbDbExtent db_extent;
     u64 ring_end; ///< constant ring position after this packet's copies
+    u64 ndgi_address; ///< (GOW3_NDGI_TAKEOVER) the guest draw packet, for its NDGI record
 };
 struct PacketStage {
     const Shader::Info* info;
@@ -1953,6 +1958,7 @@ void Rasterizer::PostDraw(const Pipeline* pipeline, const PreparedDraw* used_pre
     packet.cb_extent = liverpool->last_cb_extent;
     packet.db_extent = liverpool->last_db_extent;
     packet.ring_end = constant_ring ? constant_ring->Position() : 0;
+    packet.ndgi_address = AmdGpu::NdgiTakeoverTakeAddress();
     out += sizeof(DrawPacket);
     std::memcpy(out, blocks.data(), num_blocks * sizeof(u16));
     out += AlignPacket(num_blocks * sizeof(u16));
@@ -2431,6 +2437,7 @@ void Rasterizer::RunDrawPacket(void* context, const u8* data, u32 size) {
             pipeline = PipelineCache::WaitPending(packet.pending);
         }
         if (pipeline) {
+            self.ndgi_draw_address = packet.ndgi_address;
             self.DrawRecord(pipeline, packet.prepared, packet.is_indexed, packet.index_offset);
         }
     }
@@ -2699,6 +2706,7 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset, const PreparedDraw* pre
         PostDraw(pipeline, used_prepared, is_indexed, index_offset, nullptr, nullptr, pending);
         return;
     }
+    ndgi_draw_address = AmdGpu::NdgiTakeoverTakeAddress(); // (recorded here: no stage B packet)
     DrawRecord(pipeline, used_prepared, is_indexed, index_offset);
 }
 

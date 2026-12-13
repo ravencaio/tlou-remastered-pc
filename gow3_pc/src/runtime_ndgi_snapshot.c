@@ -35,6 +35,9 @@ enum {
     kDispatchLabel = 0xb2c400, /* (cctx, x, y, z, &label) */
     kDispatchGfx = 0xb30340,  /* (ctx, x, y, z, &label): on a graphics context */
     kClose = 0xb3ac80,        /* (ctx): the segment [ctx+0, ctx+0x10) goes on the submit list */
+    /* Gnmx user data (gnmx = ctx + 0x2e8, stage, data, dwords); called by 0xb31740 to bind a
+     * resource block (the call returns into [kBlockBuild, kBlockVs)). */
+    kSetUserData = 0xdd3670, kBlockBuild = 0xb31740,
 };
 
 /* Gnmx compute context members (behind the compute context argument). */
@@ -61,6 +64,11 @@ typedef struct {
     uint32_t vb_stride, vb_offset, vb_count;
     uint32_t primitive, stages;
     NdgiParityStage block_vs, block_ps;   /* only the block_* fields */
+    uint32_t srt_dwords[2], srt[2][16];   /* user data set by 0xdd3670: [0] VS, [1] PS */
+    /* The last block's layout per stage (0xb31740's arguments): bytes, constants, buffers and
+     * each buffer's V# size. */
+    uint32_t blk_bytes[2], blk_constants[2], blk_buffers[2];
+    uint32_t blk_buffer_bytes[2][NDGI_BLOCK_BUFFERS];
     uint64_t rt_ms;                       /* when SetTargets was last called */
     uint32_t rt_source;                   /* see NdgiParityJob */
 } CtxState;
@@ -409,6 +417,70 @@ static void copy_buffer(NdgiShadowJob *job, NdgiShadowBuffer *b, const void *vsh
     if (b->bytes) b->offset = pool_put(job, (const void *)(uintptr_t)base, b->bytes);
 }
 
+/* Up to `bytes` from `base`, the mapped part only (as copy_buffer). */
+static uint32_t copy_mapped(NdgiShadowJob *job, uint64_t base, uint64_t bytes, uint32_t *out_bytes) {
+    /* A guest address (44 bits; -1 and other filler values wrap the mapped check). */
+    if (base < 0x10000 || base >= (1ull << 44)) base = 0;
+    while (base && bytes && !runtime_memory_is_mapped((uintptr_t)base, bytes))
+        bytes = bytes > 0x1000 - (base & 0xfff) ? 0x1000 - (base & 0xfff) : (bytes > 16 ? bytes / 2 : 0);
+    *out_bytes = base ? (uint32_t)bytes : 0;
+    return *out_bytes ? pool_put(job, (const void *)(uintptr_t)base, *out_bytes) : 0;
+}
+
+/* The data of a V# (4 dwords) of the user data or the block's constants: a guest address, a
+ * plausible stride and size, buffer type bits (word 3 bits 30-31 = 0, a destination select). */
+static void copy_vsharp(NdgiShadowJob *job, NdgiSrtCopy *c, const uint32_t *v) {
+    if (c->vsharps >= NDGI_SRT_VSHARPS) return;
+    const uint64_t base = v[0] | (uint64_t)(v[1] & 0xfff) << 32;
+    const uint32_t stride = (v[1] >> 16) & 0x3fff;
+    const uint64_t bytes = stride ? (uint64_t)stride * v[2] : v[2];
+    if (base < 0x100000000ull || stride > 256 || !bytes || bytes > NDGI_SRT_VSHARP_BYTES || (v[3] >> 30) != 0 ||
+        (v[3] & 0xfff) == 0)
+        return;
+    const unsigned n = c->vsharps;
+    /* (+ a slack: the hardware checks the record index only, an element read can pass the end) */
+    c->vsharp_offset[n] = copy_mapped(job, base, bytes + NDGI_SRT_SLACK_BYTES, &c->vsharp_bytes[n]);
+    if (!c->vsharp_bytes[n]) return;
+    c->vsharp_base[n] = base;
+    ++c->vsharps;
+}
+
+/* A stage's SRT targets (NdgiSrtCopy), from the block 0xb31740 built last for this stage. */
+static void copy_srt(NdgiShadowJob *job, unsigned s, const CtxState *st) {
+    NdgiSrtCopy *c = &job->srt_copy[s];
+    /* V#s in the user data after the block pointer (at any dword: the layouts vary) */
+    for (uint32_t k = 2; k + 4 <= job->srt_dwords[s]; ++k) {
+        const uint32_t before = c->vsharps;
+        copy_vsharp(job, c, &job->srt[s][k]);
+        if (c->vsharps != before) k += 3;
+    }
+    if (job->srt_dwords[s] < 2 || !st->blk_bytes[s] || st->blk_bytes[s] > NDGI_BLOCK_BYTES) return;
+    const uint64_t block = job->srt[s][0] | (uint64_t)job->srt[s][1] << 32;
+    if (block < 0x10000 || block >= (1ull << 44) || !runtime_memory_is_mapped((uintptr_t)block, st->blk_bytes[s]))
+        return;
+    c->constants = st->blk_constants[s];
+    c->buffers = st->blk_buffers[s];
+    c->block_bytes = st->blk_bytes[s];
+    c->block_offset = pool_put(job, (const void *)(uintptr_t)block, c->block_bytes);
+    for (uint32_t i = 0; i < c->buffers; ++i) {
+        uint64_t addr;
+        memcpy(&addr, job->pool + c->block_offset + c->constants * 16u + i * 8u, 8);
+        uint64_t bytes = st->blk_buffer_bytes[s][i];
+        if (bytes > NDGI_SHADOW_DATA_BYTES) {
+            bytes = NDGI_SHADOW_DATA_BYTES;
+            ++c->truncated;
+        }
+        c->buffer_offset[i] = copy_mapped(job, addr, bytes, &c->buffer_bytes[i]);
+    }
+    /* V#s among the constants (bone and instance matrices) */
+    for (uint32_t k = 0; k < c->constants; ++k)
+        copy_vsharp(job, c, (const uint32_t *)(job->pool + c->block_offset + k * 16u));
+    if (job->srt_dwords[s] >= 4) {
+        const uint64_t extra = job->srt[s][2] | (uint64_t)job->srt[s][3] << 32;
+        c->extra_offset = copy_mapped(job, extra, NDGI_SRT_EXTRA_BYTES, &c->extra_bytes);
+    }
+}
+
 static void job_shader(NdgiShadowShader *out_shader, uint64_t handle, int vertex) {
     const uint8_t *s = gnmx_shader(handle);
     if (!s) return;
@@ -456,7 +528,10 @@ static void job_stage(NdgiShadowJob *job, NdgiShadowStage *st, uint64_t ctx, uns
 static void submit_job(uint64_t ctx, const uint64_t *saved) {
     /* Per thread: game workers draw in parallel (~1,700 mesh draws per frame from 6 threads); the
      * GPU library copies it. */
-    static _Thread_local NdgiShadowJob job;
+    /* ~1 MiB with the SRT copies: on the heap, per thread that draws (a static thread-local would
+     * take that much in every thread of the process). */
+    static _Thread_local NdgiShadowJob *job;
+    if (!job && !(job = (NdgiShadowJob *)malloc(sizeof *job))) return;
     static _Atomic uint64_t sequence;
     const CtxState *shared = state_of(ctx, 0);
     if (!shared || !game_image) return;
@@ -464,43 +539,55 @@ static void submit_job(uint64_t ctx, const uint64_t *saved) {
     static _Thread_local CtxState copy;
     copy = *shared;
     const CtxState *st = &copy;
-    memset(&job, 0, offsetof(NdgiShadowJob, pool));
-    job.sequence = atomic_fetch_add(&sequence, 1) + 1;
-    job.cmdptr = *(const uint64_t *)(uintptr_t)(ctx + 0x10);
+    memset(job, 0, offsetof(NdgiShadowJob, pool));
+    job->sequence = atomic_fetch_add(&sequence, 1) + 1;
+    job->cmdptr = *(const uint64_t *)(uintptr_t)(ctx + 0x10);
     const uint8_t *c = (const uint8_t *)(uintptr_t)ctx;
-    job_shader(&job.vs, *(const uint64_t *)(c + kCtxVs), 1);
-    job_shader(&job.ps, *(const uint64_t *)(c + kCtxPs), 0);
+    job_shader(&job->vs, *(const uint64_t *)(c + kCtxVs), 1);
+    job_shader(&job->ps, *(const uint64_t *)(c + kCtxPs), 0);
     if (*(const uint64_t *)(c + kCtxPs))
-        job.ps_disabled = (*(const uint8_t *const *)(uintptr_t)*(const uint64_t *)(c + kCtxPs))[0xc] != 0;
-    job_stage(&job, &job.vs_res, ctx, kCtxVsTextures, kCtxVsSamplers, kCtxVsCbs);
-    job_stage(&job, &job.ps_res, ctx, kCtxPsTextures, kCtxPsSamplers, kCtxPsCbs);
-    memcpy(job.viewport, c + kCtxViewportScale, sizeof(job.viewport));
+        job->ps_disabled = (*(const uint8_t *const *)(uintptr_t)*(const uint64_t *)(c + kCtxPs))[0xc] != 0;
+    job_stage(job, &job->vs_res, ctx, kCtxVsTextures, kCtxVsSamplers, kCtxVsCbs);
+    job_stage(job, &job->ps_res, ctx, kCtxPsTextures, kCtxPsSamplers, kCtxPsCbs);
+    memcpy(job->srt_dwords, st->srt_dwords, sizeof(job->srt_dwords));
+    /* The Gnmx user data mirror (0xdd3670 and the other setters write it; the draw emits it). */
+    for (unsigned s = 0; s < 2; ++s) {
+        const uint8_t *mirror = (const uint8_t *)(uintptr_t)(ctx + 0x2e8 + (s == 0 ? 2 : 1) * 0x450 + 0x404);
+        memcpy(job->srt[s], mirror, sizeof(job->srt[s]));
+        job->srt_dwords[s] = st->srt_dwords[s] ? 16 : 0;
+    }
+    copy_srt(job, 0, st);
+    copy_srt(job, 1, st);
+    memcpy(job->viewport, c + kCtxViewportScale, sizeof(job->viewport));
     const uint64_t blend = *(const uint64_t *)(c + kCtxBlend), depth = *(const uint64_t *)(c + kCtxDepth),
                    raster = *(const uint64_t *)(c + kCtxRaster);
-    if (blend) memcpy(job.blend, (const void *)(uintptr_t)blend, 32);
-    if (depth) memcpy(job.depth, (const void *)(uintptr_t)depth, 32);
-    if (raster) memcpy(job.raster, (const void *)(uintptr_t)raster, 32);
-    memcpy(job.blend_factor, c + kCtxBlendFactor, sizeof(job.blend_factor));
+    if (blend) memcpy(job->blend, (const void *)(uintptr_t)blend, 32);
+    if (depth) memcpy(job->depth, (const void *)(uintptr_t)depth, 32);
+    if (raster) memcpy(job->raster, (const void *)(uintptr_t)raster, 32);
+    memcpy(job->blend_factor, c + kCtxBlendFactor, sizeof(job->blend_factor));
     /* Takeover: the GPU side gives each draw the targets of the last SetTargets call the PM4
      * stream passed (most contexts draw into targets an earlier segment set). */
     if (!takeover_mode) {
-        job.rt_count = st->rt_count;
-        memcpy(job.rt, st->rt, sizeof(job.rt));
+        job->rt_count = st->rt_count;
+        memcpy(job->rt, st->rt, sizeof(job->rt));
     }
-    job.primitive_type = ((PrimitiveTypeFn)(uintptr_t)(game_image + 0xb284f0))((int32_t)st->primitive);
+    job->primitive_type = ((PrimitiveTypeFn)(uintptr_t)(game_image + 0xb284f0))((int32_t)st->primitive);
     /* Draw (0xb301c0): (ctx, index count, first index, -) on the bound index buffer. */
-    job.index_count = (uint32_t)saved[21];
-    job.first_index = (uint32_t)saved[22];
+    job->index_count = (uint32_t)saved[21];
+    job->instance_count = (uint32_t)saved[23]; /* 0xb301c0's 4th argument, set with 0xdfa680 */
+    job->first_index = (uint32_t)saved[22];
     /* The bound index and vertex buffers are the context's last bindings: a draw that binds none
      * (contexts are reused) can meet a buffer since freed, so every pointer is checked first. */
     if (st->ib_handle && runtime_memory_is_mapped((uintptr_t)st->ib_handle, 8)) {
-        job.index_size = st->ib_format == 0x39 ? 2 : 4;
+        job->index_size = st->ib_format == 0x39 ? 2 : 4;
         const uint64_t base = *(const uint64_t *)(uintptr_t)st->ib_handle & ((1ull << 44) - 1);
-        uint64_t bytes = (uint64_t)(job.first_index + job.index_count) * job.index_size;
-        if (bytes > NDGI_SHADOW_DATA_BYTES) bytes = NDGI_SHADOW_DATA_BYTES;
-        if (runtime_memory_is_mapped((uintptr_t)(base + st->ib_offset), bytes)) {
-            job.indices_bytes = (uint32_t)bytes;
-            job.indices_offset = pool_put(&job, (const void *)(uintptr_t)(base + st->ib_offset), (uint32_t)bytes);
+        /* The draw's own indices, from its first one (draws share large index buffers). */
+        const uint64_t first = base + st->ib_offset + (uint64_t)job->first_index * job->index_size;
+        uint64_t bytes = (uint64_t)job->index_count * job->index_size;
+        if (bytes > NDGI_INDEX_BYTES) bytes = NDGI_INDEX_BYTES;
+        if (runtime_memory_is_mapped((uintptr_t)first, bytes)) {
+            job->indices_bytes = (uint32_t)bytes;
+            job->indices_offset = pool_put(job, (const void *)(uintptr_t)first, (uint32_t)bytes);
         }
     }
     /* Vertex elements: the V#s the binder (0xb2f490) builds, with the game's own helpers. */
@@ -514,25 +601,25 @@ static void submit_job(uint64_t ctx, const uint64_t *saved) {
         const uint64_t base = (*(const uint64_t *)(uintptr_t)st->vb_buffer & ((1ull << 44) - 1)) + st->vb_offset;
         uint32_t size = desc[0] - st->vb_offset;
         if (st->vb_count != 0xffffffffu) size = st->vb_stride * st->vb_count;
-        job.vertex_base = base;
-        job.vertex_bytes = size < NDGI_SHADOW_DATA_BYTES ? size : NDGI_SHADOW_DATA_BYTES;
-        if (!runtime_memory_is_mapped((uintptr_t)base, job.vertex_bytes) ||
+        job->vertex_base = base;
+        job->vertex_bytes = size < NDGI_SHADOW_DATA_BYTES ? size : NDGI_SHADOW_DATA_BYTES;
+        if (!runtime_memory_is_mapped((uintptr_t)base, job->vertex_bytes) ||
             !runtime_memory_is_mapped((uintptr_t)e, (uint64_t)(count < NDGI_SHADOW_ELEMENTS ? count : NDGI_SHADOW_ELEMENTS) * 0x28)) {
-            job.vertex_bytes = 0;
+            job->vertex_bytes = 0;
             count = 0;
         } else {
-            job.vertex_offset = pool_put(&job, (const void *)(uintptr_t)base, job.vertex_bytes);
+            job->vertex_offset = pool_put(job, (const void *)(uintptr_t)base, job->vertex_bytes);
         }
         for (unsigned i = 0; i < count && i < NDGI_SHADOW_ELEMENTS; ++i, e += 0x28) {
             const uint32_t format = ((GetFormatFn)(uintptr_t)(game_image + 0xb282a0))(*(const uint32_t *)(e + 0x10));
             const uint64_t addr = base + *(const uint32_t *)(e + 0x18);
-            job.elements[i].user_data_slot = *(const uint32_t *)(e + 0xc);
-            ((BuildVSharpFn)(uintptr_t)(game_image + 0xdde540))(job.elements[i].vsharp, addr, format, st->vb_stride,
+            job->elements[i].user_data_slot = *(const uint32_t *)(e + 0xc);
+            ((BuildVSharpFn)(uintptr_t)(game_image + 0xdde540))(job->elements[i].vsharp, addr, format, st->vb_stride,
                                                                  st->vb_stride ? size / st->vb_stride : size);
         }
-        job.element_count = count < NDGI_SHADOW_ELEMENTS ? count : NDGI_SHADOW_ELEMENTS;
+        job->element_count = count < NDGI_SHADOW_ELEMENTS ? count : NDGI_SHADOW_ELEMENTS;
     }
-    gow3_ndgi_shadow_submit(&job);
+    gow3_ndgi_shadow_submit(job);
 }
 
 static void parity_stage(NdgiParityStage *out_stage, uint64_t ctx, unsigned textures, unsigned samplers,
@@ -739,6 +826,16 @@ void runtime_ndgi_snapshot_call(uint32_t entry, const uint64_t *saved) {
         if (st) st->stages = (uint32_t)saved[21];
         return;
     }
+    case kSetUserData: {
+        /* (every caller: the block binders, some by a tail call, and other NDGI functions) */
+        CtxState *st = state_of(saved[20] - 0x2e8, 1);
+        const uint32_t stage = (uint32_t)saved[21], dwords = (uint32_t)saved[23];
+        if (!st || (stage != 1 && stage != 2) || !dwords || dwords > 16 || !saved[22]) return;
+        const unsigned s = stage == 2 ? 0 : 1;   /* Gnmx stages: 1 PS, 2 VS */
+        st->srt_dwords[s] = dwords;
+        memcpy(st->srt[s], (const void *)(uintptr_t)saved[22], dwords * 4u);
+        return;
+    }
     case kBlockPs:
     case kBlockVs: {
         CtxState *st = state_of(ctx, 1);
@@ -779,6 +876,17 @@ void runtime_ndgi_snapshot_call(uint32_t entry, const uint64_t *saved) {
         for (uint32_t i = 0; i < nbuf && ok; ++i)
             if (!buffers || !buffers[i]) { note_null_block(entry, "buffer", i, b, saved[25]); ok = 0; }
         if (nconst && !constants) { note_null_block(entry, "constants", 0, b, saved[25]); ok = 0; }
+        {
+            const unsigned s = entry == kBlockPs ? 1 : 0;
+            st->blk_bytes[s] = ok ? size : 0;
+            st->blk_constants[s] = nconst;
+            st->blk_buffers[s] = nbuf < NDGI_BLOCK_BUFFERS ? nbuf : NDGI_BLOCK_BUFFERS;
+            for (uint32_t i = 0; ok && i < st->blk_buffers[s]; ++i) {
+                const uint32_t *v = buffers[i];
+                const uint32_t stride = (v[1] >> 16) & 0x3fff;
+                st->blk_buffer_bytes[s][i] = stride ? stride * v[2] : v[2];
+            }
+        }
         if (ok && size <= NDGI_BLOCK_BYTES && parity_mode) {
             uint8_t *p = b->block;
             if (nconst) memcpy(p, constants, nconst * 16u);

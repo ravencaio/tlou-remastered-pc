@@ -350,6 +350,7 @@ private:
     void PrintPipeStats();
     /// The registers of the draw being recorded: stage B's copy there, else Liverpool's.
     const AmdGpu::Regs& Regs() const;
+    u64 ndgi_draw_address = 0; // (GOW3_NDGI_TAKEOVER) the guest packet of the draw being recorded
     AmdGpu::CbDbExtent CbExtent(u32 index) const;
     AmdGpu::CbDbExtent DbExtent() const;
 

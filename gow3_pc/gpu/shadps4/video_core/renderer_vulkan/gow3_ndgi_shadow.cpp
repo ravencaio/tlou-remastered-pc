@@ -112,6 +112,7 @@ struct UserData {
     std::array<u32, 16> ud{};
     std::array<u32, 256> ext{};
     std::array<u32, 64> vb_table{};
+    std::vector<u8> srt_block; // the record's block copy, its buffer addresses pointing at copies
     std::string error;
 };
 
@@ -167,6 +168,57 @@ void BuildUserData(const StageView& st, const NdgiShadowJob& job, UserData& out,
             PutPointer(out, slot.start, out.ext.data());
             pointer = true;
             break;
+        case 0x0a: { // user SRT: the record's copy of the resource block and what it points at
+            // (the frame memory the game built them in holds other data by DrawRecord time)
+            static const bool srt_on = std::getenv("GOW3_NDGI_SRT") != nullptr;
+            if (!srt_on) {
+                out.error = "user SRT (GOW3_NDGI_SRT=1 takes it)";
+                return;
+            }
+            const u32 s = st.pixel ? 1 : 0;
+            const NdgiSrtCopy& c = job.srt_copy[s];
+            if (!job.srt_dwords[s] || !c.block_bytes) {
+                out.error = "SRT slot without a copied resource block in the record";
+                return;
+            }
+            if (c.truncated) {
+                out.error = fmt::format("SRT: {} block buffers larger than the copy", c.truncated);
+                return;
+            }
+            out.srt_block.assign(job.pool + c.block_offset, job.pool + c.block_offset + c.block_bytes);
+            for (u32 i = 0; i < c.buffers; ++i) {
+                const u32 at = c.constants * 16 + i * 8;
+                if (c.buffer_bytes[i] && at + 8 <= out.srt_block.size()) {
+                    const u64 host = reinterpret_cast<u64>(job.pool + c.buffer_offset[i]);
+                    std::memcpy(out.srt_block.data() + at, &host, 8);
+                }
+            }
+            // (0xdd3670 writes from register 0: the record's copies are of that layout)
+            if (slot.start != 0) {
+                out.error = fmt::format("SRT slot at register {}", slot.start);
+                return;
+            }
+            u32 words[16];
+            std::memcpy(words, job.srt[s], sizeof(words));
+            const u32 at = 0;
+            const u64 block = reinterpret_cast<u64>(out.srt_block.data());
+            words[at] = u32(block), words[at + 1] = u32(block >> 32);
+            if (c.extra_bytes) {
+                const u64 extra = reinterpret_cast<u64>(job.pool + c.extra_offset);
+                words[at + 2] = u32(extra), words[at + 3] = u32(extra >> 32);
+            }
+            // The registers from the slot to the next slot (V#s after the pointers, past the
+            // slot's own size), from the record's user data mirror.
+            u32 end = 16;
+            for (const auto& other : st.slots) {
+                if (other.start > slot.start && other.start < end) end = other.start;
+            }
+            if (slot.start < end) {
+                Put(out, slot.start, words + slot.start, std::min<u32>(job.srt_dwords[s], end) - slot.start);
+            }
+            pointer = true; // (the walker reads through it in both user data builds)
+            break;
+        }
         default:
             out.error = fmt::format("usage type {:#x} (api slot {}) not handled", slot.type, slot.api_slot);
             return;
@@ -555,6 +607,8 @@ struct TakeoverListed {
 };
 struct TakeoverStats {
     u64 drawn = 0, no_record = 0, other_shader = 0, failed = 0, checked = 0, stale = 0, listed = 0;
+    u64 srt_gpu_written = 0; // block V#s the GPU wrote: read from the buffer cache, not the copy
+    u64 no_address = 0;      // draws without their packet's address
     std::map<std::string, u64> failures;
     std::map<std::pair<u32, u32>, TakeoverListed> list; // ":list": draws that could be taken over
     std::chrono::steady_clock::time_point last = std::chrono::steady_clock::now();
@@ -601,7 +655,7 @@ struct NdgiDraw {
     vk::DescriptorSet set;
     std::vector<std::unique_ptr<HostBuffer>> buffers;
     std::unique_ptr<HostBuffer> vertex, index;
-    u32 index_count{};
+    u32 index_count{}, instance_count{1};
     std::vector<vk::DeviceSize> voffsets;
     Shader::PushData push{};
     vk::Viewport viewport{};
@@ -650,7 +704,7 @@ void RecordNdgiDraw(vk::CommandBuffer cmd, const Vulkan::NdgiDraw& d) {
     cmd.setViewport(0, d.viewport);
     cmd.setScissor(0, d.scissor);
     cmd.setBlendConstants(d.blend_factor.data());
-    cmd.drawIndexed(d.index_count, 1, 0, 0, 0);
+    cmd.drawIndexed(d.index_count, d.instance_count, 0, 0, 0);
 }
 
 // A checked takeover draw, waiting for the PM4 draw after it.
@@ -666,6 +720,7 @@ struct TakeoverCheck {
     std::chrono::steady_clock::time_point started;
     u32 vs, ps;
     std::string pm4_key;
+    std::string blocks; // the VS block pointer: record / PM4 user data
 };
 std::optional<TakeoverCheck> takeover_check;
 
@@ -729,6 +784,14 @@ extern "C" void gow3_ndgi_shadow_submit(const NdgiShadowJob* job) {
 }
 
 namespace AmdGpu {
+// The draw packet NdgiTakeoverPacket last saw on this (PM4) thread: PostDraw puts it in the
+// stage B packet, so the draw takes the record that packet claimed (not a neighbour's).
+thread_local u64 takeover_packet_address = 0;
+u64 NdgiTakeoverTakeAddress() {
+    const u64 a = takeover_packet_address;
+    takeover_packet_address = 0;
+    return a;
+}
 bool NdgiTakeoverWanted() {
     return !Takeover().hashes.empty() || Takeover().all;
 }
@@ -757,6 +820,7 @@ void NdgiTakeoverStreamPacket(u64 address) {
 }
 
 void NdgiTakeoverPacket(u64 address, u64 vs_program, u64 ps_program) {
+    takeover_packet_address = address;
     std::scoped_lock lk{takeover_mutex};
     if (takeover_waiting.empty()) {
         return;
@@ -780,6 +844,7 @@ void NdgiTakeoverPacket(u64 address, u64 vs_program, u64 ps_program) {
         return;
     }
     takeover_claimed.fetch_add(1, std::memory_order_relaxed);
+    job->claimed_at = address;
     if (takeover_stream_targets) {
         job->rt_count = takeover_stream_targets->rt_count;
         std::memcpy(job->rt, takeover_stream_targets->rt, sizeof(job->rt));
@@ -835,10 +900,12 @@ NdgiProgram* Rasterizer::NdgiGetProgram(const NdgiShadowJob& job, vk::Format for
     };
     // A GPU library assertion on a shader the translator does not handle throws here instead of
     // stopping the game (the draw then stays on the PM4 path).
+    const bool assert_throws_before = gow3_assert_throws;
     gow3_assert_throws = true;
     struct AssertReset {
-        ~AssertReset() { gow3_assert_throws = false; }
-    } assert_reset;
+        bool before;
+        ~AssertReset() { gow3_assert_throws = before; }
+    } assert_reset{assert_throws_before};
     try {
     Shader::Backend::Bindings binding{};
     for (u32 s = 0; s < 2; ++s) {
@@ -987,6 +1054,9 @@ NdgiProgram* Rasterizer::NdgiGetProgram(const NdgiShadowJob& job, vk::Format for
     // Vertex input: every fetch shader attribute from the V# of its vertex buffer table slot.
     if (p.st[0].fetch) {
         for (const auto& attrib : p.st[0].fetch->attributes) {
+            if (attrib.GetStepRate() != Shader::Gcn::VertexAttribute::None) {
+                return fail(fmt::format("vertex attribute {}: instance rate", attrib.semantic));
+            }
             const u32 table_slot = attrib.dword_offset / 4;
             const NdgiShadowElement* element = nullptr;
             for (u32 e = 0; e < job.element_count; ++e) {
@@ -1164,6 +1234,7 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
     struct Resolved {
         const UsageSlot* slot{};
         bool immediate{};
+        bool srt{}; // read through a pointer (the resource block): the sharp is in the flat buffer
     };
     const auto resolve = [&](u32 s, const auto& fetch) -> Resolved {
         if (!(fetch.load_mask & 1)) {
@@ -1175,7 +1246,11 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
         }
         const u32 v = tag_flat[s][loc];
         if ((v >> 24) != 0xA5) {
-            return {};
+            // Not a tag: read through the SRT pointer (past the user data registers) or a V# of
+            // the user SRT in the registers themselves.
+            const bool has_srt = std::any_of(d.views[s].slots.begin(), d.views[s].slots.end(),
+                                             [](const UsageSlot& u) { return u.type == 0x0a; });
+            return {nullptr, false, has_srt};
         }
         return {SlotOfRegister(d.views[s], v & 0xffff), false};
     };
@@ -1227,9 +1302,62 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
                 return failed(fmt::format("{} buffer {}: special type {} not handled", sname, i, u32(desc.buffer_type)));
             } else {
                 const auto r = resolve(s, desc.sharp_fetch);
-                if (!r.slot) {
+                if (r.srt) {
+                    // From the resource block: the V# as the shader reads it, contents from the
+                    // buffer cache (as the PM4 path).
+                    const AmdGpu::Buffer vsharp = desc.GetSharp(info);
+                    if (!vsharp.base_address) {
+                        return failed(fmt::format("{} buffer {}: null V# in the resource block", sname, i));
+                    }
+                    const u32 size = u32(std::max<u64>(vsharp.GetSize(), 4));
+                    const auto* host = reinterpret_cast<const u8*>(vsharp.base_address);
+                    if (host >= job.pool && host < job.pool + job.pool_bytes) {
+                        // A buffer address of the block: its copy in the record.
+                        data = host;
+                        bytes = u32(std::min<u64>(size, job.pool + job.pool_bytes - host));
+                        if (d.trace) d.mapping += fmt::format(" {}:buffer{}=block copy ({} B)", sname, i, bytes);
+                    } else if (const auto copy = [&]() -> std::pair<const u8*, u32> {
+                                   // A V# of the block's constants: its data copied at the draw call.
+                                   const auto& c = job.srt_copy[s];
+                                   // Written by the GPU (a compute pass before the draw): the
+                                   // CPU copy holds older data; the buffer cache has the result.
+                                   if (buffer_cache.IsRegionGpuModified(vsharp.base_address, size)) {
+                                       ++takeover_stats.srt_gpu_written;
+                                       return {nullptr, 0};
+                                   }
+                                   for (u32 k = 0; k < c.vsharps; ++k) {
+                                       const u64 base = c.vsharp_base[k];
+                                       if (vsharp.base_address >= base &&
+                                           vsharp.base_address + size <= base + c.vsharp_bytes[k]) {
+                                           const u64 at = vsharp.base_address - base;
+                                           return {job.pool + c.vsharp_offset[k] + at,
+                                                   u32(c.vsharp_bytes[k] - at)}; // (with the slack)
+                                       }
+                                   }
+                                   return {nullptr, 0};
+                               }();
+                               copy.first) {
+                        data = copy.first;
+                        bytes = copy.second;
+                        if (d.trace) {
+                            // (check: the copy against guest memory now)
+                            const auto* guest = reinterpret_cast<const u8*>(vsharp.base_address);
+                            u32 differ = 0;
+                            for (u32 k = 0; k < bytes; ++k) differ += data[k] != guest[k];
+                            d.mapping += fmt::format(" {}:buffer{}=block V# copy {:#x} ({} B, {} differ from guest "
+                                                     "now)",
+                                                     sname, i, vsharp.base_address, bytes, differ);
+                        }
+                    } else {
+                        std::tie(gpu_buffer, gpu_offset) =
+                            buffer_cache.ObtainBuffer(vsharp.base_address, size, false);
+                        bytes = size;
+                        if (d.trace) d.mapping += fmt::format(" {}:buffer{}=block {:#x}", sname, i,
+                                                              vsharp.base_address);
+                    }
+                } else if (!r.slot) {
                     return failed(fmt::format("{} buffer {}: no API slot found", sname, i));
-                }
+                } else {
                 const NdgiShadowBuffer* src = r.slot->type == 0x02
                                                   ? &view.res->cbs[r.slot->api_slot % 16]
                                                   : &view.res->texture_buffers[r.slot->api_slot % 16];
@@ -1254,6 +1382,7 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
                 }
                 if (d.trace) d.mapping += fmt::format(" {}:buffer{}={} api{}", sname, i,
                                          r.slot->type == 0x02 ? "cb" : "resource", r.slot->api_slot);
+                }
             }
             if (gpu_buffer) {
                 const u64 align = type == vk::DescriptorType::eUniformBuffer ? instance.UniformMinAlignment()
@@ -1280,19 +1409,30 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
         for (u32 i = 0; i < info.images.size(); ++i) {
             const auto& desc = info.images[i];
             const auto r = resolve(s, desc.sharp_fetch);
-            if (!r.slot || r.slot->type != 0x00 || view.res->texture_kind[r.slot->api_slot % 16] != 2) {
-                return failed(fmt::format("{} image {}: no texture API slot found", sname, i));
-            }
             AmdGpu::Image tsharp;
-            std::memcpy(&tsharp, view.res->textures[r.slot->api_slot % 16], sizeof(tsharp));
+            if (r.srt) {
+                tsharp = desc.GetSharp(info); // from the resource block
+                if (!tsharp.Valid() || u32(tsharp.GetDataFmt()) > u32(AmdGpu::DataFormat::FormatBc7)) {
+                    return failed(fmt::format("{} image {}: the resource block's T# is not an image", sname, i));
+                }
+            } else if (!r.slot || r.slot->type != 0x00 || view.res->texture_kind[r.slot->api_slot % 16] != 2) {
+                return failed(fmt::format("{} image {}: no texture API slot found", sname, i));
+            } else {
+                std::memcpy(&tsharp, view.res->textures[r.slot->api_slot % 16], sizeof(tsharp));
+            }
             if (!tsharp.Address()) {
                 return failed(fmt::format("{} image {}: null texture", sname, i));
             }
-            const auto check = desc.GetSharp(info);
-            if (std::memcmp(&check, &tsharp, sizeof(tsharp)) != 0) {
-                if (d.trace) d.mapping += "(T# differs!)";
+            if (r.srt) {
+                if (d.trace) d.mapping += fmt::format(" {}:image{}=block {:#x}", sname, i, tsharp.Address());
+            } else {
+                const auto check = desc.GetSharp(info);
+                if (std::memcmp(&check, &tsharp, sizeof(tsharp)) != 0) {
+                    if (d.trace) d.mapping += "(T# differs!)";
+                }
+                if (d.trace) d.mapping += fmt::format(" {}:image{}=texture api{} {:#x}", sname, i, r.slot->api_slot,
+                                                      tsharp.Address());
             }
-            if (d.trace) d.mapping += fmt::format(" {}:image{}=texture api{} {:#x}", sname, i, r.slot->api_slot, tsharp.Address());
             VideoCore::TextureCache::ImageDesc image_desc(tsharp, desc);
             const auto id = texture_cache.FindImage(image_desc);
             d.sampled.push_back(id);
@@ -1307,6 +1447,8 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
             AmdGpu::Sampler ssharp = desc.GetSharp(info);
             if (r.immediate) {
                 if (d.trace) d.mapping += fmt::format(" {}:sampler{}=literal", sname, i);
+            } else if (r.srt) {
+                if (d.trace) d.mapping += fmt::format(" {}:sampler{}=block", sname, i);
             } else if (!r.slot || r.slot->type != 0x01) {
                 return failed(fmt::format("{} sampler {}: no sampler API slot found", sname, i));
             } else {
@@ -1390,20 +1532,22 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
         }
         d.voffsets.push_back(vsharp.base_address - job.vertex_base);
     }
+    // (the record's indices start at the draw's first index)
+    if (job.index_size && u64(job.index_count) * job.index_size > job.indices_bytes) {
+        why = fmt::format("{} indices of {} bytes, {} copied", job.index_count, job.index_size, job.indices_bytes);
+        return false;
+    }
     std::vector<u32> indices;
     for (u32 i = 0; i < job.index_count; ++i) {
-        const u32 at = job.first_index + i;
         u32 v = 0;
-        if (job.index_size && (u64(at) + 1) * job.index_size > job.indices_bytes) {
-            v = 0; // past the copied indices
-        } else if (job.index_size == 2) {
+        if (job.index_size == 2) {
             u16 v16;
-            std::memcpy(&v16, job.pool + job.indices_offset + at * 2, 2);
+            std::memcpy(&v16, job.pool + job.indices_offset + i * 2, 2);
             v = v16;
         } else if (job.index_size == 4) {
-            std::memcpy(&v, job.pool + job.indices_offset + at * 4, 4);
+            std::memcpy(&v, job.pool + job.indices_offset + i * 4, 4);
         } else {
-            v = at;
+            v = job.first_index + i;
         }
         indices.push_back(v);
     }
@@ -1419,6 +1563,7 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
     d.index = AcquireHostBuffer(instance, std::max<size_t>(indices.size() * 4, 16));
     std::memcpy(d.index->data, indices.data(), indices.size() * 4);
     d.index_count = u32(indices.size());
+    d.instance_count = std::max(job.instance_count, 1u);
     ndgi_profile.Mark(7);
     const float sx = job.viewport[0], sy = job.viewport[1], ox = job.viewport[3], oy = job.viewport[4];
     d.push.xoffset = ox, d.push.yoffset = oy, d.push.xscale = sx, d.push.yscale = sy;
@@ -1711,12 +1856,14 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
         std::string text = fmt::format("NDGI takeover (10 s): {} drawn ({:.3f} ms CPU each), {} checked, {} listed, {} PM4 "
                                        "draws without a record, {} with another record's shaders, {} stale records, "
                                        "{} failed; records {} submitted, {} claimed by a packet, {} far packets, {} "
-                                       "shader mismatches, {} never claimed; SetTargets {} passed, {} never passed",
+                                       "shader mismatches, {} never claimed; SetTargets {} passed, {} never passed; {} block "
+                                       "buffers written by the GPU; {} draws without a packet address",
                                        stats.drawn, stats.drawn ? stats.prepare_ms / stats.drawn : 0.0, stats.checked,
                                        stats.listed, stats.no_record, stats.other_shader, stats.stale, stats.failed,
                                        takeover_submitted.exchange(0), takeover_claimed.exchange(0),
                                        takeover_far.exchange(0), takeover_mismatch.exchange(0), takeover_evicted.exchange(0),
-                                       takeover_targets_passed.exchange(0), takeover_targets_dropped.exchange(0));
+                                       takeover_targets_passed.exchange(0), takeover_targets_dropped.exchange(0),
+                                       stats.srt_gpu_written, stats.no_address);
         std::vector<std::pair<u64, std::string>> failures;
         for (const auto& [why, n] : stats.failures) {
             failures.emplace_back(n, why);
@@ -1754,11 +1901,13 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
     JobPtr job_ptr;
     {
         std::scoped_lock lk{takeover_mutex};
-        // Records are in PM4 order: the first one with this draw's shaders is this draw's; any
-        // before it belong to draws that passed without one (dropped draws).
-        for (size_t i = 0; i < takeover_ready.size() && i < 16; ++i) {
+        if (!ndgi_draw_address) ++stats.no_address;
+        // Records are in PM4 order: the one this draw's packet claimed is this draw's; any before
+        // it belong to draws that passed without one (dropped draws).
+        // (the whole queue: records whose draws never come must not hide later ones)
+        for (size_t i = 0; ndgi_draw_address && i < takeover_ready.size(); ++i) {
             const auto& r = *takeover_ready[i];
-            if ((r.ps_disabled || u32(r.ps.hash) == ps_hash) && u32(r.vs.hash) == vs_hash) {
+            if (r.claimed_at == ndgi_draw_address) {
                 job_ptr = std::move(takeover_ready[i]);
                 stats.stale += i;
                 takeover_ready.erase(takeover_ready.begin(), takeover_ready.begin() + i + 1);
@@ -1782,7 +1931,6 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
     if (config.list && (job.depth[0] & 0x7)) {
         NdgiDepthParity(job);
     }
-
     // The target, as the PM4 path binds it (the texture cache's image of the NDGI target).
     AmdGpu::ColorBuffer col{};
     std::memcpy(&col, job.rt[0], sizeof(col));
@@ -1839,8 +1987,23 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
     if (!why.empty()) {
     } else if (image.info.num_samples > 1) {
         why = "multisampled target";
-    } else if (NdgiPrepareDraw(job, rt_desc.view_info.format, width, height, hint, *draw, why, depth_format,
-                               depth_stencil) &&
+    } else if ([&] {
+                   // A broken descriptor (an assertion in the texture cache or the format tables)
+                   // fails the draw: it stays on PM4.
+                   const bool before = gow3_assert_throws;
+                   gow3_assert_throws = true;
+                   bool ok = false;
+                   try {
+                       ok = NdgiPrepareDraw(job, rt_desc.view_info.format, width, height, hint, *draw, why,
+                                            depth_format, depth_stencil);
+                   } catch (const std::exception& e) {
+                       why = std::string("prepare threw: ") + e.what();
+                   } catch (...) {
+                       why = "prepare threw";
+                   }
+                   gow3_assert_throws = before;
+                   return ok;
+               }() &&
                std::find(draw->sampled.begin(), draw->sampled.end(), image_id) != draw->sampled.end()) {
         why = "samples its own target (another mip or slice)";
     } else if (why.empty() && depth_id &&
@@ -1977,6 +2140,57 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
                                               "cb shader mask {:08x}; NDGI program write mask {:#x}",
                                               key.num_color_attachments, key.mrt_mask, u32(key.write_masks[0]), blend0,
                                               shader_mask, draw->program->write_mask);
+        const auto& regs = stage_regs ? *stage_regs : liverpool->regs;
+        const auto word = [](const auto& r) {
+            u32 v;
+            std::memcpy(&v, &r, 4);
+            return v;
+        };
+        takeover_check->pm4_key += fmt::format(
+            "\n  PM4 clip: clamp {} clip {} PA_CL_CLIP_CNTL {:08x} DB_RENDER_OVERRIDE {:08x} polygon {:08x} poly "
+            "offset bias {} PA_CL_VTE {:08x} PA_SU_SC_MODE {:08x}; record raster {:08x} {:08x} {:08x} {:08x} {:08x} "
+            "{:08x} {:08x} {:08x}",
+            u32(key.depth_clamp_enable), u32(key.depth_clip_enable), word(regs.clipper_control),
+            word(regs.depth_render_override), word(regs.polygon_control), regs.polygon_control.NeedsBias(),
+            word(regs.viewport_control), word(regs.polygon_control), job.raster[0], job.raster[1], job.raster[2],
+            job.raster[3], job.raster[4], job.raster[5], job.raster[6], job.raster[7]);
+        {
+            const auto* vs_info = pipeline->GetStages()[u32(Shader::SwStage::Vertex)];
+            const auto* snap = vs_info ? vs_info->Snapshot() : nullptr;
+            takeover_check->blocks = fmt::format(
+                "; VS block record {:x}{:08x} PM4 {:x}{:08x}", job.srt[0][1], job.srt[0][0],
+                snap && snap->user_data_size > 1 ? snap->user_data[1] : 0,
+                snap && snap->user_data_size > 1 ? snap->user_data[0] : 0);
+        }
+        // The flat user data each path gives the stages (PM4: the packet's snapshot).
+        for (u32 s = 0; s < 2; ++s) {
+            const auto* pm4_info = pipeline->GetStages()[s == 0 ? u32(Shader::SwStage::Vertex)
+                                                                : u32(Shader::SwStage::Fragment)];
+            const auto* snap = pm4_info ? pm4_info->Snapshot() : nullptr;
+            const auto& mine = draw->program->st[s].info->flattened_ud_buf;
+            if (!snap) {
+                takeover_check->pm4_key += fmt::format("\n  {} flat: no PM4 snapshot", s ? "ps" : "vs");
+                continue;
+            }
+            std::string text = fmt::format("\n  {} flat: NDGI {} dwords, PM4 {} (user data {})", s ? "ps" : "vs",
+                                           mine.size(), snap->flat_size, snap->user_data_size);
+            u32 differ = 0;
+            for (u32 k = 0; k < std::min<u32>(u32(mine.size()), snap->flat_size); ++k) {
+                if (mine[k] != snap->flat[k] && differ++ < 12) {
+                    text += fmt::format(" [{}] {:08x}/{:08x}", k, mine[k], snap->flat[k]);
+                }
+            }
+            takeover_check->pm4_key += text + fmt::format("; {} differ; record user data ({}):", differ,
+                                                          job.srt_dwords[s]);
+            for (u32 k = 0; k < 16; ++k) takeover_check->pm4_key += fmt::format(" {:08x}", job.srt[s][k]);
+            takeover_check->pm4_key += "; slots";
+            for (const auto& u : draw->views[s].slots) {
+                takeover_check->pm4_key += fmt::format(" {:02x}@{}x{}#{}", u.type, u.start, u.Dwords(), u.api_slot);
+            }
+        }
+        takeover_check->pm4_key += fmt::format("; instances PM4 {} record {}; indices PM4 {} record {}",
+                                               regs.num_instances.NumInstances(), job.instance_count,
+                                               regs.num_indices, job.index_count);
     }
     report();
     return false;
@@ -2003,9 +2217,9 @@ void Rasterizer::NdgiTakeoverCheckAfter() {
     scheduler.Finish();
     const auto cmp = ComparePixels(c.format, c.ndgi->data, pm4_result->data, u64(c.width) * c.height);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - c.started).count();
-    std::printf("NDGI takeover check #%llu vs %08x ps %08x: %ux%u %s; NDGI vs PM4 in the real target: %s; %.1f ms\n",
+    std::printf("NDGI takeover check #%llu vs %08x ps %08x: %ux%u %s; NDGI vs PM4 in the real target: %s; %.1f ms%s\n",
                 static_cast<unsigned long long>(c.sequence), c.vs, c.ps, c.width, c.height, vk::to_string(c.format).c_str(),
-                cmp.text.c_str(), ms);
+                cmp.text.c_str(), ms, c.blocks.c_str());
     const bool differs = cmp.text.find(" 0 not bit-identical") == std::string::npos;
     if (differs) {
         std::printf("  resources:%s\n  %s\n", c.draw->mapping.c_str(), c.pm4_key.c_str());

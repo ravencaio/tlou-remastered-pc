@@ -1809,6 +1809,11 @@ static void install_mouse_look(Segment *segments, uint64_t count, uint64_t size)
  * a stub that saves the argument and scratch registers as the mouse look stub does, calls
  * runtime_ndgi_trace_record(id, saved), restores them, replays the replaced prologue and jumps
  * back. Entries whose bytes differ from the table (another executable) are skipped. */
+/* Entry points hooked besides the generated table: the Gnmx user data call (stage, data, count)
+ * the resource blocks of 0xb31740 go through (the snapshot keeps the block pointer). */
+static const NdgiTraceEntry ndgi_trace_extra[] = {
+    {0x0dd3670, 9, {0x41, 0x89, 0xc8, 0x41, 0xba, 0x01, 0x00, 0x00, 0x00}, 1},
+};
 static void install_ndgi_trace(Segment *segments, uint64_t count, uint64_t size) {
     static const unsigned char save[] = {
         0x50, 0x51, 0x52, 0x56, 0x57, 0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53,
@@ -1827,8 +1832,10 @@ static void install_ndgi_trace(Segment *segments, uint64_t count, uint64_t size)
         0x41, 0x5b, 0x41, 0x5a, 0x41, 0x59, 0x41, 0x58, 0x5f, 0x5e, 0x5a, 0x59, 0x58,
     };
     enum { kStub = 256 };
-    const unsigned total = sizeof(ndgi_trace_entries) / sizeof(ndgi_trace_entries[0]);
-    static uint32_t offsets[sizeof(ndgi_trace_entries) / sizeof(ndgi_trace_entries[0])];
+    enum { kTable = sizeof(ndgi_trace_entries) / sizeof(ndgi_trace_entries[0]),
+           kExtra = sizeof(ndgi_trace_extra) / sizeof(ndgi_trace_extra[0]) };
+    const unsigned total = kTable + kExtra;
+    static uint32_t offsets[kTable + kExtra];
     const size_t block = ((size_t)total * kStub + page_size - 1) / page_size * page_size;
     unsigned char *page = allocate_near_image_bytes(size, block);
     if (!page) {
@@ -1837,7 +1844,7 @@ static void install_ndgi_trace(Segment *segments, uint64_t count, uint64_t size)
     }
     unsigned used = 0, hooked = 0, mismatched = 0;
     for (unsigned i = 0; i < total; ++i) {
-        const NdgiTraceEntry *e = &ndgi_trace_entries[i];
+        const NdgiTraceEntry *e = i < kTable ? &ndgi_trace_entries[i] : &ndgi_trace_extra[i - kTable];
         if (e->offset + e->length > size || !mapped(segments, count, e->offset, e->length) ||
             memcmp(image + e->offset, e->bytes, e->length)) {
             ++mismatched;

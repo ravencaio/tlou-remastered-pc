@@ -18,12 +18,36 @@ enum {
     NDGI_SHADOW_SHADER_BYTES = 0x200,
     NDGI_SHADOW_DATA_BYTES = 4096,
     NDGI_SHADOW_ELEMENTS = 8,
-    /* Room for every buffer a record can hold: 2 stages x (16 texture buffers + 16 constant
-     * buffers), indices and vertices. A record is sent with only the part of the pool it uses. */
-    NDGI_SHADOW_POOL_BYTES = (2 * 2 * NDGI_SHADOW_SLOTS + 2) * NDGI_SHADOW_DATA_BYTES,
     NDGI_BLOCK_BYTES = 2048,
     NDGI_BLOCK_BUFFERS = 16,
+    NDGI_SRT_EXTRA_BYTES = 1024,
+    NDGI_INDEX_BYTES = 65536,         /* the draw's indices (from its first index) */
+    NDGI_SRT_VSHARPS = 8,             /* V#s among a block's constants whose data is copied */
+    NDGI_SRT_VSHARP_BYTES = 32768,    /* each, at most (skinning matrices reach ~16 KiB) */
+    NDGI_SRT_SLACK_BYTES = 1024,      /* copied past each such V#'s end */
+    /* Room for every buffer a record can hold: 2 stages x (16 texture buffers + 16 constant
+     * buffers), indices and vertices, and 2 stages x a resource block with its buffers and extra
+     * data. A record is sent with only the part of the pool it uses. */
+    NDGI_SHADOW_POOL_BYTES = (2 * 2 * NDGI_SHADOW_SLOTS + 1) * NDGI_SHADOW_DATA_BYTES + NDGI_INDEX_BYTES +
+                             2 * (NDGI_BLOCK_BYTES + NDGI_BLOCK_BUFFERS * NDGI_SHADOW_DATA_BYTES +
+                                  NDGI_SRT_EXTRA_BYTES + NDGI_SRT_VSHARPS * (NDGI_SRT_VSHARP_BYTES + NDGI_SRT_SLACK_BYTES)),
 };
+
+/* What a stage's user SRT points at, copied at the draw call (the frame memory holds other data
+ * by the time the GPU library prepares the draw): the resource block, the data of the buffer
+ * addresses in it, the mode 3 extra pointer's data. Offsets in the pool (bytes 0: not copied). */
+typedef struct NdgiSrtCopy {
+    uint32_t block_offset, block_bytes;
+    uint32_t constants, buffers;              /* block layout: constants x 16 B, then addresses */
+    uint32_t buffer_offset[NDGI_BLOCK_BUFFERS], buffer_bytes[NDGI_BLOCK_BUFFERS];
+    uint32_t extra_offset, extra_bytes;
+    uint32_t truncated;                       /* buffers copied short of their V# size */
+    /* Data of the V#s among the constants (bone and instance matrices in frame memory): the
+     * guest base each copy stands for. */
+    uint32_t vsharps;
+    uint64_t vsharp_base[NDGI_SRT_VSHARPS];
+    uint32_t vsharp_offset[NDGI_SRT_VSHARPS], vsharp_bytes[NDGI_SRT_VSHARPS];
+} NdgiSrtCopy;
 
 typedef struct {
     uint64_t code;          /* code address */
@@ -68,8 +92,18 @@ typedef struct NdgiShadowJob {
     uint32_t depth_target[13]; /* Gnm::DepthRenderTarget (DB_Z_INFO first) */
     uint32_t primitive_type;  /* Gnm primitive type */
     uint32_t ps_disabled;     /* the bound PS is an empty one: NDGI unbinds it, its registers stay stale */
+    uint64_t claimed_at;      /* GPU library: the address of the PM4 draw packet that claimed it */
+    /* The user SRT of each stage ([0] VS, [1] PS): the resource block pointer 0xb31740 binds
+     * (and, mode 3, the extra pointer), as it passes them to the Gnmx user data call 0xdd3670. */
+    /* The stage's 16 user data registers as the Gnmx context holds them at the draw call (its
+     * mirror at +0x404 + stage x 0x450): the resource block pointer, the mode 3 extra pointer,
+     * V#s of the draw. */
+    uint32_t srt_dwords[2];
+    uint32_t srt[2][16];
+    NdgiSrtCopy srt_copy[2];
     uint32_t index_size;      /* 2 or 4; 0: not indexed */
     uint32_t index_count, first_index;
+    uint32_t instance_count;                  /* the draw's NUM_INSTANCES (0 and 1: one) */
     uint32_t indices_offset, indices_bytes;   /* in the pool */
     uint32_t element_count;
     NdgiShadowElement elements[NDGI_SHADOW_ELEMENTS];
