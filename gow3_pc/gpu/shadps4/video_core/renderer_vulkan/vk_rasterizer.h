@@ -797,6 +797,7 @@ private:
     u64 srt_pending_drains = 0, srt_pending_changed = 0, srt_pending_zero = 0, srt_pending_ns = 0;
     u64 proxy_samples = 0; ///< texture bindings that read a scene proxy (statistics)
     float sampler_lod_bias = 0.0f; ///< gow3: extra bias of this draw's samplers
+    float ndgi_sampler_lod_bias = 0.0f; ///< gow3: the same for an NDGI takeover draw
     bool scene_debug_frame = false; ///< GOW3_SCENE_DEBUG: this frame's passes are printed
     bool PendingWriteOverlaps(VAddr address, u64 size);
     /// gow3 21 Oct 2026: stage A waits until stage B has run the packets that write the range

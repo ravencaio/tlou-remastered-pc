@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "gow3_ndgi_shadow.h"
+#include "gow3_toggles.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "shader_recompiler/frontend/fetch_shader.h"
 #include "shader_recompiler/info.h"
@@ -42,6 +43,7 @@
 #include "video_core/renderer_vulkan/vk_runtime.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
+#include "video_core/renderer_vulkan/vk_temporal_upscaler.h"
 
 extern thread_local bool gow3_assert_throws; // shim/common/assert.cpp
 
@@ -609,6 +611,7 @@ struct TakeoverStats {
     u64 drawn = 0, no_record = 0, other_shader = 0, failed = 0, checked = 0, stale = 0, listed = 0;
     u64 srt_gpu_written = 0; // block V#s the GPU wrote: read from the buffer cache, not the copy
     u64 no_address = 0;      // draws without their packet's address
+    u64 inherited_viewport = 0; // records without a viewport (taken from the registers)
     std::map<std::string, u64> failures;
     std::map<std::pair<u32, u32>, TakeoverListed> list; // ":list": draws that could be taken over
     std::chrono::steady_clock::time_point last = std::chrono::steady_clock::now();
@@ -1462,7 +1465,10 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
                 }
                 if (d.trace) d.mapping += fmt::format(" {}:sampler{}=sampler api{}", sname, i, r.slot->api_slot);
             }
-            const auto sampler = texture_cache.GetSampler(ssharp, AmdGpu::BorderColorBuffer{}, desc.is_depth);
+            // As the PM4 path: the border color table and the scene mip bias (not for depth).
+            const auto& sregs = stage_regs ? *stage_regs : liverpool->regs;
+            const auto sampler = texture_cache.GetSampler(ssharp, sregs.ta_bc_base, desc.is_depth,
+                                                          desc.is_depth ? 0.0f : ndgi_sampler_lod_bias);
             image_infos.push_back({sampler, VK_NULL_HANDLE, vk::ImageLayout::eGeneral});
             writes.push_back({next++, vk::DescriptorType::eSampler, u32(image_infos.size() - 1), true});
         }
@@ -1857,13 +1863,13 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
                                        "draws without a record, {} with another record's shaders, {} stale records, "
                                        "{} failed; records {} submitted, {} claimed by a packet, {} far packets, {} "
                                        "shader mismatches, {} never claimed; SetTargets {} passed, {} never passed; {} block "
-                                       "buffers written by the GPU; {} draws without a packet address",
+                                       "buffers written by the GPU; {} draws without a packet address; {} inherited viewports",
                                        stats.drawn, stats.drawn ? stats.prepare_ms / stats.drawn : 0.0, stats.checked,
                                        stats.listed, stats.no_record, stats.other_shader, stats.stale, stats.failed,
                                        takeover_submitted.exchange(0), takeover_claimed.exchange(0),
                                        takeover_far.exchange(0), takeover_mismatch.exchange(0), takeover_evicted.exchange(0),
                                        takeover_targets_passed.exchange(0), takeover_targets_dropped.exchange(0),
-                                       stats.srt_gpu_written, stats.no_address);
+                                       stats.srt_gpu_written, stats.no_address, stats.inherited_viewport);
         std::vector<std::pair<u64, std::string>> failures;
         for (const auto& [why, n] : stats.failures) {
             failures.emplace_back(n, why);
@@ -1919,6 +1925,20 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
         ++stats.no_record;
         report();
         return false;
+    }
+    // A context that never set a viewport inherits it (as its render targets): its record holds
+    // zeros. Take the viewport of the registers the PM4 path draws this packet with.
+    if (job_ptr->viewport[0] == 0.0f && job_ptr->viewport[1] == 0.0f) {
+        const auto& vregs = stage_regs ? *stage_regs : liverpool->regs;
+        const auto& vp = vregs.viewports[0];
+        const auto& ctl = vregs.viewport_control;
+        job_ptr->viewport[0] = ctl.xscale_enable ? vp.xscale : 1.0f;
+        job_ptr->viewport[1] = ctl.yscale_enable ? vp.yscale : 1.0f;
+        job_ptr->viewport[2] = ctl.zscale_enable ? vp.zscale : 1.0f;
+        job_ptr->viewport[3] = ctl.xoffset_enable ? vp.xoffset : 0.0f;
+        job_ptr->viewport[4] = ctl.yoffset_enable ? vp.yoffset : 0.0f;
+        job_ptr->viewport[5] = ctl.zoffset_enable ? vp.zoffset : 0.0f;
+        ++stats.inherited_viewport;
     }
     const NdgiShadowJob& job = *job_ptr;
     if ((!job.ps_disabled && u32(job.ps.hash) != ps_hash) || u32(job.vs.hash) != vs_hash) {
@@ -1994,6 +2014,10 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
                    gow3_assert_throws = true;
                    bool ok = false;
                    try {
+                       ndgi_sampler_lod_bias =
+                           !Gow3Toggle::Disabled(Gow3Toggle::SceneMipBias) && SceneMaterialDraw(*pipeline)
+                               ? upscaler->SceneMipBias()
+                               : 0.0f;
                        ok = NdgiPrepareDraw(job, rt_desc.view_info.format, width, height, hint, *draw, why,
                                             depth_format, depth_stencil);
                    } catch (const std::exception& e) {
