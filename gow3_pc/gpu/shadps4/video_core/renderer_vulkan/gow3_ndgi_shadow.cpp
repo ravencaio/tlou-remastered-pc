@@ -43,10 +43,25 @@
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 
+extern thread_local bool gow3_assert_throws; // shim/common/assert.cpp
+
 namespace {
 
 std::mutex jobs_mutex;
-std::deque<std::unique_ptr<NdgiShadowJob>> jobs;
+// Records are variable-size (header + the used part of the pool): malloc'd copies.
+struct JobFree {
+    void operator()(NdgiShadowJob* job) const {
+        std::free(job);
+    }
+};
+using JobPtr = std::unique_ptr<NdgiShadowJob, JobFree>;
+JobPtr CopyJob(const NdgiShadowJob* job) {
+    const size_t bytes = NDGI_SHADOW_JOB_BYTES(job);
+    auto* copy = static_cast<NdgiShadowJob*>(std::malloc(bytes));
+    std::memcpy(copy, job, bytes);
+    return JobPtr(copy);
+}
+std::deque<JobPtr> jobs;
 
 u64 TargetHash() {
     static const u64 hash = [] {
@@ -453,10 +468,12 @@ std::map<std::tuple<u64, u64, u32, u64, u32>, std::unique_ptr<Vulkan::NdgiProgra
 // is reused every frame, so one address may hold several frames' records, oldest first), and the
 // ones a packet claimed, in PM4 order, for the recording thread.
 std::mutex takeover_mutex;
-std::map<u64, std::deque<std::unique_ptr<NdgiShadowJob>>> takeover_waiting;
-size_t takeover_waiting_count = 0;
+std::map<u64, std::deque<JobPtr>> takeover_waiting;
+size_t takeover_waiting_count = 0, takeover_waiting_bytes = 0;
+std::deque<std::pair<u64, u64>> takeover_arrival; // (cmdptr, sequence), oldest first
+std::atomic<u64> takeover_evicted{0};
 std::atomic<u64> takeover_submitted{0}, takeover_claimed{0}, takeover_far{0}, takeover_mismatch{0};
-std::deque<std::unique_ptr<NdgiShadowJob>> takeover_ready;
+std::deque<JobPtr> takeover_ready;
 // SetTargets calls waiting for the PM4 stream to pass their first packet (by address, oldest
 // first), in arrival order for dropping ones never passed; the last one passed. A per-address
 // counter lets every other packet skip the lock.
@@ -564,6 +581,10 @@ struct NdgiDraw {
     std::array<float, 4> blend_factor{};
     std::string mapping;
     std::vector<VideoCore::ImageId> sampled; // texture cache images the draw samples
+    // Their ranges, transitioned for reading only when the draw is recorded (a draw that falls
+    // back to PM4 must leave no barrier behind: one flushed later in the PM4 stream could hit an
+    // image bound as a target).
+    std::vector<std::pair<VideoCore::ImageId, VideoCore::SubresourceRange>> reads;
     ~NdgiDraw() {
         for (auto& b : buffers) {
             ReleaseHostBuffer(std::move(b));
@@ -642,14 +663,31 @@ extern "C" void gow3_ndgi_takeover_targets(const NdgiTakeoverTargets* targets) {
 }
 
 extern "C" void gow3_ndgi_shadow_submit(const NdgiShadowJob* job) {
-    auto copy = std::make_unique<NdgiShadowJob>(*job);
+    auto copy = CopyJob(job);
     if (!Takeover().hashes.empty() || Takeover().all) {
         std::scoped_lock lk{takeover_mutex};
-        if (takeover_waiting_count > 256) { // packets that never came (a dropped segment)
-            takeover_waiting_count -= takeover_waiting.begin()->second.size();
-            takeover_waiting.erase(takeover_waiting.begin());
+        // Records whose packet never came (a dropped segment, or the GPU too far behind): the
+        // oldest go first. ~2 frames of every draw fit.
+        // (the arrival list keeps claimed entries until they reach its front)
+        while (takeover_waiting_count > 16384 || takeover_waiting_bytes > (256u << 20) ||
+               takeover_arrival.size() > 65536) {
+            const auto [address, sequence] = takeover_arrival.front();
+            takeover_arrival.pop_front();
+            const auto it = takeover_waiting.find(address);
+            if (it == takeover_waiting.end() || it->second.front()->sequence != sequence) {
+                continue; // claimed already
+            }
+            takeover_waiting_bytes -= NDGI_SHADOW_JOB_BYTES(it->second.front().get());
+            it->second.pop_front();
+            --takeover_waiting_count;
+            takeover_evicted.fetch_add(1, std::memory_order_relaxed);
+            if (it->second.empty()) {
+                takeover_waiting.erase(it);
+            }
         }
         takeover_submitted.fetch_add(1, std::memory_order_relaxed);
+        takeover_waiting_bytes += NDGI_SHADOW_JOB_BYTES(copy.get());
+        takeover_arrival.emplace_back(job->cmdptr, job->sequence);
         takeover_waiting[job->cmdptr].push_back(std::move(copy));
         ++takeover_waiting_count;
         return;
@@ -718,6 +756,7 @@ void NdgiTakeoverPacket(u64 address, u64 vs_program, u64 ps_program) {
     } else {
         job->rt_count = 0;
     }
+    takeover_waiting_bytes -= NDGI_SHADOW_JOB_BYTES(job.get());
     takeover_ready.push_back(std::move(job));
     it->second.pop_front();
     --takeover_waiting_count;
@@ -746,6 +785,13 @@ NdgiProgram* Rasterizer::NdgiGetProgram(const NdgiShadowJob& job, vk::Format for
         p.error = std::move(why);
         return &p;
     };
+    // A GPU library assertion on a shader the translator does not handle throws here instead of
+    // stopping the game (the draw then stays on the PM4 path).
+    gow3_assert_throws = true;
+    struct AssertReset {
+        ~AssertReset() { gow3_assert_throws = false; }
+    } assert_reset;
+    try {
     Shader::Backend::Bindings binding{};
     for (u32 s = 0; s < 2; ++s) {
         auto& b = p.st[s];
@@ -836,6 +882,11 @@ NdgiProgram* Rasterizer::NdgiGetProgram(const NdgiShadowJob& job, vk::Format for
                 out.export_format = AmdGpu::ShaderExportFormat((reg(0x1c) >> (cb * 4)) & 0xf);
                 out.swizzle = col.Swizzle();
             }
+        }
+        static const bool trace_builds = std::getenv("GOW3_NDGI_TRACE_BUILDS") != nullptr;
+        if (trace_builds) {
+            std::fprintf(stderr, "NDGI build: vs %08x ps %08x format %u: translating %s\n", job.vs.hash, job.ps.hash,
+                         u32(format), pixel ? "PS" : "VS");
         }
         const auto program_ir = Shader::TranslateProgram(params.code, p.pools, *b.info, rt, profile);
         b.spv = Shader::Backend::SPIRV::EmitSPIRV(profile, rt, program_ir, binding);
@@ -961,17 +1012,33 @@ NdgiProgram* Rasterizer::NdgiGetProgram(const NdgiShadowJob& job, vk::Format for
                                                      .pColorBlendState = &blend_state,
                                                      .pDynamicState = &dynamic,
                                                      .layout = p.layout};
+    if (std::getenv("GOW3_NDGI_TRACE_BUILDS")) {
+        std::fprintf(stderr, "NDGI build: vs %08x ps %08x format %u: creating the pipeline\n", job.vs.hash, job.ps.hash,
+                     u32(format));
+    }
     const auto [pipe_result, pipeline] = device.createGraphicsPipeline({}, pipeline_ci);
     if (pipe_result != vk::Result::eSuccess) {
         return fail("pipeline creation failed: " + vk::to_string(pipe_result));
     }
     p.pipeline = pipeline;
     return &p;
+    } catch (const std::exception& e) {
+        return fail(std::string("translation threw: ") + e.what());
+    } catch (...) {
+        return fail("translation threw");
+    }
 }
 
 // Everything of one draw but the target: user data, resources from their API slots, descriptor
 // set, geometry, viewport. Sampled images are transitioned (on the scheduler) for reading.
 // `width`/`height`: the renderer's target size; `hint`: the guest's.
+void Rasterizer::NdgiTransitReads(const NdgiDraw& d) {
+    for (const auto& [id, range] : d.reads) {
+        runtime.Transit(&texture_cache.GetImage(id), vk::ImageLayout::eShaderReadOnlyOptimal,
+                        vk::PipelineStageFlagBits2::eAllCommands, vk::AccessFlagBits2::eShaderRead, range);
+    }
+}
+
 bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u32 width, u32 height,
                                  const AmdGpu::CbDbExtent& hint, NdgiDraw& d, std::string& why) {
     if (!job.vs.code || !job.ps.code || job.rt_count == 0) {
@@ -1093,7 +1160,7 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
                 const NdgiShadowBuffer* src = r.slot->type == 0x02
                                                   ? &view.res->cbs[r.slot->api_slot % 16]
                                                   : &view.res->texture_buffers[r.slot->api_slot % 16];
-                data = src->data;
+                data = job.pool + src->offset;
                 bytes = src->bytes;
                 // Buffers may be written by the GPU (exposure, histograms, constants a compute pass
                 // fills): the guest memory copy is stale for those, the renderer's buffer cache
@@ -1156,11 +1223,8 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
             VideoCore::TextureCache::ImageDesc image_desc(tsharp, desc);
             const auto id = texture_cache.FindImage(image_desc);
             d.sampled.push_back(id);
-            auto& image = texture_cache.GetImage(id);
             auto& image_view = texture_cache.FindTexture(id, image_desc);
-            runtime.Transit(&image, vk::ImageLayout::eShaderReadOnlyOptimal,
-                            vk::PipelineStageFlagBits2::eAllCommands, vk::AccessFlagBits2::eShaderRead,
-                            image_desc.view_info.range);
+            d.reads.emplace_back(id, image_desc.view_info.range);
             image_infos.push_back({VK_NULL_HANDLE, *image_view.image_view, vk::ImageLayout::eShaderReadOnlyOptimal});
             writes.push_back({next++, vk::DescriptorType::eSampledImage, u32(image_infos.size() - 1), true});
         }
@@ -1253,12 +1317,14 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
     for (u32 i = 0; i < job.index_count; ++i) {
         const u32 at = job.first_index + i;
         u32 v = 0;
-        if (job.index_size == 2) {
+        if (job.index_size && (u64(at) + 1) * job.index_size > job.indices_bytes) {
+            v = 0; // past the copied indices
+        } else if (job.index_size == 2) {
             u16 v16;
-            std::memcpy(&v16, job.indices + at * 2, 2);
+            std::memcpy(&v16, job.pool + job.indices_offset + at * 2, 2);
             v = v16;
         } else if (job.index_size == 4) {
-            std::memcpy(&v, job.indices + at * 4, 4);
+            std::memcpy(&v, job.pool + job.indices_offset + at * 4, 4);
         } else {
             v = at;
         }
@@ -1272,7 +1338,7 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
         indices = std::move(tris);
     }
     d.vertex = AcquireHostBuffer(instance, std::max<u32>(job.vertex_bytes, 16));
-    std::memcpy(d.vertex->data, job.vertex_data, job.vertex_bytes);
+    std::memcpy(d.vertex->data, job.pool + job.vertex_offset, job.vertex_bytes);
     d.index = AcquireHostBuffer(instance, std::max<size_t>(indices.size() * 4, 16));
     std::memcpy(d.index->data, indices.data(), indices.size() * 4);
     d.index_count = u32(indices.size());
@@ -1296,7 +1362,7 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
     if (!target || u32(ps_hash) != u32(target)) {
         return;
     }
-    std::unique_ptr<NdgiShadowJob> job_ptr;
+    JobPtr job_ptr;
     {
         std::scoped_lock lk{jobs_mutex};
         if (jobs.empty()) {
@@ -1332,6 +1398,7 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
     if (draw.program->blending) {
         report += " (blending on: drawn over a cleared target)";
     }
+    NdgiTransitReads(draw);
     runtime.Transit(&original, vk::ImageLayout::eTransferSrcOptimal, vk::PipelineStageFlagBits2::eTransfer,
                     vk::AccessFlagBits2::eTransferRead);
     const vk::Image original_image = original.GetImage();
@@ -1467,11 +1534,11 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
         std::string text = fmt::format("NDGI takeover (10 s): {} drawn ({:.3f} ms CPU each), {} checked, {} listed, {} PM4 "
                                        "draws without a record, {} with another record's shaders, {} stale records, "
                                        "{} failed; records {} submitted, {} claimed by a packet, {} far packets, {} "
-                                       "shader mismatches; SetTargets {} passed, {} never passed",
+                                       "shader mismatches, {} never claimed; SetTargets {} passed, {} never passed",
                                        stats.drawn, stats.drawn ? stats.prepare_ms / stats.drawn : 0.0, stats.checked,
                                        stats.listed, stats.no_record, stats.other_shader, stats.stale, stats.failed,
                                        takeover_submitted.exchange(0), takeover_claimed.exchange(0),
-                                       takeover_far.exchange(0), takeover_mismatch.exchange(0),
+                                       takeover_far.exchange(0), takeover_mismatch.exchange(0), takeover_evicted.exchange(0),
                                        takeover_targets_passed.exchange(0), takeover_targets_dropped.exchange(0));
         std::vector<std::pair<u64, std::string>> failures;
         for (const auto& [why, n] : stats.failures) {
@@ -1494,7 +1561,7 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
         stats = TakeoverStats{};
         stats.last = now;
     };
-    std::unique_ptr<NdgiShadowJob> job_ptr;
+    JobPtr job_ptr;
     {
         std::scoped_lock lk{takeover_mutex};
         // Records are in PM4 order: the first one with this draw's shaders is this draw's; any
@@ -1603,6 +1670,7 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
             cmd.copyImageToBuffer(img, vk::ImageLayout::eTransferSrcOptimal, buf, region);
         });
     }
+    NdgiTransitReads(*draw);
     runtime.Transit(&image, vk::ImageLayout::eColorAttachmentOptimal, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                     vk::AccessFlagBits2::eColorAttachmentWrite | vk::AccessFlagBits2::eColorAttachmentRead,
                     rt_desc.view_info.range);

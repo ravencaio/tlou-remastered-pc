@@ -305,6 +305,7 @@ private:
     bool NdgiTakeoverDraw(const GraphicsPipeline* pipeline);
     void NdgiTakeoverCheckAfter();
     NdgiProgram* NdgiGetProgram(const NdgiShadowJob& job, vk::Format format);
+    void NdgiTransitReads(const NdgiDraw& draw);
     bool NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u32 width, u32 height,
                          const AmdGpu::CbDbExtent& hint, NdgiDraw& d, std::string& why);
 

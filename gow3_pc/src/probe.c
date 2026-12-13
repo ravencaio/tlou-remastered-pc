@@ -687,6 +687,20 @@ static LONG CALLBACK vectored_fault(EXCEPTION_POINTERS *info) {
                  (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,(LPCSTR)rip,&module) && module==self) ||
                  !module;
         if (ours) return fatal_exception(info);
+        /* Passed on to the module's own handlers (drivers, system libraries): noted, so that a
+         * process another handler ends quietly still shows where (the first 16 only). */
+        static volatile LONG passed_on;
+        if (InterlockedIncrement(&passed_on)<=16) {
+            char name[MAX_PATH]="?", line[320];
+            if (module) GetModuleFileNameA(module,name,sizeof(name));
+            const char *base=strrchr(name,'\\');
+            const int n=snprintf(line,sizeof(line),"Fault passed on: exception 0x%08lx at %s+%#llx (address %p), thread %lu\n",
+                                 code,base ? base+1 : name,module ? (unsigned long long)(rip-(uintptr_t)module) : 0ULL,
+                                 record->NumberParameters>=2 ? (void *)record->ExceptionInformation[1] : NULL,
+                                 GetCurrentThreadId());
+            DWORD written; WriteFile(GetStdHandle(STD_ERROR_HANDLE),line,(DWORD)n,&written,NULL);
+            print_host_stack(info->ContextRecord,24);
+        }
     }
     /* GOW3_STRICT_HANDLES=1: a closed or invalid handle used anywhere is reported (diagnostics). */
     if (code==0xC0000008 /* STATUS_INVALID_HANDLE */) return fatal_exception(info);

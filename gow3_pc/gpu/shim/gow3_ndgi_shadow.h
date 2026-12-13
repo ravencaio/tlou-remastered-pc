@@ -6,6 +6,7 @@
  * (GPU-written render targets, looked up by their T#). Step 2 of tlou-renderer/ndgi/FEASIBILITY.md.
  * C layout: included by C and C++. */
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -17,6 +18,9 @@ enum {
     NDGI_SHADOW_SHADER_BYTES = 0x200,
     NDGI_SHADOW_DATA_BYTES = 4096,
     NDGI_SHADOW_ELEMENTS = 8,
+    /* Room for every buffer a record can hold: 2 stages x (16 texture buffers + 16 constant
+     * buffers), indices and vertices. A record is sent with only the part of the pool it uses. */
+    NDGI_SHADOW_POOL_BYTES = (2 * 2 * NDGI_SHADOW_SLOTS + 2) * NDGI_SHADOW_DATA_BYTES,
     NDGI_BLOCK_BYTES = 2048,
     NDGI_BLOCK_BUFFERS = 16,
 };
@@ -31,8 +35,8 @@ typedef struct {
 
 typedef struct {
     uint32_t words[4];      /* V# */
-    uint32_t bytes;         /* bytes copied to data */
-    uint8_t data[NDGI_SHADOW_DATA_BYTES];
+    uint32_t bytes;         /* bytes copied */
+    uint32_t offset;        /* where in the record's pool */
 } NdgiShadowBuffer;
 
 typedef struct {
@@ -63,13 +67,16 @@ typedef struct NdgiShadowJob {
     uint32_t primitive_type;  /* Gnm primitive type */
     uint32_t index_size;      /* 2 or 4; 0: not indexed */
     uint32_t index_count, first_index;
-    uint8_t indices[NDGI_SHADOW_DATA_BYTES];
+    uint32_t indices_offset, indices_bytes;   /* in the pool */
     uint32_t element_count;
     NdgiShadowElement elements[NDGI_SHADOW_ELEMENTS];
-    uint64_t vertex_base;     /* guest address of vertex_data */
-    uint32_t vertex_bytes;
-    uint8_t vertex_data[NDGI_SHADOW_DATA_BYTES];
+    uint64_t vertex_base;     /* guest address of the vertex data */
+    uint32_t vertex_offset, vertex_bytes;     /* in the pool */
+    uint32_t pool_bytes;      /* used part of the pool */
+    uint8_t pool[NDGI_SHADOW_POOL_BYTES];
 } NdgiShadowJob;
+/* The bytes of a record that matter: the header and the used part of its pool. */
+#define NDGI_SHADOW_JOB_BYTES(job) (offsetof(NdgiShadowJob, pool) + (job)->pool_bytes)
 
 /* GPU library: queues a copy of the job for the next draw of the same pixel shader on the GPU
  * recording thread (GOW3_NDGI_SHADOW), or, with GOW3_NDGI_TAKEOVER, for the PM4 draw packet at
