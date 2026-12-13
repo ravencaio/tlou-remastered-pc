@@ -612,6 +612,7 @@ struct TakeoverStats {
     u64 srt_gpu_written = 0; // block V#s the GPU wrote: read from the buffer cache, not the copy
     u64 no_address = 0;      // draws without their packet's address
     u64 inherited_viewport = 0; // records without a viewport (taken from the registers)
+    u64 other_viewport = 0;     // records with a viewport other than the registers' (leftovers)
     std::map<std::string, u64> failures;
     std::map<std::pair<u32, u32>, TakeoverListed> list; // ":list": draws that could be taken over
     std::chrono::steady_clock::time_point last = std::chrono::steady_clock::now();
@@ -1863,13 +1864,15 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
                                        "draws without a record, {} with another record's shaders, {} stale records, "
                                        "{} failed; records {} submitted, {} claimed by a packet, {} far packets, {} "
                                        "shader mismatches, {} never claimed; SetTargets {} passed, {} never passed; {} block "
-                                       "buffers written by the GPU; {} draws without a packet address; {} inherited viewports",
+                                       "buffers written by the GPU; {} draws without a packet address; viewports: {} inherited, {} others "
+                                       "replaced",
                                        stats.drawn, stats.drawn ? stats.prepare_ms / stats.drawn : 0.0, stats.checked,
                                        stats.listed, stats.no_record, stats.other_shader, stats.stale, stats.failed,
                                        takeover_submitted.exchange(0), takeover_claimed.exchange(0),
                                        takeover_far.exchange(0), takeover_mismatch.exchange(0), takeover_evicted.exchange(0),
                                        takeover_targets_passed.exchange(0), takeover_targets_dropped.exchange(0),
-                                       stats.srt_gpu_written, stats.no_address, stats.inherited_viewport);
+                                       stats.srt_gpu_written, stats.no_address, stats.inherited_viewport,
+                                       stats.other_viewport);
         std::vector<std::pair<u64, std::string>> failures;
         for (const auto& [why, n] : stats.failures) {
             failures.emplace_back(n, why);
@@ -1926,19 +1929,22 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
         report();
         return false;
     }
-    // A context that never set a viewport inherits it (as its render targets): its record holds
-    // zeros. Take the viewport of the registers the PM4 path draws this packet with.
-    if (job_ptr->viewport[0] == 0.0f && job_ptr->viewport[1] == 0.0f) {
+    // The viewport of the registers the PM4 path draws this packet with. A context that never
+    // set one inherits it (as its render targets), and its record holds what the context's field
+    // held before: zeros, or leftovers (the grass pass 1ffff7ad drew with "8.8e-44 0 0 0" in some
+    // frames, a degenerate viewport that lit a band of the screen white).
+    {
         const auto& vregs = stage_regs ? *stage_regs : liverpool->regs;
         const auto& vp = vregs.viewports[0];
         const auto& ctl = vregs.viewport_control;
-        job_ptr->viewport[0] = ctl.xscale_enable ? vp.xscale : 1.0f;
-        job_ptr->viewport[1] = ctl.yscale_enable ? vp.yscale : 1.0f;
-        job_ptr->viewport[2] = ctl.zscale_enable ? vp.zscale : 1.0f;
-        job_ptr->viewport[3] = ctl.xoffset_enable ? vp.xoffset : 0.0f;
-        job_ptr->viewport[4] = ctl.yoffset_enable ? vp.yoffset : 0.0f;
-        job_ptr->viewport[5] = ctl.zoffset_enable ? vp.zoffset : 0.0f;
-        ++stats.inherited_viewport;
+        const std::array<float, 6> pm4{ctl.xscale_enable ? vp.xscale : 1.0f,   ctl.yscale_enable ? vp.yscale : 1.0f,
+                                       ctl.zscale_enable ? vp.zscale : 1.0f,   ctl.xoffset_enable ? vp.xoffset : 0.0f,
+                                       ctl.yoffset_enable ? vp.yoffset : 0.0f, ctl.zoffset_enable ? vp.zoffset : 0.0f};
+        if (std::memcmp(job_ptr->viewport, pm4.data(), sizeof(job_ptr->viewport)) != 0) {
+            const bool zeros = job_ptr->viewport[0] == 0.0f && job_ptr->viewport[1] == 0.0f;
+            ++(zeros ? stats.inherited_viewport : stats.other_viewport);
+            std::memcpy(job_ptr->viewport, pm4.data(), sizeof(job_ptr->viewport));
+        }
     }
     const NdgiShadowJob& job = *job_ptr;
     if ((!job.ps_disabled && u32(job.ps.hash) != ps_hash) || u32(job.vs.hash) != vs_hash) {
