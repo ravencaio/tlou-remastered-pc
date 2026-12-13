@@ -303,11 +303,13 @@ private:
     /// GOW3_NDGI_TAKEOVER: draws this draw from its NDGI record in place of the PM4 path (true:
     /// drawn); NdgiTakeoverCheckAfter compares a checked one after its PM4 draw.
     bool NdgiTakeoverDraw(const GraphicsPipeline* pipeline);
+    void NdgiDepthParity(const NdgiShadowJob& job);
     void NdgiTakeoverCheckAfter();
-    NdgiProgram* NdgiGetProgram(const NdgiShadowJob& job, vk::Format format);
+    NdgiProgram* NdgiGetProgram(const NdgiShadowJob& job, vk::Format format, vk::Format depth_format, bool stencil);
     void NdgiTransitReads(const NdgiDraw& draw);
     bool NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u32 width, u32 height,
-                         const AmdGpu::CbDbExtent& hint, NdgiDraw& d, std::string& why);
+                         const AmdGpu::CbDbExtent& hint, NdgiDraw& d, std::string& why,
+                         vk::Format depth_format = vk::Format::eUndefined, bool stencil = false);
 
 public:
     /// GOW3_NDGI_PARITY: matches the PM4 draw packet at `packet` with the NDGI draw recorded

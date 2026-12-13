@@ -470,6 +470,8 @@ static void submit_job(uint64_t ctx, const uint64_t *saved) {
     const uint8_t *c = (const uint8_t *)(uintptr_t)ctx;
     job_shader(&job.vs, *(const uint64_t *)(c + kCtxVs), 1);
     job_shader(&job.ps, *(const uint64_t *)(c + kCtxPs), 0);
+    if (*(const uint64_t *)(c + kCtxPs))
+        job.ps_disabled = (*(const uint8_t *const *)(uintptr_t)*(const uint64_t *)(c + kCtxPs))[0xc] != 0;
     job_stage(&job, &job.vs_res, ctx, kCtxVsTextures, kCtxVsSamplers, kCtxVsCbs);
     job_stage(&job, &job.ps_res, ctx, kCtxPsTextures, kCtxPsSamplers, kCtxPsCbs);
     memcpy(job.viewport, c + kCtxViewportScale, sizeof(job.viewport));
@@ -691,6 +693,8 @@ void runtime_ndgi_snapshot_call(uint32_t entry, const uint64_t *saved) {
             t.cmdptr = *(const uint64_t *)(uintptr_t)(ctx + 0x10);
             t.rt_count = st->rt_count;
             memcpy(t.rt, st->rt, sizeof(t.rt));
+            t.has_depth = st->has_depth;
+            memcpy(t.depth, st->depth, sizeof(t.depth));
             gow3_ndgi_takeover_targets(&t);
         }
         if (parity_mode && st->rt_ms + 200 >= open_ms && st->rt_ms < parity_close_ms) {

@@ -2872,7 +2872,8 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         return;
     }
     static const bool ndgi_takeover = std::getenv("GOW3_NDGI_TAKEOVER") != nullptr;
-    if (ndgi_takeover && fragment && NdgiTakeoverDraw(pipeline)) [[unlikely]] {
+    // (depth-only draws too: their records must leave the queue even though they stay on PM4)
+    if (ndgi_takeover && NdgiTakeoverDraw(pipeline)) [[unlikely]] {
         scheduler.KickRecording();
         return;
     }

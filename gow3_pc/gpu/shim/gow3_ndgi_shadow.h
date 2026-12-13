@@ -64,7 +64,10 @@ typedef struct NdgiShadowJob {
     float blend_factor[4];    /* blend constant color */
     uint32_t rt_count;
     uint32_t rt[8][16];       /* Gnm::RenderTarget: CB_COLOR registers, size in word 15 */
+    uint32_t has_depth;
+    uint32_t depth_target[13]; /* Gnm::DepthRenderTarget (DB_Z_INFO first) */
     uint32_t primitive_type;  /* Gnm primitive type */
+    uint32_t ps_disabled;     /* the bound PS is an empty one: NDGI unbinds it, its registers stay stale */
     uint32_t index_size;      /* 2 or 4; 0: not indexed */
     uint32_t index_count, first_index;
     uint32_t indices_offset, indices_bytes;   /* in the pool */
@@ -88,6 +91,8 @@ typedef struct NdgiTakeoverTargets {
     uint64_t cmdptr;
     uint32_t rt_count;
     uint32_t rt[8][16];
+    uint32_t has_depth;
+    uint32_t depth[13];
 } NdgiTakeoverTargets;
 void gow3_ndgi_takeover_targets(const NdgiTakeoverTargets* targets);
 

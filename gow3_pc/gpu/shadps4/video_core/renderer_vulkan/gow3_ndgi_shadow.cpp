@@ -279,21 +279,46 @@ std::unique_ptr<HostBuffer> MakeHostBuffer(const Vulkan::Instance& instance, vk:
 // Reused host buffers and descriptor pools of NDGI draws (one allocation each per draw cost
 // ~0.8 ms of the recording thread per draw).
 std::mutex reuse_mutex;
-std::vector<std::unique_ptr<HostBuffer>> free_buffers;
+std::array<std::vector<std::unique_ptr<HostBuffer>>, 24> free_buffer_classes;
+vk::DeviceSize free_buffer_bytes = 0;
+// Per-draw CPU profile of the takeover (GPU thread only): ns per phase, new buffers and pools.
+struct NdgiProfile {
+    std::array<u64, 12> ns{};
+    u64 new_buffers = 0, new_pools = 0;
+    std::chrono::steady_clock::time_point last;
+    void Start() { last = std::chrono::steady_clock::now(); }
+    void Mark(u32 phase) {
+        const auto now = std::chrono::steady_clock::now();
+        ns[phase] += u64(std::chrono::duration_cast<std::chrono::nanoseconds>(now - last).count());
+        last = now;
+    }
+};
+NdgiProfile ndgi_profile;
 std::vector<vk::DescriptorPool> free_pools;
 
+// Size classes: powers of two from 4 KiB. A buffer goes back to its class until the free ones
+// hold 256 MiB (a frame of mesh draws keeps a few hundred in flight; creating one costs ~50 us).
+u32 HostBufferClass(vk::DeviceSize size) {
+    u32 c = 0;
+    while ((vk::DeviceSize(4096) << c) < size) {
+        ++c;
+    }
+    return c;
+}
+
 std::unique_ptr<HostBuffer> AcquireHostBuffer(const Vulkan::Instance& instance, vk::DeviceSize size) {
+    const u32 c = HostBufferClass(size);
     {
         std::scoped_lock lk{reuse_mutex};
-        for (auto it = free_buffers.begin(); it != free_buffers.end(); ++it) {
-            if ((*it)->size >= size && (*it)->size <= std::max<vk::DeviceSize>(size * 4, 64 * 1024)) {
-                auto b = std::move(*it);
-                free_buffers.erase(it);
-                return b;
-            }
+        if (c < free_buffer_classes.size() && !free_buffer_classes[c].empty()) {
+            auto buffer = std::move(free_buffer_classes[c].back());
+            free_buffer_classes[c].pop_back();
+            free_buffer_bytes -= buffer->size;
+            return buffer;
         }
     }
-    return MakeHostBuffer(instance, std::max<vk::DeviceSize>((size + 4095) & ~vk::DeviceSize(4095), 4096),
+    ++ndgi_profile.new_buffers;
+    return MakeHostBuffer(instance, vk::DeviceSize(4096) << c,
                           vk::BufferUsageFlagBits::eUniformBuffer | vk::BufferUsageFlagBits::eStorageBuffer |
                               vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eIndexBuffer);
 }
@@ -302,9 +327,12 @@ void ReleaseHostBuffer(std::unique_ptr<HostBuffer> b) {
     if (!b) {
         return;
     }
+    const u32 c = HostBufferClass(b->size);
     std::scoped_lock lk{reuse_mutex};
-    if (free_buffers.size() < 128) {
-        free_buffers.push_back(std::move(b));
+    if (c < free_buffer_classes.size() && (vk::DeviceSize(4096) << c) == b->size &&
+        free_buffer_bytes + b->size <= 256ull << 20) {
+        free_buffer_bytes += b->size;
+        free_buffer_classes[c].push_back(std::move(b));
     }
 }
 
@@ -462,7 +490,7 @@ struct NdgiProgram;
 namespace {
 
 std::mutex programs_mutex;
-std::map<std::tuple<u64, u64, u32, u64, u32>, std::unique_ptr<Vulkan::NdgiProgram>> programs;
+std::map<std::tuple<u64, u64, u32, u64, u32, u64>, std::unique_ptr<Vulkan::NdgiProgram>> programs;
 
 // GOW3_NDGI_TAKEOVER: records waiting for their PM4 draw packet (by cmdptr; command buffer memory
 // is reused every frame, so one address may hold several frames' records, oldest first), and the
@@ -579,7 +607,8 @@ struct NdgiDraw {
     vk::Viewport viewport{};
     vk::Rect2D scissor{};
     std::array<float, 4> blend_factor{};
-    std::string mapping;
+    std::string mapping; // resources as found (printed with a differing check)
+    bool trace = true;   // build `mapping` (a few us per draw)
     std::vector<VideoCore::ImageId> sampled; // texture cache images the draw samples
     // Their ranges, transitioned for reading only when the draw is recorded (a draw that falls
     // back to PM4 must leave no barrier behind: one flushed later in the PM4 stream could hit an
@@ -745,7 +774,8 @@ void NdgiTakeoverPacket(u64 address, u64 vs_program, u64 ps_program) {
     u64 vs_pgm, ps_pgm;
     std::memcpy(&vs_pgm, job->vs.gnmx + 8, 8);
     std::memcpy(&ps_pgm, job->ps.gnmx + 8, 8);
-    if (vs_pgm != vs_program || ps_pgm != ps_program) {
+    // (an unbound PS leaves its registers stale: only the VS tells)
+    if (vs_pgm != vs_program || (!job->ps_disabled && ps_pgm != ps_program)) {
         takeover_mismatch.fetch_add(1, std::memory_order_relaxed);
         return;
     }
@@ -753,11 +783,17 @@ void NdgiTakeoverPacket(u64 address, u64 vs_program, u64 ps_program) {
     if (takeover_stream_targets) {
         job->rt_count = takeover_stream_targets->rt_count;
         std::memcpy(job->rt, takeover_stream_targets->rt, sizeof(job->rt));
+        job->has_depth = takeover_stream_targets->has_depth;
+        std::memcpy(job->depth_target, takeover_stream_targets->depth, sizeof(job->depth_target));
     } else {
         job->rt_count = 0;
+        job->has_depth = 0;
     }
     takeover_waiting_bytes -= NDGI_SHADOW_JOB_BYTES(job.get());
     takeover_ready.push_back(std::move(job));
+    while (takeover_ready.size() > 4096) { // draws that never asked for theirs
+        takeover_ready.pop_front();
+    }
     it->second.pop_front();
     --takeover_waiting_count;
     if (it->second.empty()) {
@@ -768,10 +804,22 @@ void NdgiTakeoverPacket(u64 address, u64 vs_program, u64 ps_program) {
 
 namespace Vulkan {
 
+// A depth test that can reject (DB_DEPTH_CONTROL test enabled with a function other than ALWAYS).
+bool NdgiDepthTest(const NdgiShadowJob& job) {
+    AmdGpu::DepthControl control;
+    std::memcpy(&control, &job.depth[0], 4);
+    return control.depth_enable && control.depth_func != AmdGpu::CompareFunc::Always;
+}
+
 // The program of `job` for a target of `format` (translated and built on first use).
-NdgiProgram* Rasterizer::NdgiGetProgram(const NdgiShadowJob& job, vk::Format format) {
+NdgiProgram* Rasterizer::NdgiGetProgram(const NdgiShadowJob& job, vk::Format format, vk::Format depth_format,
+                                        bool stencil) {
+    // (depth: the attachment format, whether it has stencil, DB_DEPTH_CONTROL)
+    const u64 depth_key = depth_format == vk::Format::eUndefined
+                              ? 0
+                              : u64(depth_format) << 33 | u64(stencil) << 32 | job.depth[0];
     const auto key = std::make_tuple(job.vs.hash, job.ps.hash, u32(format), u64(job.blend[1]) << 32 | job.blend[0],
-                                     job.primitive_type);
+                                     job.primitive_type | (job.raster[0] & 0x7) << 16, depth_key);
     std::scoped_lock lk{programs_mutex};
     auto& slot = programs[key];
     if (slot) {
@@ -967,12 +1015,22 @@ NdgiProgram* Rasterizer::NdgiGetProgram(const NdgiShadowJob& job, vk::Format for
                                             : LiverpoolToVK::PrimitiveType(AmdGpu::PrimitiveType(job.primitive_type));
     const vk::PipelineInputAssemblyStateCreateInfo input_assembly{.topology = p.topology};
     const vk::PipelineViewportStateCreateInfo viewport_state{.viewportCount = 1, .scissorCount = 1};
+    // Culling and winding from PA_SU_SC_MODE_CNTL, as the PM4 path sets them.
+    AmdGpu::PolygonControl polygon{};
+    std::memcpy(&polygon, &job.raster[0], 4);
     const vk::PipelineRasterizationStateCreateInfo raster{.polygonMode = vk::PolygonMode::eFill,
-                                                          .cullMode = vk::CullModeFlagBits::eNone,
-                                                          .frontFace = vk::FrontFace::eClockwise,
+                                                          .cullMode = LiverpoolToVK::CullMode(polygon.CullingMode()),
+                                                          .frontFace = LiverpoolToVK::FrontFace(polygon.front_face),
                                                           .lineWidth = 1.0f};
     const vk::PipelineMultisampleStateCreateInfo multisample{.rasterizationSamples = vk::SampleCountFlagBits::e1};
-    const vk::PipelineDepthStencilStateCreateInfo depth_state{};
+    // Depth test from DB_DEPTH_CONTROL (read only: writes, stencil and bounds stay on PM4).
+    AmdGpu::DepthControl depth_control;
+    std::memcpy(&depth_control, &job.depth[0], 4);
+    const bool depth_test = depth_format != vk::Format::eUndefined;
+    const vk::PipelineDepthStencilStateCreateInfo depth_state{
+        .depthTestEnable = depth_test,
+        .depthWriteEnable = false,
+        .depthCompareOp = depth_test ? LiverpoolToVK::CompareOp(depth_control.depth_func) : vk::CompareOp::eAlways};
     // Blend state object: CB_BLEND_CONTROL and CB_TARGET_MASK (a nibble per target) pairs.
     AmdGpu::BlendControl control;
     std::memcpy(&control, &job.blend[0], 4);
@@ -999,7 +1057,11 @@ NdgiProgram* Rasterizer::NdgiGetProgram(const NdgiShadowJob& job, vk::Format for
                                     vk::DynamicState::eBlendConstants};
     const vk::PipelineDynamicStateCreateInfo dynamic{.dynamicStateCount = u32(dynamic_states.size()),
                                                      .pDynamicStates = dynamic_states.data()};
-    const vk::PipelineRenderingCreateInfo rendering_info{.colorAttachmentCount = 1, .pColorAttachmentFormats = &format};
+    const vk::PipelineRenderingCreateInfo rendering_info{.colorAttachmentCount = 1,
+                                                         .pColorAttachmentFormats = &format,
+                                                         .depthAttachmentFormat = depth_format,
+                                                         .stencilAttachmentFormat =
+                                                             stencil ? depth_format : vk::Format::eUndefined};
     const vk::GraphicsPipelineCreateInfo pipeline_ci{.pNext = &rendering_info,
                                                      .stageCount = u32(stages.size()),
                                                      .pStages = stages.data(),
@@ -1040,7 +1102,8 @@ void Rasterizer::NdgiTransitReads(const NdgiDraw& d) {
 }
 
 bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u32 width, u32 height,
-                                 const AmdGpu::CbDbExtent& hint, NdgiDraw& d, std::string& why) {
+                                 const AmdGpu::CbDbExtent& hint, NdgiDraw& d, std::string& why,
+                                 vk::Format depth_format, bool stencil) {
     if (!job.vs.code || !job.ps.code || job.rt_count == 0) {
         why = "no shaders or no render target in the record";
         return false;
@@ -1049,14 +1112,21 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
         why = fmt::format("{} render targets", job.rt_count);
         return false;
     }
-    // Not drawn here yet: depth/stencil (DB_DEPTH_CONTROL bits 0-2) and culling
-    // (PA_SU_SC_MODE_CNTL bits 0-1).
-    if (job.depth[0] & 0x7) {
-        why = "depth/stencil test";
+    // Depth: a read-only test only (DB_DEPTH_CONTROL bit 0 stencil, 1 test, 2 write, 3 bounds).
+    if (job.depth[0] & 0x1) {
+        why = "stencil test";
         return false;
     }
-    if (job.raster[0] & 0x3) {
-        why = "culling";
+    if (job.depth[0] & 0x8) {
+        why = "depth bounds";
+        return false;
+    }
+    if (job.depth[0] & 0x4) {
+        why = "depth writes";
+        return false;
+    }
+    if (NdgiDepthTest(job) && depth_format == vk::Format::eUndefined) {
+        why = "depth test without a depth target";
         return false;
     }
     // Gnm primitive types handled: 4 triangle list, 6 triangle strip, 0x13 quad list.
@@ -1064,7 +1134,9 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
         why = fmt::format("primitive type {:#x}", job.primitive_type);
         return false;
     }
-    NdgiProgram* p = NdgiGetProgram(job, format);
+    ndgi_profile.Mark(1);
+    NdgiProgram* p = NdgiGetProgram(job, format, depth_format, stencil);
+    ndgi_profile.Mark(2);
     if (!p->error.empty()) {
         why = p->error;
         return false;
@@ -1108,6 +1180,7 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
         return {SlotOfRegister(d.views[s], v & 0xffff), false};
     };
 
+    ndgi_profile.Mark(3);
     // Resources in the layout's order, every one from its API slot.
     std::vector<vk::DescriptorBufferInfo> buffer_infos;
     std::vector<vk::DescriptorImageInfo> image_infos;
@@ -1143,13 +1216,13 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
             if (desc.buffer_type == Shader::BufferType::Flatbuf) {
                 data = reinterpret_cast<const u8*>(info.flattened_ud_buf.data());
                 bytes = u32(info.flattened_ud_buf.size() * 4);
-                d.mapping += fmt::format(" {}:buffer{}=flat user data", sname, i);
+                if (d.trace) d.mapping += fmt::format(" {}:buffer{}=flat user data", sname, i);
             } else if (desc.buffer_type == Shader::BufferType::ClipPlanes) {
                 // User clip planes: none enabled here (the lowering reads nothing then).
                 static const std::array<u32, 24> no_planes{};
                 data = reinterpret_cast<const u8*>(no_planes.data());
                 bytes = sizeof(no_planes);
-                d.mapping += fmt::format(" {}:buffer{}=clip planes (none)", sname, i);
+                if (d.trace) d.mapping += fmt::format(" {}:buffer{}=clip planes (none)", sname, i);
             } else if (desc.IsSpecial()) {
                 return failed(fmt::format("{} buffer {}: special type {} not handled", sname, i, u32(desc.buffer_type)));
             } else {
@@ -1177,9 +1250,9 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
                 // Check: the descriptor the slot gave = the one the PM4-style fetch reads.
                 const auto sharp = desc.GetSharp(info);
                 if (std::memcmp(&sharp, src->words, 16) != 0) {
-                    d.mapping += "(V# differs!)";
+                    if (d.trace) d.mapping += "(V# differs!)";
                 }
-                d.mapping += fmt::format(" {}:buffer{}={} api{}", sname, i,
+                if (d.trace) d.mapping += fmt::format(" {}:buffer{}={} api{}", sname, i,
                                          r.slot->type == 0x02 ? "cb" : "resource", r.slot->api_slot);
             }
             if (gpu_buffer) {
@@ -1188,11 +1261,11 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
                 const u64 aligned = gpu_offset & ~(align - 1);
                 buffer_infos.push_back({gpu_buffer->Handle(), aligned, bytes + (gpu_offset - aligned)});
                 d.push.AddOffset(buffer_index++, u32(gpu_offset - aligned));
-                d.mapping += fmt::format("(GPU buffer, {} B)", bytes);
+                if (d.trace) d.mapping += fmt::format("(GPU buffer, {} B)", bytes);
                 writes.push_back({next++, type, u32(buffer_infos.size() - 1), false});
                 continue;
             }
-            d.mapping += fmt::format("({} B{})", bytes, bytes >= 16 ? fmt::format(" {:.3g} {:.3g} {:.3g} {:.3g}",
+            if (d.trace) d.mapping += fmt::format("({} B{})", bytes, bytes >= 16 ? fmt::format(" {:.3g} {:.3g} {:.3g} {:.3g}",
                                      reinterpret_cast<const float*>(data)[0], reinterpret_cast<const float*>(data)[1],
                                      reinterpret_cast<const float*>(data)[2], reinterpret_cast<const float*>(data)[3]) : "");
             const u32 range = std::max((bytes + 255) & ~255u, 256u);
@@ -1217,9 +1290,9 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
             }
             const auto check = desc.GetSharp(info);
             if (std::memcmp(&check, &tsharp, sizeof(tsharp)) != 0) {
-                d.mapping += "(T# differs!)";
+                if (d.trace) d.mapping += "(T# differs!)";
             }
-            d.mapping += fmt::format(" {}:image{}=texture api{} {:#x}", sname, i, r.slot->api_slot, tsharp.Address());
+            if (d.trace) d.mapping += fmt::format(" {}:image{}=texture api{} {:#x}", sname, i, r.slot->api_slot, tsharp.Address());
             VideoCore::TextureCache::ImageDesc image_desc(tsharp, desc);
             const auto id = texture_cache.FindImage(image_desc);
             d.sampled.push_back(id);
@@ -1233,7 +1306,7 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
             const auto r = resolve(s, desc.sharp_fetch);
             AmdGpu::Sampler ssharp = desc.GetSharp(info);
             if (r.immediate) {
-                d.mapping += fmt::format(" {}:sampler{}=literal", sname, i);
+                if (d.trace) d.mapping += fmt::format(" {}:sampler{}=literal", sname, i);
             } else if (!r.slot || r.slot->type != 0x01) {
                 return failed(fmt::format("{} sampler {}: no sampler API slot found", sname, i));
             } else {
@@ -1241,17 +1314,18 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
                 std::memcpy(&from_slot, view.res->samplers[r.slot->api_slot % 16], sizeof(from_slot));
                 if (desc.post_op == Shader::SharpFetchPostOp::None) {
                     if (std::memcmp(&from_slot, &ssharp, sizeof(ssharp)) != 0) {
-                        d.mapping += "(S# differs!)";
+                        if (d.trace) d.mapping += "(S# differs!)";
                     }
                     ssharp = from_slot;
                 }
-                d.mapping += fmt::format(" {}:sampler{}=sampler api{}", sname, i, r.slot->api_slot);
+                if (d.trace) d.mapping += fmt::format(" {}:sampler{}=sampler api{}", sname, i, r.slot->api_slot);
             }
             const auto sampler = texture_cache.GetSampler(ssharp, AmdGpu::BorderColorBuffer{}, desc.is_depth);
             image_infos.push_back({sampler, VK_NULL_HANDLE, vk::ImageLayout::eGeneral});
             writes.push_back({next++, vk::DescriptorType::eSampler, u32(image_infos.size() - 1), true});
         }
     }
+    ndgi_profile.Mark(4);
     if (next != p->layout_bindings.size()) {
         return failed(fmt::format("{} bindings, the layout has {}", next, p->layout_bindings.size()));
     }
@@ -1265,6 +1339,7 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
         b.info->user_data = {}; // the draw's user data dies with it
     }
 
+    ndgi_profile.Mark(5);
     // Descriptor set from a pool of its own.
     std::array<vk::DescriptorPoolSize, 4> pool_sizes{{{vk::DescriptorType::eUniformBuffer, 32},
                                                       {vk::DescriptorType::eStorageBuffer, 32},
@@ -1278,6 +1353,7 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
         }
     }
     if (!d.pool) {
+        ++ndgi_profile.new_pools;
         d.pool = d.device
                      .createDescriptorPool({.maxSets = 1, .poolSizeCount = u32(pool_sizes.size()),
                                             .pPoolSizes = pool_sizes.data()})
@@ -1294,6 +1370,7 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
     }
     d.device.updateDescriptorSets(set_writes, {});
 
+    ndgi_profile.Mark(6);
     // Geometry: vertex attributes as the program laid them out (same formats and strides).
     for (u32 a = 0; a < p->attributes.size(); ++a) {
         const NdgiShadowElement* element = nullptr;
@@ -1342,15 +1419,22 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
     d.index = AcquireHostBuffer(instance, std::max<size_t>(indices.size() * 4, 16));
     std::memcpy(d.index->data, indices.data(), indices.size() * 4);
     d.index_count = u32(indices.size());
+    ndgi_profile.Mark(7);
     const float sx = job.viewport[0], sy = job.viewport[1], ox = job.viewport[3], oy = job.viewport[4];
     d.push.xoffset = ox, d.push.yoffset = oy, d.push.xscale = sx, d.push.yscale = sy;
     // The renderer may run at another size than the guest's (render scale): scale the viewport.
     const float rx = hint.width ? float(width) / hint.width : 1.0f;
     const float ry = hint.height ? float(height) / hint.height : 1.0f;
-    d.viewport = vk::Viewport{(ox - sx) * rx, (oy - sy) * ry, sx * 2.0f * rx, sy * 2.0f * ry, 0.0f, 1.0f};
+    // Depth range as the PM4 path sets it (clip space 0..w): zoffset .. zoffset + zscale.
+    float min_depth = job.viewport[5], max_depth = job.viewport[5] + job.viewport[2];
+    if (!instance.IsDepthRangeUnrestrictedSupported()) {
+        min_depth = std::max(min_depth, 0.0f);
+        max_depth = std::min(max_depth, 1.0f);
+    }
+    d.viewport = vk::Viewport{(ox - sx) * rx, (oy - sy) * ry, sx * 2.0f * rx, sy * 2.0f * ry, min_depth, max_depth};
     d.scissor = vk::Rect2D{{0, 0}, {width, height}};
     std::memcpy(d.blend_factor.data(), job.blend_factor, sizeof(d.blend_factor));
-    d.mapping += fmt::format(" blend {:08x} {:08x} factor {} {} {} {} depth {:08x} raster {:08x} viewport {} {} {} {}",
+    if (d.trace) d.mapping += fmt::format(" blend {:08x} {:08x} factor {} {} {} {} depth {:08x} raster {:08x} viewport {} {} {} {}",
                              job.blend[0], job.blend[1], job.blend_factor[0], job.blend_factor[1],
                              job.blend_factor[2], job.blend_factor[3], job.depth[0], job.raster[0], job.viewport[0],
                              job.viewport[1], job.viewport[3], job.viewport[4]);
@@ -1517,10 +1601,103 @@ void Rasterizer::NdgiShadowDraw(u64 ps_hash) {
 // GOW3_NDGI_TAKEOVER: the mini-backend draws the NDGI record of this draw into the real target in
 // place of the PM4 draw (false: the PM4 path draws it). With ":check", every 5 s the PM4 draw runs
 // as well, on the target as it was before, and the two results are compared (read back: a stall).
+// GOW3_NDGI_TAKEOVER=*:list, draws with a depth/stencil test: what the record holds against the
+// PM4 registers of the same draw (the depth target from the stream's SetTargets, the depth state
+// object), and which other depth state the PM4 draw uses. Printed with the 10 s report.
+struct DepthParityStats {
+    u64 draws = 0, no_target = 0;
+    std::array<u64, 13> target_word_differs{};
+    std::array<u64, 8> object_word_matches_control{}, object_word_matches_stencil{};
+    u64 poly_offset = 0, stencil_test = 0, depth_clear = 0, stencil_clear = 0, z_export = 0, depth_bounds = 0;
+    std::map<std::string, u64> samples;
+};
+DepthParityStats depth_parity;
+
+void Rasterizer::NdgiDepthParity(const NdgiShadowJob& job) {
+    const auto& regs = stage_regs ? *stage_regs : liverpool->regs;
+    auto& s = depth_parity;
+    ++s.draws;
+    if (!job.has_depth) {
+        ++s.no_target;
+    } else {
+        u32 pm4[13]{};
+        std::memcpy(pm4, &regs.depth_buffer, 8 * 4);
+        std::memcpy(&pm4[8], &regs.depth_view, 4);
+        std::memcpy(&pm4[9], &regs.depth_htile_data_base, 4);
+        for (u32 i = 0; i < 10; ++i) {
+            if (job.depth_target[i] != pm4[i]) {
+                ++s.target_word_differs[i];
+            }
+        }
+        if (s.samples.size() < 6) {
+            std::string a, b;
+            for (u32 i = 0; i < 13; ++i) {
+                a += fmt::format(" {:08x}", job.depth_target[i]);
+            }
+            for (u32 i = 0; i < 10; ++i) {
+                b += fmt::format(" {:08x}", pm4[i]);
+            }
+            s.samples.try_emplace(fmt::format("record target{}\n      PM4 (8 DB + view + htile){}", a, b), 0);
+        }
+    }
+    u32 control, stencil;
+    std::memcpy(&control, &regs.depth_control, 4);
+    std::memcpy(&stencil, &regs.stencil_control, 4);
+    for (u32 i = 0; i < 8; ++i) {
+        s.object_word_matches_control[i] += job.depth[i] == control;
+        s.object_word_matches_stencil[i] += job.depth[i] == stencil;
+    }
+    if (s.samples.size() < 12) {
+        std::string a;
+        for (u32 i = 0; i < 8; ++i) {
+            a += fmt::format(" {:08x}", job.depth[i]);
+        }
+        s.samples.try_emplace(fmt::format("depth object{}; PM4 DB_DEPTH_CONTROL {:08x} DB_STENCIL_CONTROL {:08x}", a,
+                                          control, stencil),
+                              0);
+    }
+    s.poly_offset += regs.poly_offset.front_scale != 0.0f || regs.poly_offset.front_offset != 0.0f ||
+                     regs.poly_offset.back_scale != 0.0f || regs.poly_offset.back_offset != 0.0f;
+    s.stencil_test += regs.depth_control.stencil_enable;
+    s.depth_clear += regs.depth_render_control.depth_clear_enable;
+    s.stencil_clear += regs.depth_render_control.stencil_clear_enable;
+    s.z_export += regs.depth_shader_control.z_export_enable;
+    s.depth_bounds += regs.depth_control.depth_bounds_enable;
+}
+
+std::string DepthParityReport() {
+    auto& s = depth_parity;
+    if (!s.draws) {
+        return {};
+    }
+    std::string text = fmt::format("  depth parity: {} draws, {} without a depth target in the record; target words "
+                                   "differing from PM4:",
+                                   s.draws, s.no_target);
+    for (u32 i = 0; i < 10; ++i) {
+        text += fmt::format(" w{}={}", i, s.target_word_differs[i]);
+    }
+    text += "\n  depth object words equal to DB_DEPTH_CONTROL:";
+    for (u32 i = 0; i < 8; ++i) {
+        text += fmt::format(" {}", s.object_word_matches_control[i]);
+    }
+    text += "; to DB_STENCIL_CONTROL:";
+    for (u32 i = 0; i < 8; ++i) {
+        text += fmt::format(" {}", s.object_word_matches_stencil[i]);
+    }
+    text += fmt::format("\n  PM4 state the record lacks: polygon offset {}, stencil test {}, depth clear {}, stencil "
+                        "clear {}, z export {}, depth bounds {}\n",
+                        s.poly_offset, s.stencil_test, s.depth_clear, s.stencil_clear, s.z_export, s.depth_bounds);
+    for (const auto& [sample, n] : s.samples) {
+        text += fmt::format("    {}\n", sample);
+    }
+    s = DepthParityStats{};
+    return text;
+}
+
 bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
     const auto& config = Takeover();
     const auto* fragment = pipeline->GetStages()[u32(Shader::SwStage::Fragment)];
-    const u32 ps_hash = u32(fragment->pgm_hash);
+    const u32 ps_hash = fragment ? u32(fragment->pgm_hash) : 0;
     const u32 vs_hash = u32(pipeline->GetStage(Shader::SwStage::Vertex).pgm_hash);
     if (!config.Wants(ps_hash)) {
         return false;
@@ -1556,7 +1733,20 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
         for (size_t i = 0; i < listed.size() && i < 60; ++i) {
             text += fmt::format("\n  can take x{}: {}", listed[i].first, listed[i].second);
         }
-        std::printf("%s\n", text.c_str());
+        if (stats.drawn) {
+            auto& pr = ndgi_profile;
+            text += fmt::format("\n  per drawn draw, us: target {:.1f}, prepare start {:.1f}, program {:.1f}, user data "
+                                "{:.1f}, resources {:.1f}, (bindings) {:.1f}, descriptor set {:.1f}, geometry {:.1f}, "
+                                "(rest of prepare + checks) {:.1f}, barriers + target view {:.1f}, record {:.1f}, "
+                                "defer {:.1f}; new host buffers {}, new descriptor pools {}",
+                                pr.ns[0] / 1e3 / stats.drawn, pr.ns[1] / 1e3 / stats.drawn, pr.ns[2] / 1e3 / stats.drawn,
+                                pr.ns[3] / 1e3 / stats.drawn, pr.ns[4] / 1e3 / stats.drawn, pr.ns[5] / 1e3 / stats.drawn,
+                                pr.ns[6] / 1e3 / stats.drawn, pr.ns[7] / 1e3 / stats.drawn, pr.ns[8] / 1e3 / stats.drawn,
+                                pr.ns[9] / 1e3 / stats.drawn, pr.ns[10] / 1e3 / stats.drawn,
+                                pr.ns[11] / 1e3 / stats.drawn, pr.new_buffers, pr.new_pools);
+            pr = NdgiProfile{};
+        }
+        std::printf("%s\n%s", text.c_str(), DepthParityReport().c_str());
         std::fflush(stdout);
         stats = TakeoverStats{};
         stats.last = now;
@@ -1568,7 +1758,7 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
         // before it belong to draws that passed without one (dropped draws).
         for (size_t i = 0; i < takeover_ready.size() && i < 16; ++i) {
             const auto& r = *takeover_ready[i];
-            if (u32(r.ps.hash) == ps_hash && u32(r.vs.hash) == vs_hash) {
+            if ((r.ps_disabled || u32(r.ps.hash) == ps_hash) && u32(r.vs.hash) == vs_hash) {
                 job_ptr = std::move(takeover_ready[i]);
                 stats.stale += i;
                 takeover_ready.erase(takeover_ready.begin(), takeover_ready.begin() + i + 1);
@@ -1582,12 +1772,16 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
         return false;
     }
     const NdgiShadowJob& job = *job_ptr;
-    if (u32(job.ps.hash) != ps_hash || u32(job.vs.hash) != vs_hash) {
+    if ((!job.ps_disabled && u32(job.ps.hash) != ps_hash) || u32(job.vs.hash) != vs_hash) {
         ++stats.other_shader;
         report();
         return false;
     }
     const auto started = std::chrono::steady_clock::now();
+    ndgi_profile.Start();
+    if (config.list && (job.depth[0] & 0x7)) {
+        NdgiDepthParity(job);
+    }
 
     // The target, as the PM4 path binds it (the texture cache's image of the NDGI target).
     AmdGpu::ColorBuffer col{};
@@ -1608,12 +1802,50 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
     const u32 width = std::max(image.info.size.width >> mip, 1u);
     const u32 height = std::max(image.info.size.height >> mip, 1u);
     auto draw = std::make_shared<NdgiDraw>();
+    draw->trace = config.check;
     std::string why;
-    if (image.info.num_samples > 1) {
+    ndgi_profile.Mark(0);
+    // The depth target, from the record's DepthRenderTarget, as the PM4 path binds it.
+    VideoCore::ImageId depth_id{};
+    std::optional<VideoCore::TextureCache::ImageDesc> depth_desc;
+    vk::Format depth_format = vk::Format::eUndefined;
+    bool depth_stencil = false;
+    AmdGpu::DepthBuffer db{};
+    if (NdgiDepthTest(job) && job.has_depth && !(job.depth[0] & 0xd)) {
+        std::memcpy(&db, job.depth_target, sizeof(db));
+        AmdGpu::DepthView view;
+        AmdGpu::DepthControl control;
+        std::memcpy(&view, &job.depth_target[8], 4);
+        std::memcpy(&control, &job.depth[0], 4);
+        const VAddr htile = VAddr(job.depth_target[9]) << 8;
+        const AmdGpu::CbDbExtent db_hint{.width = u16(job.depth_target[12] & 0xffff),
+                                         .height = u16(job.depth_target[12] >> 16)};
+        if (!db.DepthValid()) {
+            why = "depth test without a valid depth buffer";
+        } else {
+            depth_desc.emplace(db, view, control, htile, db_hint);
+            depth_id = texture_cache.FindImage(*depth_desc);
+            auto& depth_image = texture_cache.GetImage(depth_id);
+            if (texture_cache.IsMetaCleared(htile, depth_desc->view_info.range.base.layer)) {
+                why = "depth target with a pending clear";
+            } else if (depth_image.info.num_samples > 1) {
+                why = "multisampled depth target";
+            } else {
+                depth_format = depth_desc->view_info.format;
+                depth_stencil = db.StencilValid() && depth_image.info.props.has_stencil;
+            }
+        }
+    }
+    if (!why.empty()) {
+    } else if (image.info.num_samples > 1) {
         why = "multisampled target";
-    } else if (NdgiPrepareDraw(job, rt_desc.view_info.format, width, height, hint, *draw, why) &&
+    } else if (NdgiPrepareDraw(job, rt_desc.view_info.format, width, height, hint, *draw, why, depth_format,
+                               depth_stencil) &&
                std::find(draw->sampled.begin(), draw->sampled.end(), image_id) != draw->sampled.end()) {
         why = "samples its own target (another mip or slice)";
+    } else if (why.empty() && depth_id &&
+               std::find(draw->sampled.begin(), draw->sampled.end(), depth_id) != draw->sampled.end()) {
+        why = "samples its depth target";
     } else if (why.empty() && draw->program &&
                draw->program->write_mask != u32(pipeline->GetGraphicsKey().write_masks[0])) {
         // The blend object is not the only source of CB_TARGET_MASK (fa5be240 runs with the
@@ -1670,6 +1902,7 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
             cmd.copyImageToBuffer(img, vk::ImageLayout::eTransferSrcOptimal, buf, region);
         });
     }
+    ndgi_profile.Mark(8);
     NdgiTransitReads(*draw);
     runtime.Transit(&image, vk::ImageLayout::eColorAttachmentOptimal, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                     vk::AccessFlagBits2::eColorAttachmentWrite | vk::AccessFlagBits2::eColorAttachmentRead,
@@ -1680,17 +1913,40 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
     state.height = u16(height);
     state.num_layers = 1;
     state.num_color_attachments = 1;
+    if (depth_id) {
+        const auto& depth_view = texture_cache.FindDepthTarget(depth_id, *depth_desc);
+        auto& depth_image = texture_cache.GetImage(depth_id);
+        const auto layout = depth_image.info.props.has_stencil ? vk::ImageLayout::eDepthStencilReadOnlyOptimal
+                                                               : vk::ImageLayout::eDepthReadOnlyOptimal;
+        runtime.Transit(&depth_image, layout,
+                        vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
+                        vk::AccessFlagBits2::eDepthStencilAttachmentRead, depth_desc->view_info.range);
+        runtime.FlushBarriers();
+        state.width = std::min<u32>(state.width, depth_image.info.size.width);
+        state.height = std::min<u32>(state.height, depth_image.info.size.height);
+        auto& ds = state.depth_stencil_attachment;
+        ds.image_view = *depth_view.image_view;
+        ds.image_layout = depth_image.backing->state.layout;
+        ds.clear_value = {};
+        ds.is_clear = 0;
+        ds.has_depth = true;
+        ds.has_stencil = depth_stencil;
+        depth_image.usage.depth_target = true;
+    }
     auto& attachment = state.color_attachments[0];
     attachment.image_view = *image_view.image_view;
     attachment.image_layout = image.backing->state.layout;
     attachment.clear_value = (is_clear ? LiverpoolToVK::ColorBufferClearValue(col) : vk::ClearValue{}).color.uint32;
     attachment.is_clear = is_clear;
+    ndgi_profile.Mark(9);
     scheduler.BeginRendering(state);
     scheduler.Record([draw](vk::CommandBuffer cmd) { RecordNdgiDraw(cmd, *draw); });
     scheduler.GetDynamicState().Invalidate(); // the PM4 path's dynamic state is unknown now
     ++stats.drawn;
+    ndgi_profile.Mark(10);
     if (!check) {
         scheduler.DeferOperation([draw] {}); // released once the GPU is past this draw
+        ndgi_profile.Mark(11);
         stats.prepare_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
         report();
         return true;
