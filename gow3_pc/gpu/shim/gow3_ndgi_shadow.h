@@ -22,13 +22,14 @@ enum {
     NDGI_BLOCK_BUFFERS = 16,
     NDGI_SRT_EXTRA_BYTES = 1024,
     NDGI_INDEX_BYTES = 65536,         /* the draw's indices (from its first index) */
+    NDGI_VERTEX_BYTES = 65536,        /* its vertex data */
     NDGI_SRT_VSHARPS = 8,             /* V#s among a block's constants whose data is copied */
     NDGI_SRT_VSHARP_BYTES = 32768,    /* each, at most (skinning matrices reach ~16 KiB) */
     NDGI_SRT_SLACK_BYTES = 1024,      /* copied past each such V#'s end */
     /* Room for every buffer a record can hold: 2 stages x (16 texture buffers + 16 constant
      * buffers), indices and vertices, and 2 stages x a resource block with its buffers and extra
      * data. A record is sent with only the part of the pool it uses. */
-    NDGI_SHADOW_POOL_BYTES = (2 * 2 * NDGI_SHADOW_SLOTS + 1) * NDGI_SHADOW_DATA_BYTES + NDGI_INDEX_BYTES +
+    NDGI_SHADOW_POOL_BYTES = 2 * 2 * NDGI_SHADOW_SLOTS * NDGI_SHADOW_DATA_BYTES + NDGI_VERTEX_BYTES + NDGI_INDEX_BYTES +
                              2 * (NDGI_BLOCK_BYTES + NDGI_BLOCK_BUFFERS * NDGI_SHADOW_DATA_BYTES +
                                   NDGI_SRT_EXTRA_BYTES + NDGI_SRT_VSHARPS * (NDGI_SRT_VSHARP_BYTES + NDGI_SRT_SLACK_BYTES)),
 };

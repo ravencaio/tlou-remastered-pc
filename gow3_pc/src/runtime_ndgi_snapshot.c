@@ -602,7 +602,7 @@ static void submit_job(uint64_t ctx, const uint64_t *saved) {
         uint32_t size = desc[0] - st->vb_offset;
         if (st->vb_count != 0xffffffffu) size = st->vb_stride * st->vb_count;
         job->vertex_base = base;
-        job->vertex_bytes = size < NDGI_SHADOW_DATA_BYTES ? size : NDGI_SHADOW_DATA_BYTES;
+        job->vertex_bytes = size < NDGI_VERTEX_BYTES ? size : NDGI_VERTEX_BYTES;
         if (!runtime_memory_is_mapped((uintptr_t)base, job->vertex_bytes) ||
             !runtime_memory_is_mapped((uintptr_t)e, (uint64_t)(count < NDGI_SHADOW_ELEMENTS ? count : NDGI_SHADOW_ELEMENTS) * 0x28)) {
             job->vertex_bytes = 0;

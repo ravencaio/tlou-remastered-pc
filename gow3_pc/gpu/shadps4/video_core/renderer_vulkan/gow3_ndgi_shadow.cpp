@@ -613,6 +613,7 @@ struct TakeoverStats {
     u64 no_address = 0;      // draws without their packet's address
     u64 inherited_viewport = 0; // records without a viewport (taken from the registers)
     u64 other_viewport = 0;     // records with a viewport other than the registers' (leftovers)
+    u64 jittered = 0;           // draws given the upscaler's jitter (scene depth)
     std::map<std::string, u64> failures;
     std::map<std::pair<u32, u32>, TakeoverListed> list; // ":list": draws that could be taken over
     std::chrono::steady_clock::time_point last = std::chrono::steady_clock::now();
@@ -1565,6 +1566,16 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
         }
         indices = std::move(tris);
     }
+    if (d.trace) {
+        d.mapping += fmt::format(" vertices {} B ({} elements", job.vertex_bytes, job.element_count);
+        for (u32 e = 0; e < job.element_count; ++e) {
+            AmdGpu::Buffer v;
+            std::memcpy(&v, job.elements[e].vsharp, 16);
+            d.mapping += fmt::format(", slot {} at +{:#x} stride {} x {}", job.elements[e].user_data_slot,
+                                     v.base_address - job.vertex_base, u32(v.GetStride()), u32(v.num_records));
+        }
+        d.mapping += ")";
+    }
     d.vertex = AcquireHostBuffer(instance, std::max<u32>(job.vertex_bytes, 16));
     std::memcpy(d.vertex->data, job.pool + job.vertex_offset, job.vertex_bytes);
     d.index = AcquireHostBuffer(instance, std::max<size_t>(indices.size() * 4, 16));
@@ -1865,14 +1876,14 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
                                        "{} failed; records {} submitted, {} claimed by a packet, {} far packets, {} "
                                        "shader mismatches, {} never claimed; SetTargets {} passed, {} never passed; {} block "
                                        "buffers written by the GPU; {} draws without a packet address; viewports: {} inherited, {} others "
-                                       "replaced",
+                                       "replaced, {} jittered",
                                        stats.drawn, stats.drawn ? stats.prepare_ms / stats.drawn : 0.0, stats.checked,
                                        stats.listed, stats.no_record, stats.other_shader, stats.stale, stats.failed,
                                        takeover_submitted.exchange(0), takeover_claimed.exchange(0),
                                        takeover_far.exchange(0), takeover_mismatch.exchange(0), takeover_evicted.exchange(0),
                                        takeover_targets_passed.exchange(0), takeover_targets_dropped.exchange(0),
                                        stats.srt_gpu_written, stats.no_address, stats.inherited_viewport,
-                                       stats.other_viewport);
+                                       stats.other_viewport, stats.jittered);
         std::vector<std::pair<u64, std::string>> failures;
         for (const auto& [why, n] : stats.failures) {
             failures.emplace_back(n, why);
@@ -2052,6 +2063,29 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
         report();
         return false;
     }
+    // The temporal upscaler's sub-pixel jitter, as the PM4 path gives geometry drawn with the
+    // scene depth (DrawRecord): passes that test depth EQUAL must land where the jittered depth
+    // pass drew.
+    if (depth_id && upscaler->Enabled() && depth_id == camera_motion->Depth() &&
+        (job.index_count > 6 || job.instance_count > 1)) {
+        const auto jitter = upscaler->Jitter();
+        auto& vp = draw->viewport;
+        vp.x += jitter[0];
+        vp.y += jitter[1];
+        static const bool pad = [] { // as GOW3_JITTER_VIEWPORT_PAD in UpdateViewportScissorState
+            const char* env = std::getenv("GOW3_JITTER_VIEWPORT_PAD");
+            return !(env && env[0] == '0');
+        }();
+        if (pad && (jitter[0] != 0.0f || jitter[1] != 0.0f)) {
+            const float sx = vp.width < 0.0f ? -1.0f : 1.0f;
+            const float sy = vp.height < 0.0f ? -1.0f : 1.0f;
+            vp.x -= 0.5f * sx;
+            vp.width += sx;
+            vp.y -= 0.5f * sy;
+            vp.height += sy;
+        }
+        ++stats.jittered;
+    }
     if (config.list) {
         auto& l = stats.list[{vs_hash, ps_hash}];
         if (!l.count++) {
@@ -2067,9 +2101,12 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
     // Checked: each pixel shader's first draws, then one every 20 s (a stall each).
     static std::map<u32, std::pair<u32, std::chrono::steady_clock::time_point>> checks;
     auto& [check_count, last_check] = checks[ps_hash];
+    // (GOW3_NDGI_CHECK_SECONDS: the interval after the first two checks, default 20)
+    static const auto check_interval = std::chrono::duration<double>(
+        std::getenv("GOW3_NDGI_CHECK_SECONDS") ? std::atof(std::getenv("GOW3_NDGI_CHECK_SECONDS")) : 20.0);
     const bool check = config.check && BytesPerPixel(rt_desc.view_info.format) &&
                        (check_count < 2 ? started - last_check > std::chrono::seconds(2)
-                                        : started - last_check > std::chrono::seconds(20));
+                                        : started - last_check > check_interval);
     if (check) {
         ++check_count;
         last_check = started;
@@ -2158,6 +2195,11 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
     scheduler.Record([img = image.GetImage(), buf = saved->buffer, region](vk::CommandBuffer cmd) {
         cmd.copyBufferToImage(buf, img, vk::ImageLayout::eTransferDstOptimal, region);
     });
+    if (is_clear) {
+        // The target is put back as it was before the clear the NDGI render pass made: the PM4
+        // draw makes it again.
+        texture_cache.TouchMeta(col.CmaskAddress(), slice, true);
+    }
     ++stats.checked;
     takeover_check = TakeoverCheck{draw, saved, ndgi_result, image_id, rt_desc.view_info.range, region,
                                    rt_desc.view_info.format, width, height, job.sequence, started, vs_hash, ps_hash};
@@ -2191,6 +2233,13 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
                 "; VS block record {:x}{:08x} PM4 {:x}{:08x}", job.srt[0][1], job.srt[0][0],
                 snap && snap->user_data_size > 1 ? snap->user_data[1] : 0,
                 snap && snap->user_data_size > 1 ? snap->user_data[0] : 0);
+            if (is_clear) {
+                takeover_check->blocks += "; the target had a pending clear";
+            }
+            takeover_check->blocks += fmt::format(
+                "; topology record {:#x} index {} B, PM4 {:#x} index {} restart {} ({:#x})", job.primitive_type,
+                job.index_size, u32(regs.primitive_type), u32(regs.index_buffer_type.index_type),
+                u32(regs.enable_primitive_restart), u32(regs.primitive_restart_index));
         }
         // The flat user data each path gives the stages (PM4: the packet's snapshot).
         for (u32 s = 0; s < 2; ++s) {
