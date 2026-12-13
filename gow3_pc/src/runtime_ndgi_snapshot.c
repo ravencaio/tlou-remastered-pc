@@ -459,9 +459,9 @@ static void submit_job(uint64_t ctx, const uint64_t *saved) {
     if (depth) memcpy(job.depth, (const void *)(uintptr_t)depth, 32);
     if (raster) memcpy(job.raster, (const void *)(uintptr_t)raster, 32);
     memcpy(job.blend_factor, c + kCtxBlendFactor, sizeof(job.blend_factor));
-    /* The context's own targets only when it set them just before (table entries are taken over
-     * by later contexts; most contexts draw into targets an earlier segment set). */
-    if (!takeover_mode || (st->rt_source == 1 && st->rt_ms && now_ms() - st->rt_ms < 15)) {
+    /* Takeover: the GPU side gives each draw the targets of the last SetTargets call the PM4
+     * stream passed (most contexts draw into targets an earlier segment set). */
+    if (!takeover_mode) {
         job.rt_count = st->rt_count;
         memcpy(job.rt, st->rt, sizeof(job.rt));
     }
@@ -654,6 +654,13 @@ void runtime_ndgi_snapshot_call(uint32_t entry, const uint64_t *saved) {
         st->slice = (int32_t)saved[19];
         st->rt_ms = now_ms();
         st->rt_source = 1;
+        if (takeover_mode) {
+            NdgiTakeoverTargets t;
+            t.cmdptr = *(const uint64_t *)(uintptr_t)(ctx + 0x10);
+            t.rt_count = st->rt_count;
+            memcpy(t.rt, st->rt, sizeof(t.rt));
+            gow3_ndgi_takeover_targets(&t);
+        }
         if (parity_mode && st->rt_ms + 200 >= open_ms && st->rt_ms < parity_close_ms) {
             NdgiParityTargets t;
             memset(&t, 0, sizeof(t));

@@ -457,6 +457,18 @@ std::map<u64, std::deque<std::unique_ptr<NdgiShadowJob>>> takeover_waiting;
 size_t takeover_waiting_count = 0;
 std::atomic<u64> takeover_submitted{0}, takeover_claimed{0}, takeover_far{0}, takeover_mismatch{0};
 std::deque<std::unique_ptr<NdgiShadowJob>> takeover_ready;
+// SetTargets calls waiting for the PM4 stream to pass their first packet (by address, oldest
+// first), in arrival order for dropping ones never passed; the last one passed. A per-address
+// counter lets every other packet skip the lock.
+std::map<u64, std::deque<std::pair<u64, NdgiTakeoverTargets>>> takeover_targets_at; // (arrival, call)
+std::deque<std::pair<u64, u64>> takeover_targets_order;                            // (address, arrival)
+u64 takeover_targets_arrival = 0;
+std::optional<NdgiTakeoverTargets> takeover_stream_targets;
+std::array<std::atomic<u32>, 4096> takeover_targets_buckets{};
+std::atomic<u64> takeover_targets_passed{0}, takeover_targets_dropped{0};
+u32 TargetsBucket(u64 address) {
+    return u32((address >> 2) ^ (address >> 14)) & 4095;
+}
 
 struct TakeoverConfig {
     std::vector<u32> hashes;
@@ -609,6 +621,26 @@ std::optional<TakeoverCheck> takeover_check;
 
 } // namespace
 
+extern "C" void gow3_ndgi_takeover_targets(const NdgiTakeoverTargets* targets) {
+    std::scoped_lock lk{takeover_mutex};
+    if (takeover_targets_order.size() > 4096) { // never passed (a dropped segment)
+        const auto [old, arrival] = takeover_targets_order.front();
+        takeover_targets_order.pop_front();
+        if (const auto it = takeover_targets_at.find(old);
+            it != takeover_targets_at.end() && it->second.front().first == arrival) {
+            it->second.pop_front();
+            takeover_targets_buckets[TargetsBucket(old)].fetch_sub(1, std::memory_order_relaxed);
+            takeover_targets_dropped.fetch_add(1, std::memory_order_relaxed);
+            if (it->second.empty()) {
+                takeover_targets_at.erase(it);
+            }
+        }
+    }
+    takeover_targets_at[targets->cmdptr].emplace_back(++takeover_targets_arrival, *targets);
+    takeover_targets_order.emplace_back(targets->cmdptr, takeover_targets_arrival);
+    takeover_targets_buckets[TargetsBucket(targets->cmdptr)].fetch_add(1, std::memory_order_release);
+}
+
 extern "C" void gow3_ndgi_shadow_submit(const NdgiShadowJob* job) {
     auto copy = std::make_unique<NdgiShadowJob>(*job);
     if (!Takeover().hashes.empty() || Takeover().all) {
@@ -635,6 +667,28 @@ bool NdgiTakeoverWanted() {
 }
 // PM4 thread, at every draw packet: the record whose cmdptr is the nearest at or before it is this
 // draw's when its shaders are the bound ones (PGM_LO/HI as the registers hold them).
+// PM4 thread, at every type-3 packet: passing a SetTargets call's first packet makes its targets
+// the current ones.
+void NdgiTakeoverStreamPacket(u64 address) {
+    auto& bucket = takeover_targets_buckets[TargetsBucket(address)];
+    if (bucket.load(std::memory_order_acquire) == 0) {
+        return;
+    }
+    std::scoped_lock lk{takeover_mutex};
+    const auto it = takeover_targets_at.find(address);
+    if (it == takeover_targets_at.end()) {
+        return;
+    }
+    takeover_stream_targets = it->second.front().second;
+    it->second.pop_front();
+    bucket.fetch_sub(1, std::memory_order_relaxed);
+    takeover_targets_passed.fetch_add(1, std::memory_order_relaxed);
+    // (its entry in takeover_targets_order stays: the drop above checks the arrival number)
+    if (it->second.empty()) {
+        takeover_targets_at.erase(it);
+    }
+}
+
 void NdgiTakeoverPacket(u64 address, u64 vs_program, u64 ps_program) {
     std::scoped_lock lk{takeover_mutex};
     if (takeover_waiting.empty()) {
@@ -658,6 +712,12 @@ void NdgiTakeoverPacket(u64 address, u64 vs_program, u64 ps_program) {
         return;
     }
     takeover_claimed.fetch_add(1, std::memory_order_relaxed);
+    if (takeover_stream_targets) {
+        job->rt_count = takeover_stream_targets->rt_count;
+        std::memcpy(job->rt, takeover_stream_targets->rt, sizeof(job->rt));
+    } else {
+        job->rt_count = 0;
+    }
     takeover_ready.push_back(std::move(job));
     it->second.pop_front();
     --takeover_waiting_count;
@@ -1407,11 +1467,12 @@ bool Rasterizer::NdgiTakeoverDraw(const GraphicsPipeline* pipeline) {
         std::string text = fmt::format("NDGI takeover (10 s): {} drawn ({:.3f} ms CPU each), {} checked, {} listed, {} PM4 "
                                        "draws without a record, {} with another record's shaders, {} stale records, "
                                        "{} failed; records {} submitted, {} claimed by a packet, {} far packets, {} "
-                                       "shader mismatches",
+                                       "shader mismatches; SetTargets {} passed, {} never passed",
                                        stats.drawn, stats.drawn ? stats.prepare_ms / stats.drawn : 0.0, stats.checked,
                                        stats.listed, stats.no_record, stats.other_shader, stats.stale, stats.failed,
                                        takeover_submitted.exchange(0), takeover_claimed.exchange(0),
-                                       takeover_far.exchange(0), takeover_mismatch.exchange(0));
+                                       takeover_far.exchange(0), takeover_mismatch.exchange(0),
+                                       takeover_targets_passed.exchange(0), takeover_targets_dropped.exchange(0));
         std::vector<std::pair<u64, std::string>> failures;
         for (const auto& [why, n] : stats.failures) {
             failures.emplace_back(n, why);
@@ -1621,12 +1682,13 @@ void Rasterizer::NdgiTakeoverCheckAfter() {
     std::printf("NDGI takeover check #%llu vs %08x ps %08x: %ux%u %s; NDGI vs PM4 in the real target: %s; %.1f ms\n",
                 static_cast<unsigned long long>(c.sequence), c.vs, c.ps, c.width, c.height, vk::to_string(c.format).c_str(),
                 cmp.text.c_str(), ms);
-    if (cmp.text.find(" 0 not bit-identical") == std::string::npos) {
+    const bool differs = cmp.text.find(" 0 not bit-identical") == std::string::npos;
+    if (differs) {
         std::printf("  resources:%s\n  %s\n", c.draw->mapping.c_str(), c.pm4_key.c_str());
     }
     std::fflush(stdout);
     const char* dir = std::getenv("GOW3_NDGI_SHADOW_DIR");
-    if (dir && *dir && cmp.decoded) {
+    if (dir && *dir && cmp.decoded && differs) {
         const float scale = cmp.peak > 1.0f ? 1.0f / cmp.peak : 1.0f;
         WritePpm(fmt::format("{}/ndgi-takeover-{}.ppm", dir, c.sequence), c.format, c.ndgi->data, c.width, c.height, scale);
         WritePpm(fmt::format("{}/ndgi-pm4-{}.ppm", dir, c.sequence), c.format, pm4_result->data, c.width, c.height, scale);

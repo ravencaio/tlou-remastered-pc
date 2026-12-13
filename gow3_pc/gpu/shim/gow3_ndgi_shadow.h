@@ -75,6 +75,14 @@ typedef struct NdgiShadowJob {
  * recording thread (GOW3_NDGI_SHADOW), or, with GOW3_NDGI_TAKEOVER, for the PM4 draw packet at
  * or after its cmdptr, which the mini-backend then draws in place of the PM4 path. */
 void gow3_ndgi_shadow_submit(const NdgiShadowJob* job);
+/* GOW3_NDGI_TAKEOVER: a SetTargets call (0xb2f840), by the address of its first packet. A draw's
+ * targets are those of the last SetTargets call the PM4 stream passed (the submit order rule). */
+typedef struct NdgiTakeoverTargets {
+    uint64_t cmdptr;
+    uint32_t rt_count;
+    uint32_t rt[8][16];
+} NdgiTakeoverTargets;
+void gow3_ndgi_takeover_targets(const NdgiTakeoverTargets* targets);
 
 /* NDGI/PM4 parity (GOW3_NDGI_PARITY, step 3 of the study): every NDGI draw of a short window,
  * keyed by the Gnmx draw command buffer's write pointer at the draw call (its packets follow

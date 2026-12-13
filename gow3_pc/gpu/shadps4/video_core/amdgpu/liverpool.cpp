@@ -68,6 +68,7 @@ static const void* GuestPacketAddress(const void* packet) {
 void NdgiParityPacket(u64 address, u32 opcode, const u32* words);
 bool NdgiTakeoverWanted();
 void NdgiTakeoverPacket(u64 address, u64 vs_program, u64 ps_program);
+void NdgiTakeoverStreamPacket(u64 address);
 static bool NdgiTakeoverOn() {
     static const bool on = NdgiTakeoverWanted();
     return on;
@@ -1990,6 +1991,9 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
             if (NdgiParityWanted()) [[unlikely]] {
                 NdgiParityPacket(reinterpret_cast<u64>(GuestPacketAddress(header)), static_cast<u32>(opcode),
                                  reinterpret_cast<const u32*>(header));
+            }
+            if (NdgiTakeoverOn()) [[unlikely]] {
+                NdgiTakeoverStreamPacket(reinterpret_cast<u64>(GuestPacketAddress(header)));
             }
             ApplyGraphicsRegisterPacket(regs, header, gfx_reg_checksum, &pipe_dirty);
             // DmaData to 0x3022C does nothing here (skipped below): no need to wait.
