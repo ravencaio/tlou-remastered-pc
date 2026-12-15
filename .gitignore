@@ -13,3 +13,6 @@
 /launcher/assets/
 __pycache__/
 *.pyc
+.venv/
+.agent-local/
+.cache/
