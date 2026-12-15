@@ -5,9 +5,17 @@ the first start (and after the shader cache is cleared or its format changes) th
 the shader variants listed here from **the player's own game files** and builds the shader cache a
 play session would have left, so the first visit to an area does not stop to translate shaders. The
 loading screen says *Preparing shaders...* meanwhile (about 3 minutes for this list on a 12-thread
-CPU, of which 46 s translating; the rest writes the cache). The idea and the
+CPU, of which 46 s translating; the rest wrote the cache). The idea and the
 design come from the Uncharted port's shader preparation (Mevlock/uncharted_pc-dev,
 `docs/SHADER_PREPARATION.md`).
+
+The prepared shaders and pipeline keys are written into one file in the cache folder,
+`prepared-<n>.pack` (the seed pack layout, `cache_storage.h` `BeginCapture`), while the loading
+screen says *Saving shaders to disk...*; it is attached at every start like a seed pack, and a
+shader the game saves again later is a loose file that takes its place. Writing the ~60,000 blobs
+as loose files took 29-40 s after the translations (each file created, renamed into place and
+scanned by the antivirus; more threads do not help in one folder). `tools/make_seed_cache.py`
+reads the prepared packs too.
 
 Neither file holds game code or translated shaders:
 
@@ -28,7 +36,7 @@ and three routes, 1,429 variants) left 14 variants to translate on the universit
 
 ## Switches
 
-`GOW3_SHADER_PREP=1` (preparation on; off by default), `GOW3_SHADER_LIST=<file>`, `GOW3_SHADER_LOCATIONS=<file>`.
+`GOW3_SHADER_PREP=1` (preparation on; off by default), `GOW3_SHADER_LIST=<file>`, `GOW3_SHADER_LOCATIONS=<file>`, `GOW3_PREP_PACK=0` (the prepared blobs as loose files instead of one pack).
 
 ## Making a new list
 

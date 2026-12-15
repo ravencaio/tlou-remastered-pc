@@ -79,15 +79,31 @@ public:
     /// blobs are served where the cache folder has none: Load, Exists and the walks see them as
     /// cache blobs, and a blob the session saves or removes is the cache's from then on. Call
     /// after the cache folder is settled (Clear/SwapCache). False when `file` is not a seed pack
-    /// or `matches` refuses its stored profile; `id` gets the seed's identity.
+    /// or `matches` refuses its stored profile; `id` gets the seed's identity. Several can be
+    /// attached (the shipped seed, the prepared packs); a blob is served by the first that has it.
     bool AttachSeed(const std::filesystem::path& file,
                     const std::function<bool(std::span<const u8> profile)>& matches,
                     std::string& id);
-    /// A file of the attached seed pack by its file name (warmup-order.bin), whether or not the
+    /// A file of an attached seed pack by its file name (warmup-order.bin), whether or not the
     /// cache has one.
     bool ReadSeedFile(const std::string& file_name, std::vector<u8>& data);
-    /// "Seed cache: ..." with the reads the seed served.
+    /// "Seed cache: ..." with the reads each attached pack served.
     void ReportSeed() const;
+
+    /// gow3 15 Dec 2026: shader preparation writes its blobs into one pack in the cache folder
+    /// (prepared-<n>.pack, the seed layout) instead of ~60,000 loose files, which took 30-40 s
+    /// (each new file is created, renamed into place and scanned by the antivirus; more threads
+    /// do not help in one folder). Between BeginCapture and EndCapture, saves of blobs that have
+    /// no loose file go into the pack's data; EndCapture writes the pack beside, renames it into
+    /// place and attaches it. False from BeginCapture: the loose files as before (zip archive).
+    bool BeginCapture();
+    /// `progress(done, total)` in bytes while the pack is written. False (nothing kept) when
+    /// the pack could not be written.
+    bool EndCapture(std::span<const u8> profile, const std::string& id,
+                    const std::function<void(u64 done, u64 total)>& progress);
+    /// Attaches the cache folder's prepared packs (after the folder is settled, as AttachSeed);
+    /// the number attached.
+    size_t AttachPrepared(const std::function<bool(std::span<const u8> profile)>& matches);
 
     /// gow3 13 Nov 2026 (blob_pack.h): the pack of `directory`'s files when it is the pipeline
     /// binary store of this cache, else null.
@@ -103,7 +119,14 @@ private:
     std::unique_ptr<BlobPack> shader_pack;
     std::unique_ptr<BlobPack> binary_pack;
     struct Seed;
-    std::shared_ptr<Seed> seed;
+    std::vector<std::shared_ptr<Seed>> seeds;
+    /// The attached pack serving a blob file name, or null.
+    [[nodiscard]] Seed* Server(const std::string& file_name) const;
+    void ShadowSeeds(const std::string& file_name);
+    struct Capture;
+    std::shared_ptr<Capture> capture; ///< shared_ptr: Capture is incomplete here
+    /// A save during a capture: true when it went into the pack.
+    bool Captured(BlobType type, const std::string& name, std::span<const u8> bytes);
     std::atomic<bool> packs_finished{};
     std::filesystem::path cache_path{};
     std::atomic<bool> opened{}; ///< gow3: read by the window thread's exit flush

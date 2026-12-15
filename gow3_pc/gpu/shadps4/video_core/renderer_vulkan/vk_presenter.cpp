@@ -183,16 +183,20 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     // gow3 6 Dec 2026 (shader preparation, vk_shader_list.h): a cache not prepared from the
     // shipped shader list yet gets its variants translated from the game's files first.
     {
-        bool shown = false;
+        bool shown = false, saving_shown = false;
         auto last = std::chrono::steady_clock::now();
-        rasterizer->GetPipelineCache().PrepareShaders([&](u32 done, u32 total) {
+        rasterizer->GetPipelineCache().PrepareShaders([&](u32 done, u32 total, bool saving) {
             const auto now = std::chrono::steady_clock::now();
-            if (shown && now - last < std::chrono::milliseconds(250)) {
+            if (shown && saving == saving_shown && now - last < std::chrono::milliseconds(250)) {
                 return;
             }
-            if (!shown) {
-                Gow3Overlay::SetLoadingTitle("Preparing shaders...");
+            if (!shown || saving != saving_shown) {
+                // gow3 15 Dec 2026: the second part, the prepared pack written to disk (once
+                // ~60,000 loose files, with the translation bar left at 100%).
+                Gow3Overlay::SetLoadingTitle(saving ? "Saving shaders to disk..."
+                                                    : "Preparing shaders...");
                 shown = true;
+                saving_shown = saving;
             }
             last = now;
             Gow3Overlay::SetLoading(true, done, total);
