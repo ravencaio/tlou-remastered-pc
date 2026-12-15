@@ -33,6 +33,19 @@ and a Vulkan renderer (the shadPS4 video core) executes the PS4 GPU work.
 > CUSA00552 folder, and its update). This project is not affiliated with Sony Interactive
 > Entertainment or Naughty Dog.
 
+## Screenshots
+
+| Screen | 375px | 768px | 1440px |
+| --- | --- | --- | --- |
+| Launcher, light | ![Launcher, light, 375px](docs/screenshots/launcher-375px-light.png) | ![Launcher, light, 768px](docs/screenshots/launcher-768px-light.png) | ![Launcher, light, 1440px](docs/screenshots/launcher-1440px-light.png) |
+| Launcher, dark | ![Launcher, dark, 375px](docs/screenshots/launcher-375px-dark.png) | ![Launcher, dark, 768px](docs/screenshots/launcher-768px-dark.png) | ![Launcher, dark, 1440px](docs/screenshots/launcher-1440px-dark.png) |
+| Controls, light | ![Controls, light, 375px](docs/screenshots/controls-375px-light.png) | ![Controls, light, 768px](docs/screenshots/controls-768px-light.png) | ![Controls, light, 1440px](docs/screenshots/controls-1440px-light.png) |
+| Controls, dark | ![Controls, dark, 375px](docs/screenshots/controls-375px-dark.png) | ![Controls, dark, 768px](docs/screenshots/controls-768px-dark.png) | ![Controls, dark, 1440px](docs/screenshots/controls-1440px-dark.png) |
+| Folders, light | ![Folders, light, 375px](docs/screenshots/folders-375px-light.png) | ![Folders, light, 768px](docs/screenshots/folders-768px-light.png) | ![Folders, light, 1440px](docs/screenshots/folders-1440px-light.png) |
+| Folders, dark | ![Folders, dark, 375px](docs/screenshots/folders-375px-dark.png) | ![Folders, dark, 768px](docs/screenshots/folders-768px-dark.png) | ![Folders, dark, 1440px](docs/screenshots/folders-1440px-dark.png) |
+| Diagnostics, light | ![Diagnostics, light, 375px](docs/screenshots/diagnostics-375px-light.png) | ![Diagnostics, light, 768px](docs/screenshots/diagnostics-768px-light.png) | ![Diagnostics, light, 1440px](docs/screenshots/diagnostics-1440px-light.png) |
+| Diagnostics, dark | ![Diagnostics, dark, 375px](docs/screenshots/diagnostics-375px-dark.png) | ![Diagnostics, dark, 768px](docs/screenshots/diagnostics-768px-dark.png) | ![Diagnostics, dark, 1440px](docs/screenshots/diagnostics-1440px-dark.png) |
+
 ## ❤️ Support the project
 
 If you enjoy the port and want to help it keep going, you can support it here. Thank you!
@@ -439,6 +452,14 @@ checkout: `python3 -m pip install --no-cache-dir --target gow3_pc/out/pydeps ice
 | `tools/tlou_find_shader.py` | The game file a shader comes from, by the hash the logs name it by (or shaders by file name). |
 | `tools/decode_dump.py`, other `tools/` | Image dump decoding and other diagnostics. |
 | `tools/install_update.py` | Unpacks an update PKG next to the game folder (PkgTool, `tools/pkgtool`). |
+| `scripts/capture_screenshots.py` | Captures multi-viewport light and dark launcher screenshots and runs contrast and overflow checks. |
+
+## Documentation
+
+| File | Question it answers |
+| --- | --- |
+| [DESIGN.md](DESIGN.md) | How the launcher UI looks, scales, navigates, and behaves. |
+| [RESEARCH.md](RESEARCH.md) | Dated evidence behind launcher UI architecture and visual reference decisions. |
 
 ## 🙏 Credits and license
 
