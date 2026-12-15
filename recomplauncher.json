@@ -172,6 +172,124 @@
       "defaults": { "show_fps": "0" }
     },
     {
+      "id": "texture_quality",
+      "label": "Texture Quality",
+      "help": "Low skips the textures' high-resolution versions: blurrier surfaces, about 200 MB less video memory and less disk reading. For 2 GB cards and slow disks.",
+      "group": "Image Quality",
+      "choices": [
+        { "label": "High", "set": { "texture_quality": "high" } },
+        { "label": "Low", "set": { "texture_quality": "low" } }
+      ],
+      "defaults": { "texture_quality": "high" }
+    },
+    {
+      "id": "fade_distance",
+      "label": "Detail Distance",
+      "help": "How far away objects and characters keep their detailed models. Higher makes distant scenery more detailed and costs some FPS.",
+      "group": "Image Quality",
+      "choices": [
+        { "label": "Game's own", "set": { "fade_distance": "100" } },
+        { "label": "150%", "set": { "fade_distance": "150" } },
+        { "label": "200%", "set": { "fade_distance": "200" } },
+        { "label": "300%", "set": { "fade_distance": "300" } },
+        { "label": "400%", "set": { "fade_distance": "400" } }
+      ],
+      "defaults": { "fade_distance": "100" }
+    },
+    {
+      "id": "pro_shadows",
+      "label": "PS4 Pro Shadows",
+      "help": "Sun and light shadows at a higher resolution, as on a PS4 Pro: sharper and a little heavier.",
+      "group": "Lighting",
+      "choices": [
+        { "label": "Off", "set": { "pro_shadows": "0" } },
+        { "label": "On", "set": { "pro_shadows": "1" } }
+      ],
+      "defaults": { "pro_shadows": "0" }
+    },
+    {
+      "id": "fire_shadows",
+      "label": "Extra Shadows",
+      "help": "Molotovs, burning barrels, kerosene lanterns and workbench lamps cast shadows on characters and the scene. Not the PS4's look, and it can cost GPU time with several of these lights.",
+      "group": "Lighting",
+      "choices": [
+        { "label": "Off", "set": { "fire_shadows": "0" } },
+        { "label": "On", "set": { "fire_shadows": "1" } }
+      ],
+      "defaults": { "fire_shadows": "0" }
+    },
+    {
+      "id": "volumetric_flashlight_level",
+      "label": "Volumetric Flashlight",
+      "help": "A visible beam from Joel's flashlight. Off is the game's own flashlight.",
+      "group": "Lighting",
+      "choices": [
+        { "label": "Off", "set": { "volumetric_flashlight_level": "0" } },
+        { "label": "Low", "set": { "volumetric_flashlight_level": "1" } },
+        { "label": "Medium", "set": { "volumetric_flashlight_level": "2" } },
+        { "label": "High", "set": { "volumetric_flashlight_level": "3" } }
+      ],
+      "defaults": { "volumetric_flashlight_level": "0" }
+    },
+    {
+      "id": "volumetric_rays",
+      "label": "Light Beams Without Steps",
+      "help": "Volumetric light from the sun, moon, spotlights and flashlights computed from camera rays: no steps in the beams, no halo around characters. Not the PS4's look, and it costs a little more GPU time.",
+      "group": "Lighting",
+      "choices": [
+        { "label": "Off", "set": { "volumetric_rays": "0" } },
+        { "label": "On", "set": { "volumetric_rays": "1" } }
+      ],
+      "defaults": { "volumetric_rays": "0" }
+    },
+    {
+      "id": "ambient_half",
+      "label": "Contact Shadows",
+      "help": "The soft shadows where characters, vehicles and props touch the ground. Half resolution halves the light outline around feet and wheels and costs some performance.",
+      "group": "Lighting",
+      "advanced": true,
+      "choices": [
+        { "label": "Half resolution", "set": { "ambient_half": "1" } },
+        { "label": "Quarter resolution (PS4)", "set": { "ambient_half": "0" } }
+      ],
+      "defaults": { "ambient_half": "1" }
+    },
+    {
+      "id": "quarter_depth",
+      "label": "Contact Shadow Edges",
+      "help": "Blends those shadows with the depth of the pixel they were computed at instead of the farthest one: less light or dark outline along characters' edges. No noticeable cost.",
+      "group": "Lighting",
+      "advanced": true,
+      "choices": [
+        { "label": "Smoothed", "set": { "quarter_depth": "1" } },
+        { "label": "As on PS4", "set": { "quarter_depth": "0" } }
+      ],
+      "defaults": { "quarter_depth": "1" }
+    },
+    {
+      "id": "shader_prep",
+      "label": "Prepare Shaders at First Start",
+      "help": "Translates the whole game's shaders from your game files once, before the first load (about 3 minutes, longer on slow CPUs or hard drives; the loading screen says Preparing shaders...). Afterwards new areas barely pause to compile shaders. Off: each shader is compiled the first time the game uses it.",
+      "group": "Performance",
+      "choices": [
+        { "label": "Off", "set": { "shader_prep": "0" } },
+        { "label": "On", "set": { "shader_prep": "1" } }
+      ],
+      "defaults": { "shader_prep": "0" }
+    },
+    {
+      "id": "low_vram",
+      "label": "Low Video Memory Mode",
+      "help": "Uses less video memory: smaller reserves, old textures dropped sooner and data moved to system memory instead of closing the game when the card is full. Automatic turns it on for cards of up to 3 GB.",
+      "group": "Performance",
+      "choices": [
+        { "label": "Automatic", "set": { "low_vram": "auto" } },
+        { "label": "On (2-3 GB cards)", "set": { "low_vram": "on" } },
+        { "label": "Off (4 GB or more)", "set": { "low_vram": "off" } }
+      ],
+      "defaults": { "low_vram": "auto" }
+    },
+    {
       "id": "mouse_sens",
       "label": "Mouse Sensitivity",
       "group": "Controls",
@@ -197,6 +315,58 @@
         { "label": "Off", "set": { "vibration": "0" } }
       ],
       "defaults": { "vibration": "1" }
+    },
+    {
+      "id": "aim_assist",
+      "label": "Aim Assist",
+      "group": "Controls",
+      "choices": [
+        { "label": "On", "set": { "aim_assist": "1" } },
+        { "label": "Off", "set": { "aim_assist": "0" } }
+      ],
+      "defaults": { "aim_assist": "1" }
+    },
+    {
+      "id": "prompts",
+      "label": "Button Prompts",
+      "group": "Controls",
+      "choices": [
+        { "label": "Automatic", "set": { "prompts": "auto" } },
+        { "label": "PlayStation", "set": { "prompts": "playstation" } },
+        { "label": "Xbox", "set": { "prompts": "xbox" } },
+        { "label": "Keyboard", "set": { "prompts": "keyboard" } }
+      ],
+      "defaults": { "prompts": "auto" }
+    },
+    {
+      "id": "system_language",
+      "label": "Game Language",
+      "help": "The language the game starts in; it can then be changed in the game's menu. Korean and Chinese appear in the menu only when chosen here.",
+      "group": "Game",
+      "choices": [
+        { "label": "English", "set": { "system_language": "1" } },
+        { "label": "Français", "set": { "system_language": "2" } },
+        { "label": "Español (España)", "set": { "system_language": "3" } },
+        { "label": "Español (Latinoamérica)", "set": { "system_language": "20" } },
+        { "label": "Deutsch", "set": { "system_language": "4" } },
+        { "label": "Italiano", "set": { "system_language": "5" } },
+        { "label": "Nederlands", "set": { "system_language": "6" } },
+        { "label": "Português (Portugal)", "set": { "system_language": "7" } },
+        { "label": "Português (Brasil)", "set": { "system_language": "17" } },
+        { "label": "Русский", "set": { "system_language": "8" } },
+        { "label": "Polski", "set": { "system_language": "16" } },
+        { "label": "日本語", "set": { "system_language": "0" } },
+        { "label": "한국어", "set": { "system_language": "9" } },
+        { "label": "中文 (繁體)", "set": { "system_language": "10" } },
+        { "label": "Suomi", "set": { "system_language": "12" } },
+        { "label": "Svenska", "set": { "system_language": "13" } },
+        { "label": "Dansk", "set": { "system_language": "14" } },
+        { "label": "Norsk", "set": { "system_language": "15" } },
+        { "label": "Türkçe", "set": { "system_language": "19" } },
+        { "label": "Čeština", "set": { "system_language": "23" } },
+        { "label": "Ελληνικά", "set": { "system_language": "25" } }
+      ],
+      "defaults": { "system_language": "1" }
     }
   ]
 }

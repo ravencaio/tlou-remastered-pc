@@ -71,6 +71,10 @@ def resolution_label(size):
 DEFAULT_SWITCHES = {"motion_blur": False, "job_sleep": True, "profile": False, "background_shaders": True,
                     "pro_shadows": False, "ambient_half": True, "quarter_depth": True, "low_vram": "auto",
                     "volumetric_rays": False, "shader_prep": False}
+# Switches also kept in tlou.ini under the same names (0/1; low_vram auto/on/off): RecompLauncher
+# starts the game with its own data folder and edits only that file (recomplauncher.json). The
+# file's value wins; this launcher writes both.
+INI_SWITCHES = ("pro_shadows", "volumetric_rays", "ambient_half", "quarter_depth", "low_vram", "shader_prep")
 # Video memory (GOW3_LOW_VRAM, gpu/shadps4/video_core/renderer_vulkan/vk_low_vram.h): auto turns the
 # low video memory mode on for cards of 3 GB or less; 2-3 GB forces it, 4 GB or more turns it off.
 LOW_VRAM = {"vram_auto": "auto", "vram_low": "on", "vram_normal": "off"}
@@ -2610,7 +2614,21 @@ def read_switches(path=None):
                 values[k] = bool(v)
     except (OSError, ValueError):
         pass
+    ini = read_ini(path.with_name(INI.name))
+    for k in INI_SWITCHES:
+        if k not in ini:
+            continue
+        if k == "low_vram":
+            if ini[k] in LOW_VRAM.values():
+                values[k] = ini[k]
+        elif ini[k] in ("0", "1"):
+            values[k] = ini[k] == "1"
     return values
+
+
+def ini_switches(switches):
+    """The INI_SWITCHES as tlou.ini keys."""
+    return {k: switches[k] if k == "low_vram" else int(bool(switches[k])) for k in INI_SWITCHES}
 
 
 def read_overrides(path=None):
@@ -3674,7 +3692,8 @@ class Launcher(tk.Tk):
                    "texture_quality": self.texture_labels[self.texture_quality.get()],
                    "fade_distance": self.detail_labels[self.detail_distance.get()],
                    "show_fps": int(self.show_fps.get()), "fire_shadows": int(self.extra_shadows.get()),
-                   "system_language": self.system_labels[self.system_language.get()]})
+                   "system_language": self.system_labels[self.system_language.get()],
+                   **ini_switches(self.switches())})
         SWITCHES.write_text(json.dumps({**self.switches(), "ui_language": self.language, "folders": self.folders,
                                         "overrides": self.overrides},
                                        indent=2) + "\n", encoding="utf-8")
