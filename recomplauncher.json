@@ -172,6 +172,17 @@
       "defaults": { "show_fps": "0" }
     },
     {
+      "id": "shader_prep",
+      "label": "Prepare Shaders at First Start",
+      "help": "Translates the whole game's shaders from your game files once, before the first load (about 3 minutes, longer on slow CPUs or hard drives; the loading screen says Preparing shaders...). Afterwards new areas barely pause to compile shaders. Off: each shader is compiled the first time the game uses it.",
+      "group": "Performance",
+      "choices": [
+        { "label": "Off", "set": { "shader_prep": "0" } },
+        { "label": "On", "set": { "shader_prep": "1" } }
+      ],
+      "defaults": { "shader_prep": "0" }
+    },
+    {
       "id": "mouse_sens",
       "label": "Mouse Sensitivity",
       "group": "Controls",

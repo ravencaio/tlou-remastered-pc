@@ -2747,7 +2747,10 @@ def game_env(switches, base=None, overrides=None, folders=None):
     env["GOW3_QUARTER_DEPTH"] = "1" if switches.get("quarter_depth", True) else "0"
     env["GOW3_VOLUMETRIC_RAYS"] = "1" if switches.get("volumetric_rays", False) else "0"
     # The whole-game shader list (gow3_pc/shaders) translated at a cache's first start, ~3 min.
-    env["GOW3_SHADER_PREP"] = "1" if switches.get("shader_prep", False) else "0"
+    # This launcher's checkbox or shader_prep=1 in tlou.ini (RecompLauncher's setting, which
+    # writes only the settings file).
+    prep = switches.get("shader_prep", False) or read_ini().get("shader_prep") == "1"
+    env["GOW3_SHADER_PREP"] = "1" if prep else "0"
     env["GOW3_LOW_VRAM"] = {"on": "1", "off": "0"}.get(switches.get("low_vram", "auto"), "auto")
     if switches["background_shaders"]:
         # Draws are skipped while their pipeline compiles: it pauses less. It flashed white and
