@@ -1449,7 +1449,24 @@ namespace {
 // (GOW3_PRECOMPILE): a seed not seen before (the blob "seed-imported" names the last one) clears
 // its stamp. Copying the 30,000 files into the cache instead took 308 s (each new file is
 // scanned by the antivirus).
+std::function<bool(std::span<const u8>)> ProfileMatcher(const Shader::Profile& profile) {
+    return [profile](std::span<const u8> stored_bytes) {
+        Shader::Profile stored{};
+        if (stored_bytes.size() != sizeof(stored)) {
+            return false;
+        }
+        std::memcpy(&stored, stored_bytes.data(), sizeof(stored));
+        return stored == profile;
+    };
+}
+
 bool AttachSeedCache(const Shader::Profile& profile) {
+    // gow3 15 Dec 2026: the cache's own prepared packs first (PrepareShaders).
+    auto& prepared_db = Storage::DataBase::Instance();
+    if (const size_t packs = prepared_db.AttachPrepared(ProfileMatcher(profile))) {
+        std::printf("Shader preparation: %zu prepared pack(s) attached\n", packs);
+        std::fflush(stdout);
+    }
     const char* env = std::getenv("GOW3_SEED_CACHE");
     if (env && env[0] == '0' && !env[1]) {
         return false;
@@ -1465,14 +1482,7 @@ bool AttachSeedCache(const Shader::Profile& profile) {
     if (root.empty() || !std::filesystem::is_directory(root, error)) {
         return false;
     }
-    const auto matches = [&](std::span<const u8> stored_bytes) {
-        Shader::Profile stored{};
-        if (stored_bytes.size() != sizeof(stored)) {
-            return false;
-        }
-        std::memcpy(&stored, stored_bytes.data(), sizeof(stored));
-        return stored == profile;
-    };
+    const auto matches = ProfileMatcher(profile);
     const auto started = std::chrono::steady_clock::now();
     std::string id;
     std::filesystem::path attached;
@@ -2428,7 +2438,7 @@ void PipelineCache::ExportShaderList(const std::vector<VariantRecord::Inputs>& v
     std::fflush(stdout);
 }
 
-void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress) {
+void PipelineCache::PrepareShaders(const std::function<void(u32, u32, bool)>& progress) {
     // Opt-in since 7 Dec 2026 (GOW3_SHADER_PREP=1, a launcher option): the whole-game list takes
     // about 3 minutes at the first start.
     const char* env = std::getenv("GOW3_SHADER_PREP");
@@ -2501,6 +2511,13 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
         hashes.push_back(hash);
         total += u32(entries.size());
     }
+    // gow3 15 Dec 2026: the translations and their pipeline keys go into one pack in the cache
+    // folder (DataBase::BeginCapture) instead of ~60,000 loose files, which the cache's IO thread
+    // wrote for 29-40 s after the translations (Arc B580, Ryzen 7 9700X), the bar at 100% all the
+    // while. GOW3_PREP_PACK=0: loose files.
+    const char* pack_env = std::getenv("GOW3_PREP_PACK");
+    const bool packed =
+        !(pack_env && pack_env[0] == '0' && !pack_env[1]) && !hashes.empty() && db.BeginCapture();
     std::atomic<size_t> next{0};
     std::atomic<u32> done{0}, failed{0};
     std::mutex written_mutex;
@@ -2574,11 +2591,11 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
         workers.emplace_back(work);
     }
     if (!workers.empty()) {
-        progress(0, total);
+        progress(0, total, false);
     }
     while (done.load() < total) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        progress(done.load(), total);
+        progress(done.load(), total, false);
     }
     for (auto& worker : workers) {
         worker.join();
@@ -2598,7 +2615,25 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
         db.Save(Storage::BlobType::PipelineKey, name, std::vector<u8>{blob});
         ++keys;
     }
-    if (keys) {
+    // The pack written and attached ("Saving shaders to disk..." with its MiB); when it cannot
+    // be, nothing of this preparation is kept and the next start prepares again.
+    bool kept = true;
+    u64 pack_bytes = 0;
+    double pack_seconds = 0.0;
+    if (packed) {
+        const auto pack_started = std::chrono::steady_clock::now();
+        std::vector<u8> profile_bytes(sizeof(profile));
+        std::memcpy(profile_bytes.data(), &profile, sizeof(profile));
+        const auto pack_id = fmt::format("prepared:{}:{:016x}", path.filename().string(), id);
+        kept = db.EndCapture(profile_bytes, pack_id, [&](u64 written_bytes, u64 total_bytes) {
+            pack_bytes = total_bytes;
+            progress(u32(written_bytes >> 20), std::max(u32(total_bytes >> 20), 1u), true);
+        });
+        pack_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                                     pack_started)
+                           .count();
+    }
+    if (keys && kept) {
         // Their pipeline binaries are made by the precompile (StartPrecompile).
         db.Remove(Storage::BlobType::ShaderProfile, std::string{PrecompileStampName});
     }
@@ -2606,20 +2641,25 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
         db.Save(Storage::BlobType::ShaderProfile, "warmup-order",
                 std::vector<u8>{list.warmup_order});
     }
-    if (done.load() > failed.load() || hashes.empty()) {
+    if ((done.load() > failed.load() || hashes.empty()) && kept) {
         db.Save(Storage::BlobType::ShaderProfile, "shader-list", std::vector<u8>{stamp});
     }
     db.Flush(std::chrono::seconds(120));
-    if (done.load() > failed.load() || keys) {
+    if ((done.load() > failed.load() || keys) && kept) {
         cache_profile_checked = true; // the warm-up has a cache to load now
+    }
+    if (!kept) {
+        std::printf("Shader preparation: the prepared pack could not be written; the shaders "
+                    "compile when the game first uses them, and the next start prepares again\n");
     }
     std::printf("Shader preparation: %u variants of %zu shaders translated from the game files "
                 "(%u failed, %u already cached) and %u pipeline keys stored from %s in %.1f s "
-                "(translation %.1f s, %u threads)\n",
+                "(translation %.1f s, %u threads; %s %.1f MiB in %.1f s)\n",
                 done.load() - failed.load(), hashes.size(), failed.load(), cached, keys,
                 path.filename().string().c_str(),
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
-                translate_seconds, threads);
+                translate_seconds, threads, packed ? "one pack," : "loose files,",
+                pack_bytes / 1048576.0, pack_seconds);
     std::fflush(stdout);
 }
 

@@ -242,7 +242,9 @@ public:
     /// not prepared from the shipped shader list yet, translates its variants from the game's
     /// files into the cache and stores its pipeline keys. `progress(done, total)` is called
     /// from this thread while it works. Nothing to do: returns at once.
-    void PrepareShaders(const std::function<void(u32, u32)>& progress);
+    /// `progress(done, total, saving)`: variants translated, then (saving) the MiB of the
+    /// prepared pack written (DataBase::BeginCapture).
+    void PrepareShaders(const std::function<void(u32, u32, bool)>& progress);
 
 private:
     struct PrecompiledCompute;

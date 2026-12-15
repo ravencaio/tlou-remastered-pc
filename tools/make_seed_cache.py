@@ -29,6 +29,26 @@ import gow3_data  # noqa: E402
 KINDS = (".meta", ".spv", ".key")
 
 
+def read_pack_index(path, profile):
+    """{file name: (offset, size)} of a pack in the seed layout (a prepared-*.pack the runtime's
+    shader preparation wrote into the cache), or {} when it is not one of this profile."""
+    with path.open("rb") as pack:
+        if pack.read(8) != b"GOW3SEED":
+            return {}
+        version, profile_size = struct.unpack("<II", pack.read(8))
+        if version != 1 or pack.read(profile_size) != profile:
+            return {}
+        (id_size,) = struct.unpack("<I", pack.read(4))
+        pack.seek(id_size, 1)
+        (count,) = struct.unpack("<I", pack.read(4))
+        entries = {}
+        for _ in range(count):
+            (name_size,) = struct.unpack("<H", pack.read(2))
+            name = pack.read(name_size).decode("utf-8")
+            entries[name] = struct.unpack("<QQ", pack.read(16))
+        return entries
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--name", required=True, help="the pack's name (one per GPU shader profile)")
@@ -45,17 +65,35 @@ def main():
         sys.exit(f"No profile.bin in {cache}: not a shader cache")
     profile = profile_file.read_bytes()
 
-    files = sorted(f for f in cache.iterdir() if f.suffix in KINDS and f.is_file())
+    # {file name: (size, read)}: the loose files, then the prepared packs' blobs the folder lacks
+    # (the runtime reads them the same way).
+    blobs = {}
+    for f in sorted(cache.iterdir()):
+        if f.suffix in KINDS and f.is_file():
+            blobs[f.name] = (f.stat().st_size, f.read_bytes)
+    for pack in sorted(cache.glob("prepared-*.pack")):
+        entries = read_pack_index(pack, profile)
+        if not entries:
+            print(f"Skipped {pack.name}: not a pack of this cache's profile")
+        for name, (offset, size) in entries.items():
+            if name not in blobs and Path(name).suffix in KINDS:
+                def read(pack=pack, offset=offset, size=size):
+                    with pack.open("rb") as source:
+                        source.seek(offset)
+                        return source.read(size)
+                blobs[name] = (size, read)
     if (cache / "warmup-order.bin").is_file():
-        files.append(cache / "warmup-order.bin")
-    counts = {kind: sum(f.suffix == kind for f in files) for kind in KINDS}
+        order_file = cache / "warmup-order.bin"
+        blobs["warmup-order.bin"] = (order_file.stat().st_size, order_file.read_bytes)
+    files = list(blobs)
+    counts = {kind: sum(Path(name).suffix == kind for name in files) for kind in KINDS}
     stamp = datetime.datetime.now().isoformat(timespec="seconds")
     # The id tells the runtime a seed it has not seen (its pipelines are then precompiled).
     seed_id = (f"{args.name} {stamp}: {counts['.key']} pipelines, {counts['.meta']} shader "
                f"descriptions, {counts['.spv']} SPIR-V").encode("utf-8")
 
-    names = [f.name.encode("utf-8") for f in files]
-    sizes = [f.stat().st_size for f in files]
+    names = [name.encode("utf-8") for name in files]
+    sizes = [blobs[name][0] for name in files]
     header = (b"GOW3SEED" + struct.pack("<II", 1, len(profile)) + profile
               + struct.pack("<I", len(seed_id)) + seed_id + struct.pack("<I", len(files)))
     index_size = sum(2 + len(n) + 16 for n in names)
@@ -71,8 +109,8 @@ def main():
     with temp.open("wb") as out:
         out.write(header)
         out.write(index)
-        for file in files:
-            out.write(file.read_bytes())
+        for name in files:
+            out.write(blobs[name][1]())
     temp.replace(target)
     print(f"Seed {target}: {counts['.key']} pipelines, {counts['.meta']} metas, {counts['.spv']} "
           f"SPIR-V, {target.stat().st_size / 2**20:.1f} MiB")
