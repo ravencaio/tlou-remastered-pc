@@ -46,30 +46,44 @@ void Pipeline::BindResources(DescriptorWrites& set_writes,
             return;
         }
         // Writes and the infos they point to are laid out in the recording chunk, with the
-        // pointers already aimed at those copies: the command only carries a span.
-        size_t bytes = set_writes.size() * sizeof(vk::WriteDescriptorSet) + 64;
+        // pointers already aimed at those copies: the command only carries a span. One
+        // reservation and one array per kind of info (after DriveClub's #416), not one copy
+        // per write.
+        size_t num_buffers = 0, num_images = 0, num_views = 0;
         for (const auto& write : set_writes) {
-            bytes += write.descriptorCount *
-                         (sizeof(vk::DescriptorBufferInfo) + sizeof(vk::DescriptorImageInfo) +
-                          sizeof(vk::BufferView)) +
-                     32;
+            num_buffers += write.pBufferInfo ? write.descriptorCount : 0;
+            num_images += write.pImageInfo ? write.descriptorCount : 0;
+            num_views += write.pTexelBufferView ? write.descriptorCount : 0;
         }
-        scheduler.ReserveRecordData(bytes);
-        const auto writes = scheduler.RecordData(std::span<const vk::WriteDescriptorSet>{set_writes});
-        auto* patched = const_cast<vk::WriteDescriptorSet*>(writes.data());
-        for (size_t i = 0; i < writes.size(); ++i) {
+        scheduler.ReserveRecordData(set_writes.size() * sizeof(vk::WriteDescriptorSet) +
+                                    num_buffers * sizeof(vk::DescriptorBufferInfo) +
+                                    num_images * sizeof(vk::DescriptorImageInfo) +
+                                    num_views * sizeof(vk::BufferView) + 128);
+        auto* patched = scheduler.AllocateRecordArray<vk::WriteDescriptorSet>(set_writes.size());
+        std::memcpy(patched, set_writes.data(), set_writes.size() * sizeof(vk::WriteDescriptorSet));
+        auto* buffer_dst = scheduler.AllocateRecordArray<vk::DescriptorBufferInfo>(num_buffers);
+        auto* image_dst = scheduler.AllocateRecordArray<vk::DescriptorImageInfo>(num_images);
+        auto* view_dst = scheduler.AllocateRecordArray<vk::BufferView>(num_views);
+        for (size_t i = 0; i < set_writes.size(); ++i) {
             auto& write = patched[i];
+            const u32 count = write.descriptorCount;
             if (write.pBufferInfo) {
-                write.pBufferInfo = scheduler.RecordData(std::span{write.pBufferInfo, write.descriptorCount}).data();
+                std::memcpy(buffer_dst, write.pBufferInfo, count * sizeof(vk::DescriptorBufferInfo));
+                write.pBufferInfo = buffer_dst;
+                buffer_dst += count;
             }
             if (write.pImageInfo) {
-                write.pImageInfo = scheduler.RecordData(std::span{write.pImageInfo, write.descriptorCount}).data();
+                std::memcpy(image_dst, write.pImageInfo, count * sizeof(vk::DescriptorImageInfo));
+                write.pImageInfo = image_dst;
+                image_dst += count;
             }
             if (write.pTexelBufferView) {
-                write.pTexelBufferView =
-                    scheduler.RecordData(std::span{write.pTexelBufferView, write.descriptorCount}).data();
+                std::memcpy(view_dst, write.pTexelBufferView, count * sizeof(vk::BufferView));
+                write.pTexelBufferView = view_dst;
+                view_dst += count;
             }
         }
+        const std::span<const vk::WriteDescriptorSet> writes{patched, set_writes.size()};
         scheduler.Record([bind_point, layout, writes](vk::CommandBuffer cmdbuf) {
             cmdbuf.pushDescriptorSetKHR(bind_point, layout, 0, writes);
         });

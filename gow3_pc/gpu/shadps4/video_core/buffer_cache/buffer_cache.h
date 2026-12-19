@@ -602,6 +602,8 @@ private:
         }
     };
     IntervalList<Backing> resident_ranges;
+    /// Blocks EnsureResident found resident (block + 1; cleared when resident_ranges shrinks).
+    std::array<u64, 512> resident_block_cache{};
     std::unordered_map<u64, std::chrono::steady_clock::time_point> cpu_write_hot; ///< see IsCpuWriteHot
     /// gow3: page_writes and cpu_write_hot are swept every two seconds (SweepTracking).
     std::chrono::steady_clock::time_point last_tracking_sweep{};

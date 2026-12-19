@@ -24,6 +24,11 @@ Ported from SpartanPort (2026-11): e6c79a5fe constant-engine counter waits: no u
 After Supermedo's Uncharted port 20f1650 (bbport_wait.h): waits on atomics sleep through
   WaitOnAddress on Windows (shim/gow3_wait.h; draw pipe, bind helper, pending pipeline builds;
   GOW3_SLEEPING_WAITS=0 keeps std::atomic::wait, which libc++ on MinGW runs as a yield loop).
+After DriveClub's #416 (OverkillLabs3/driveclub-recomp ebcf9fd), CPU-side pieces only: barrier
+  tracker FindRange checks the root bit first; push-descriptor binds take their arrays from one
+  record allocation; texture-set key mixed without XXH3; last user-data snapshot remembered;
+  SharpFetch reads a whole V#/T# in one copy; resident-block memo in the buffer cache
+  (GOW3_RESIDENT_CACHE=0 off).
 Ported from BilalReloaded's Uncharted port 0.8.4 (ea7a110b1, 2026-11): shared_memory_bounds_pass.cpp
   (LDS accesses bounds-checked like the PS4, GOW3_LDS_BOUNDS) and the LDS size in a compute
   permutation's key (GOW3_LDS_SIZE_KEY); cached compute shaders carry a "GLDB" meta record.

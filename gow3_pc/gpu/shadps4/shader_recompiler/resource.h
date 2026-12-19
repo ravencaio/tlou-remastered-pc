@@ -4,6 +4,8 @@
 #pragma once
 
 #include <cstdlib>
+#include <cstring>
+#include <type_traits>
 
 #include "common/types.h"
 #include "shader_recompiler/ir/type.h"
@@ -38,6 +40,28 @@ struct SharpFetch {
     template <u32 num_dwords = N>
         requires(num_dwords <= N)
     constexpr bool Fetch(const u32* flatbuf, T* out) const {
+        // gow3 (after DriveClub's #416): a sharp read whole from consecutive flat buffer dwords
+        // is one copy.
+        if constexpr (num_dwords == 4 || num_dwords == 8) {
+            constexpr u8 full_mask = num_dwords == 8 ? u8{0xFF} : u8{0x0F};
+            const u64 base = offsets[0];
+            if (!std::is_constant_evaluated() && (load_mask & full_mask) == full_mask &&
+                base <= 0xFFF7ull) {
+                u64 lo;
+                std::memcpy(&lo, offsets.data(), sizeof(lo));
+                bool consecutive = lo == base * 0x0001000100010001ull + 0x0003000200010000ull;
+                if constexpr (num_dwords == 8) {
+                    u64 hi;
+                    std::memcpy(&hi, offsets.data() + 4, sizeof(hi));
+                    consecutive = consecutive &&
+                                  hi == base * 0x0001000100010001ull + 0x0007000600050004ull;
+                }
+                if (consecutive) {
+                    std::memcpy(out, flatbuf + base, num_dwords * sizeof(u32));
+                    return true;
+                }
+            }
+        }
         u8 mask = load_mask;
         for (u32 i = 0; i < num_dwords; i++) {
             if (offsets[i] == UNKNOWN_LOCATION) {

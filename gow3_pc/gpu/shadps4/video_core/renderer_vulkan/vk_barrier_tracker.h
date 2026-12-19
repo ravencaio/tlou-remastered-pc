@@ -98,7 +98,14 @@ public:
     ~BarrierTracker() = default;
 
     /// Checks whether there is a pending access of a given type
-    bool FindRange(const AddressRange& range, Access access_type) const;
+    /// gow3 (after DriveClub's #416): an empty root answers without the call.
+    bool FindRange(const AddressRange& range, Access access_type) const {
+        const u32 root_index = ComputeRootIndex(range, access_type);
+        if (!(root_mask_valid & (u64{1} << (root_index - 1)))) {
+            return false;
+        }
+        return FindNode(range, root_index) != 0;
+    }
 
     /// Inserts address range for a given access type
     void InsertRange(const AddressRange& range, Access access_type);

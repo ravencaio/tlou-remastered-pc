@@ -2317,6 +2317,7 @@ void Rasterizer::RunDrawPacket(void* context, const u8* data, u32 size) {
         in += AlignPacket((stage.ud_size + stage.flat_size) * sizeof(u32));
     }
     Shader::Info::num_ud_snapshots = packet.num_stages;
+    Shader::Info::last_ud_snapshot = nullptr;
     self.num_ring_stages = packet.num_stages;
     const AmdGpu::ComputeProgram* cs = nullptr;
     if (packet.kind == PacketKind::Dispatch || packet.kind == PacketKind::IndirectDispatch) {
@@ -2442,6 +2443,7 @@ void Rasterizer::RunDrawPacket(void* context, const u8* data, u32 size) {
         }
     }
     Shader::Info::num_ud_snapshots = 0;
+    Shader::Info::last_ud_snapshot = nullptr;
     self.num_ring_stages = 0;
     if (self.constant_ring) {
         self.constant_ring->Stamp(packet.ring_end);
@@ -7797,8 +7799,13 @@ bool Rasterizer::BindTexturesFromSet(const Shader::Info& stage, const PreparedSt
             return false;
         }
     }
-    u64 key = XXH3_64bits_withSeed(prepared->image_hashes, count * sizeof(u64),
-                                   reinterpret_cast<u64>(&stage));
+    // gow3 (after DriveClub's #416): a multiply-xor mix instead of XXH3; the slot still
+    // compares the stage, the count and every hash.
+    u64 key = reinterpret_cast<u64>(&stage) * 0x9E3779B97F4A7C15ull;
+    for (u32 i = 0; i < count; ++i) {
+        key = (key ^ prepared->image_hashes[i]) * 0xFF51AFD7ED558CCDull;
+        key ^= key >> 32;
+    }
     key |= 1; // 0 marks an empty slot
     auto& set = texture_sets[key % texture_sets.size()];
     slot = &set;

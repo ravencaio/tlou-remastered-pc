@@ -839,6 +839,16 @@ public:
         return {dst, data.size()};
     }
 
+    /// gow3 (after DriveClub's #416): uninitialized storage for `count` T in the current chunk,
+    /// after ReserveRecordData() made room for it (deferred recording only).
+    template <typename T>
+    T* AllocateRecordArray(size_t count) {
+        if (count == 0) {
+            return nullptr;
+        }
+        return static_cast<T*>(record_chunk->Allocate(count * sizeof(T), alignof(T)));
+    }
+
     /// Hands recorded commands to the recording thread. Called at points where no caller holds
     /// the raw command buffer (end of draws and dispatches); small batches are kept.
     void KickRecording(bool force = false);

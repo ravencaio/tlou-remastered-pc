@@ -5638,6 +5638,18 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
 }
 
 void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_block) {
+    // gow3 (after DriveClub's #416): one or two blocks found resident before answer from a
+    // direct-mapped table (cleared when resident_ranges loses blocks). GOW3_RESIDENT_CACHE=0: off.
+    static const bool cache_on = [] {
+        const char* env = std::getenv("GOW3_RESIDENT_CACHE");
+        return !(env && env[0] == '0');
+    }();
+    const bool small = cache_on && last_block - first_block <= 1;
+    if (small && resident_block_cache[first_block % resident_block_cache.size()] == first_block + 1 &&
+        resident_block_cache[last_block % resident_block_cache.size()] == last_block + 1) {
+        unbacked_blocks.clear();
+        return;
+    }
     u32 resident_blocks{};
     IntervalList bind_ranges;
     resident_ranges.ForEachGap(first_block, last_block + 1, [&](u64 start, u64 end) {
@@ -5647,6 +5659,10 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
 
     unbacked_blocks.clear();
     if (bind_ranges.Empty()) {
+        if (small) {
+            resident_block_cache[first_block % resident_block_cache.size()] = first_block + 1;
+            resident_block_cache[last_block % resident_block_cache.size()] = last_block + 1;
+        }
         return;
     }
     Gow3Stats::Timer timer{Gow3Stats::t_resident};
@@ -5942,6 +5958,7 @@ u64 BufferCache::ReleaseArenaBlocks(u64 first_block, u64 end_block) {
     if (pieces.empty()) {
         return 0;
     }
+    resident_block_cache.fill(0);
     resident_ranges.Remove(first_block, end_block, [this](const Backing& backing, u64 a, u64 b) {
         Backing part = backing;
         part.start = a;

@@ -205,10 +205,21 @@ struct Info : InfoPersistent {
     /// symbol at link time, 7 Dec 2026).
     static inline constinit thread_local UdSnapshot ud_snapshots[MaxUdSnapshots]{};
     static inline constinit thread_local u32 num_ud_snapshots = 0;
+    /// The snapshot found last (after DriveClub's #416: a draw's bindings ask for the same
+    /// stage many times in a row). Reset wherever the snapshots change.
+    static inline constinit thread_local const UdSnapshot* last_ud_snapshot = nullptr;
 
     const UdSnapshot* Snapshot() const noexcept {
-        for (u32 i = 0; i < num_ud_snapshots; ++i) {
+        const u32 count = num_ud_snapshots;
+        if (count == 0) {
+            return nullptr;
+        }
+        if (const UdSnapshot* last = last_ud_snapshot; last && last->info == this) {
+            return last;
+        }
+        for (u32 i = 0; i < count; ++i) {
             if (ud_snapshots[i].info == this) {
+                last_ud_snapshot = &ud_snapshots[i];
                 return &ud_snapshots[i];
             }
         }
