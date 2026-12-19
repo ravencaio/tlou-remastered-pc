@@ -21,6 +21,9 @@ Ported from SpartanPort (2026-11): e6c79a5fe constant-engine counter waits: no u
   read them are not used (TryPreparedPipeline, ResolveVertexBuffers; GOW3_STALE_VSHARP_CHECK=0).
   SpartanPort 19744538: a texture set is remembered only when no image was (un)registered while
   it was resolved (GOW3_TEXTURE_SET_STAMP_FIX=0).
+After Supermedo's Uncharted port 20f1650 (bbport_wait.h): waits on atomics sleep through
+  WaitOnAddress on Windows (shim/gow3_wait.h; draw pipe, bind helper, pending pipeline builds;
+  GOW3_SLEEPING_WAITS=0 keeps std::atomic::wait, which libc++ on MinGW runs as a yield loop).
 Ported from BilalReloaded's Uncharted port 0.8.4 (ea7a110b1, 2026-11): shared_memory_bounds_pass.cpp
   (LDS accesses bounds-checked like the PS4, GOW3_LDS_BOUNDS) and the LDS size in a compute
   permutation's key (GOW3_LDS_SIZE_KEY); cached compute shaders carry a "GLDB" meta record.
