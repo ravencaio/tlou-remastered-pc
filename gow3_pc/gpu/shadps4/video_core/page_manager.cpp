@@ -54,6 +54,65 @@ namespace VideoCore {
 constexpr size_t PM_PAGE_SIZE = 4_KB;
 constexpr size_t PM_PAGE_BITS = 12;
 
+// gow3 19 Dec 2026 (GOW3_FAULT_STATS=1): page protection changes every 5 s, by thread kind
+// (GPU-side threads or the game's) and direction (write access taken away or given back), with
+// their time; and how soon a write fault follows the page's last write protection (a page
+// written every frame costs a protection and a fault each frame).
+namespace ProtectStats {
+inline bool Enabled() {
+    static const bool on = [] {
+        const char* env = std::getenv("GOW3_FAULT_STATS");
+        return env && env[0] == '1';
+    }();
+    return on;
+}
+inline std::atomic<u64> calls[2][2]{}, pages[2][2]{}, ns[2][2]{};
+inline std::atomic<u64> refault[5]{};
+constexpr size_t StampSlots = 1 << 16;
+inline std::array<std::atomic<u64>, StampSlots> stamps{};
+inline u64 NowMs() {
+    return u64(std::chrono::duration_cast<std::chrono::milliseconds>(
+                   std::chrono::steady_clock::now().time_since_epoch())
+                   .count());
+}
+inline void Stamp(u64 page, u64 now_ms) {
+    stamps[(page * 0x9E3779B97F4A7C15ull) >> 48].store((page << 36) | (now_ms & ((1ull << 36) - 1)),
+                                                     std::memory_order_relaxed);
+}
+inline void NoteWriteFault(u64 page) {
+    const u64 value = stamps[(page * 0x9E3779B97F4A7C15ull) >> 48].load(std::memory_order_relaxed);
+    u32 bucket = 4;
+    if ((value >> 36) == (page & ((1ull << 28) - 1))) {
+        const u64 age = (NowMs() - (value & ((1ull << 36) - 1))) & ((1ull << 36) - 1);
+        bucket = age < 5 ? 0 : age < 35 ? 1 : age < 200 ? 2 : 3;
+    }
+    refault[bucket].fetch_add(1, std::memory_order_relaxed);
+}
+inline void Report() {
+    static std::atomic<u64> last{0};
+    const u64 now = NowMs();
+    u64 seen = last.load(std::memory_order_relaxed);
+    if (seen == 0) {
+        last.compare_exchange_strong(seen, now);
+        return;
+    }
+    if (now - seen < 5000 || !last.compare_exchange_strong(seen, now)) {
+        return;
+    }
+    const auto take = [](std::atomic<u64>& v) { return (unsigned long long)v.exchange(0); };
+    std::printf("Protection changes (5 s): GPU side: %llu write-protect (%llu pages, %.1f ms), %llu "
+                "unprotect (%llu pages, %.1f ms); game: %llu write-protect (%llu pages, %.1f ms), "
+                "%llu unprotect (%llu pages, %.1f ms); write faults after the page's write "
+                "protection: <5 ms %llu, <35 ms %llu, <200 ms %llu, later %llu, unknown %llu\n",
+                take(calls[1][1]), take(pages[1][1]), take(ns[1][1]) / 1e6, take(calls[1][0]),
+                take(pages[1][0]), take(ns[1][0]) / 1e6, take(calls[0][1]), take(pages[0][1]),
+                take(ns[0][1]) / 1e6, take(calls[0][0]), take(pages[0][0]), take(ns[0][0]) / 1e6,
+                take(refault[0]), take(refault[1]), take(refault[2]), take(refault[3]),
+                take(refault[4]));
+    std::fflush(stdout);
+}
+} // namespace ProtectStats
+
 struct PageManager::Impl {
     using PageState = VideoCore::PageState;
 
@@ -215,6 +274,9 @@ struct PageManager::Impl {
             rasterizer->ReleaseStuckPage(fault_page, Common::IsWriteError(context), is_gpu_thread);
         }
         if (Common::IsWriteError(context)) {
+            if (ProtectStats::Enabled()) {
+                ProtectStats::NoteWriteFault(addr >> PM_PAGE_BITS);
+            }
             Gow3Stats::Timer timer{Gow3Stats::t_write_faults};
             const u64 downloads = gow3_downloads;
             const auto start = std::chrono::steady_clock::now();
@@ -593,7 +655,29 @@ struct SignalImpl : public PageManager::Impl {
         auto& impl = memory->GetAddressSpace();
         ASSERT_MSG(perms != Core::MemoryPermission::Write,
                    "Attempted to protect region as write-only which is not a valid permission");
+        if (!ProtectStats::Enabled()) {
+            impl.Protect(address, size, perms);
+            return;
+        }
+        const auto start = std::chrono::steady_clock::now();
         impl.Protect(address, size, perms);
+        const u64 took = u64(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                 std::chrono::steady_clock::now() - start)
+                                 .count());
+        const int gpu = rasterizer->IsGpuSideThread() ? 1 : 0;
+        const int takes_write = True(perms & Core::MemoryPermission::Write) ? 0 : 1;
+        const u64 count = Common::DivCeil(size, PM_PAGE_SIZE);
+        ProtectStats::calls[gpu][takes_write].fetch_add(1, std::memory_order_relaxed);
+        ProtectStats::pages[gpu][takes_write].fetch_add(count, std::memory_order_relaxed);
+        ProtectStats::ns[gpu][takes_write].fetch_add(took, std::memory_order_relaxed);
+        if (takes_write) {
+            const u64 now = ProtectStats::NowMs();
+            const u64 first = address >> PM_PAGE_BITS;
+            for (u64 page = first; page < first + std::min<u64>(count, 64); ++page) {
+                ProtectStats::Stamp(page & ((1ull << 28) - 1), now);
+            }
+        }
+        ProtectStats::Report();
     }
 
 };

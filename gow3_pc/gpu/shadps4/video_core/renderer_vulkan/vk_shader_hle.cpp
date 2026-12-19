@@ -529,7 +529,7 @@ static bool ExecuteScalarCopyHLE(const Shader::Info& info, const AmdGpu::Compute
         return to_gpu("GPU-written source", src_addr, dst_addr, size);
     }
     // Uploads recorded before this dispatch read guest memory on the copy threads.
-    rasterizer.GetRuntime().GetScheduler().WaitHostCopies();
+    rasterizer.GetRuntime().GetScheduler().WaitHostCopiesOver(dst_addr, size);
     std::vector<u32> values(count, 0u);
     if (readable) {
         auto* memory = Core::Memory::Instance();

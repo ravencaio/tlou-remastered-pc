@@ -1331,8 +1331,40 @@ void RunOcclusionQuery(Vulkan::Rasterizer& rasterizer, const u8* data) {
     rasterizer.OcclusionQueryEvent(event.address, event.pairs);
 }
 
+// gow3 19 Dec 2026: end-of-shader labels on the draw recording thread are written by the Vulkan
+// recording thread after the copies queued before them, like end-of-pipe fences and compute
+// releases (SignalAfterHostCopies), instead of this thread waiting for those copies: in the
+// university ~190 labels a second waited ~85 us each, 1.6% of the thread. GOW3_EOS_RECORDER=0:
+// they wait here, as before.
+static bool EosOnRecorder() {
+    static const bool on = [] {
+        const char* env = std::getenv("GOW3_EOS_RECORDER");
+        return !(env && env[0] == '0');
+    }();
+    return on;
+}
+
 void RunEventWriteEos(Vulkan::Rasterizer& rasterizer, const u8* data) {
     const auto& event_eos = *reinterpret_cast<const PM4CmdEventWriteEos*>(data);
+    const auto write_label = [](void* address, u64 value, u32 num_bytes) {
+        auto* memory = Core::Memory::Instance();
+        Gow3WriteLog::Note(reinterpret_cast<u64>(address), &value, num_bytes, Gow3WriteLog::Fence);
+        if (!memory->TryWriteBacking(address, &value, num_bytes)) {
+            const Vulkan::GpuWriteSite site{5};
+            memcpy(address, &value, num_bytes);
+        }
+    };
+    if (event_eos.command == PM4CmdEventWriteEos::Command::SignalFence && EosOnRecorder() &&
+        Vulkan::DrawPipe::OnStageB() && !Gow3Toggle::Disabled(Gow3Toggle::RecorderFences)) {
+        rasterizer.ProcessDownloadImages();
+        rasterizer.NoteLabelAfterDma(2);
+        rasterizer.NoteLabelWrite(event_eos.Address<VAddr>(), 4);
+        NoteOvertake(rasterizer, "end-of-shader label (recorder)", event_eos.Address<VAddr>());
+        rasterizer.SignalAfterHostCopies([packet = event_eos, write_label] {
+            packet.SignalFence(write_label);
+        });
+        return;
+    }
     // Copies deferred to the recording thread precede writes the guest sees.
     rasterizer.WaitHostCopies();
     rasterizer.WaitDeferredSignals();
@@ -1340,14 +1372,7 @@ void RunEventWriteEos(Vulkan::Rasterizer& rasterizer, const u8* data) {
     rasterizer.NoteLabelAfterDma(2);
     rasterizer.NoteLabelWrite(event_eos.Address<VAddr>(), 4);
     NoteOvertake(rasterizer, "end-of-shader label", event_eos.Address<VAddr>());
-    event_eos.SignalFence([](void* address, u64 value, u32 num_bytes) {
-        auto* memory = Core::Memory::Instance();
-        Gow3WriteLog::Note(reinterpret_cast<u64>(address), &value, num_bytes, Gow3WriteLog::Fence);
-        if (!memory->TryWriteBacking(address, &value, num_bytes)) {
-            const Vulkan::GpuWriteSite site{5};
-            memcpy(address, &value, num_bytes);
-        }
-    });
+    event_eos.SignalFence(write_label);
     if (event_eos.command == PM4CmdEventWriteEos::Command::GdsStore) {
         ASSERT(event_eos.size == 1);
         rasterizer.Finish();

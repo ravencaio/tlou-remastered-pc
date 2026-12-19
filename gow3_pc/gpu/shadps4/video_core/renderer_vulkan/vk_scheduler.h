@@ -862,6 +862,13 @@ public:
     /// submission that reads them. Waits for all.
     void WaitHostCopies();
 
+    /// gow3 19 Dec 2026: before a guest write of [address, address + size) that the guest does
+    /// not see as a GPU signal (the scalar copy run on the CPU): waits for the recording
+    /// thread's copies only when one not yet done reads those bytes (a copy that read them later
+    /// would take the new values into an upload meant for earlier work); the copy threads as
+    /// WaitHostCopies. GOW3_RANGED_COPY_WAIT=0: WaitHostCopies.
+    void WaitHostCopiesOver(VAddr address, u64 size);
+
     /// gow3: advances before every guest-visible GPU write (WaitHostCopies, deferred signals):
     /// guest memory may change once the guest has seen one.
     u64 GuestWriteEpoch() const {
@@ -870,10 +877,13 @@ public:
 
     /// Runs `copy` on the recording thread in order with the commands (the thread spins for
     /// work anyway, so small copies cost no wakeup); WaitHostCopies() covers it.
+    /// `source`/`source_size`: the guest bytes the copy reads (WaitHostCopiesOver); unknown
+    /// by default (any range overlaps it).
     template <typename Func>
-    void RecordHostCopy(Func&& copy) {
-        Record([copy = std::forward<Func>(copy), this,
-                seq = ++host_copies_issued](vk::CommandBuffer) {
+    void RecordHostCopy(Func&& copy, VAddr source = 0, u64 source_size = ~u64{0}) {
+        const u64 seq = ++host_copies_issued;
+        host_copy_sources[seq % HostCopySourceSlots] = {source, source_size};
+        Record([copy = std::forward<Func>(copy), this, seq](vk::CommandBuffer) {
             copy();
             host_copies_done.store(seq, std::memory_order_release);
             WakeOrderWaiters();
@@ -1051,6 +1061,14 @@ private:
     bool direct_mode = false; ///< the command buffer is recorded on the caller's thread
     bool checkpoint_callers = false; ///< GOW3_GPU_CHECKPOINTS=2: marks CommandBuffer() callers
     u64 host_copies_issued = 0;
+    /// gow3 19 Dec 2026: guest bytes read by the recent recorder copies, by sequence number
+    /// (written and read by the thread that issues them).
+    struct HostCopySource {
+        VAddr address;
+        u64 size;
+    };
+    static constexpr u64 HostCopySourceSlots = 1024;
+    std::array<HostCopySource, HostCopySourceSlots> host_copy_sources{};
     /// gow3 26 Nov 2026: written by the recording thread after each host copy; own cache line.
     alignas(64) std::atomic<u64> host_copies_done{0};
     char host_copies_done_line[56]{};

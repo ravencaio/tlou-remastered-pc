@@ -463,6 +463,34 @@ void Scheduler::WaitHostCopies() {
     }
 }
 
+void Scheduler::WaitHostCopiesOver(VAddr address, u64 size) {
+    static const bool ranged = [] {
+        const char* env = std::getenv("GOW3_RANGED_COPY_WAIT");
+        return !(env && env[0] == '0');
+    }();
+    const u64 issued = host_copies_issued;
+    const u64 done = host_copies_done.load(std::memory_order_acquire);
+    bool overlap = !ranged || issued - done > HostCopySourceSlots;
+    for (u64 seq = done + 1; !overlap && seq <= issued; ++seq) {
+        const HostCopySource& source = host_copy_sources[seq % HostCopySourceSlots];
+        overlap = source.address < address + size && address < source.address + source.size;
+    }
+    if (overlap) {
+        WaitHostCopies();
+        return;
+    }
+    guest_write_epoch.fetch_add(1, std::memory_order_relaxed);
+    if (Gow3Copy::Idle()) {
+        return;
+    }
+    Gow3Stats::WaitTimer timer{Gow3Stats::copy_threads_wait_ns};
+    const auto start = std::chrono::steady_clock::now();
+    Gow3Copy::WaitAsync();
+    if (OrderWaitStatsEnabled()) {
+        NoteOrderWait(2, start);
+    }
+}
+
 void Scheduler::KickRecording(bool force) {
     if (!recording_threaded) {
         return;

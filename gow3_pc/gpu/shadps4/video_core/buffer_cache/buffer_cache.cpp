@@ -772,7 +772,7 @@ void BufferCache::RunGuestCopy(const Gow3Copy::Item& item) {
 // 127 s), so they stay on the recording thread.
 void BufferCache::SmallGuestCopy(const Gow3Copy::Item& item) {
     if (scheduler.IsRecordingDeferred() && !Gow3Toggle::Disabled(Gow3Toggle::PoolSmallCopies)) {
-        scheduler.RecordHostCopy([item] { item.run(item); });
+        scheduler.RecordHostCopy([item] { item.run(item); }, item.source, item.size);
         return;
     }
     Gow3Copy::QueueCopy(item);
