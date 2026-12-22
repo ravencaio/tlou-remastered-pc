@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <condition_variable>
 #include <mutex>
 #include <memory>
 #include <thread>
@@ -845,6 +846,7 @@ std::string StoredBinaryName(u64 pgm_hash, size_t perm_idx);
 // written in the title menu, appear.
 namespace StoredIndex {
 std::mutex mutex;
+std::condition_variable listed_cv; // the first list is ready
 std::shared_ptr<const std::unordered_set<u64>> names;
 std::atomic<bool> listing{false};
 std::chrono::steady_clock::time_point listed{};
@@ -876,6 +878,7 @@ std::shared_ptr<const std::unordered_set<u64>> Get() {
                 names = std::move(list);
                 listed = std::chrono::steady_clock::now();
             }
+            listed_cv.notify_all();
             ++generation;
             listing = false;
             if (first) {
@@ -888,6 +891,26 @@ std::shared_ptr<const std::unordered_set<u64>> Get() {
         }).detach();
     }
     return current;
+}
+
+/// The first list, waiting up to 2 s for a listing that is running (it takes 0.4-0.7 s for
+/// ~21,000 metas): the first frames after the shader preparation looked their programs up
+/// before it ended, and translated them though stored. Later lookups find the list at once.
+std::shared_ptr<const std::unordered_set<u64>> WaitForFirst() {
+    const auto start = std::chrono::steady_clock::now();
+    std::unique_lock lock{mutex};
+    if (!names && listing) {
+        listed_cv.wait_for(lock, std::chrono::seconds(2), [] { return names != nullptr; });
+        static std::atomic<bool> reported{false};
+        if (!reported.exchange(true)) {
+            std::printf("Stored shaders: waited %.0f ms for the first listing\n",
+                        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
+                                                                  start)
+                            .count());
+            std::fflush(stdout);
+        }
+    }
+    return names;
 }
 } // namespace StoredIndex
 
@@ -985,7 +1008,10 @@ Program* PipelineCache::LoadStoredPermutations(u64 hash, Program* program) {
         !Storage::DataBase::Instance().ConcurrentReads() || IsCrowdedShader(hash)) {
         return program;
     }
-    const auto stored = StoredIndex::Get();
+    auto stored = StoredIndex::Get();
+    if (!stored) {
+        stored = StoredIndex::WaitForFirst();
+    }
     if (!stored) {
         ++StoredIndex::early_lookups;
         return program; // not listed yet: asked again on the next lookup
