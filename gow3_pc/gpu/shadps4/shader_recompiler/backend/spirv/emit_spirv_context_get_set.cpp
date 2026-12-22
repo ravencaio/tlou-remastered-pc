@@ -264,8 +264,17 @@ Id EmitGetAttributeU32(EmitContext& ctx, IR::Attribute attr, u32 comp) {
     switch (attr) {
     case IR::Attribute::VertexId:
         return ctx.OpLoad(ctx.U32[1], ctx.vertex_index);
-    case IR::Attribute::InstanceId:
-        return ctx.OpLoad(ctx.U32[1], ctx.instance_id);
+    case IR::Attribute::InstanceId: {
+        const Id id = ctx.OpLoad(ctx.U32[1], ctx.instance_id);
+        if (comp == 0) {
+            return id;
+        }
+        // gow3 22 Dec 2026: VGPR 1 / 2 of a vertex shader, the instance id over step rate 0 / 1
+        // (0 for a rate of 0; translate.cpp).
+        const u32 rate = comp == 1 ? ctx.runtime_info.sw.vs.step_rate_0
+                                   : ctx.runtime_info.sw.vs.step_rate_1;
+        return rate != 0 ? ctx.OpUDiv(ctx.U32[1], id, ctx.ConstU32(rate)) : ctx.u32_zero_value;
+    }
     case IR::Attribute::BaseVertex:
         return ctx.OpLoad(ctx.U32[1], ctx.base_vertex);
     case IR::Attribute::BaseInstance:

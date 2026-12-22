@@ -70,6 +70,9 @@ struct Program {
     std::shared_ptr<AsyncShaderCompilation> pending;
     bool compilation_failed = false;
     std::vector<Shader::StageSpecialization> failed_permutations;
+    /// gow3 21 Dec 2026: the shader cache was asked for permutations past `modules`
+    /// (PipelineCache::LoadStoredPermutations); asked once per program.
+    bool store_checked = false;
 
     Program() = default;
     Program(Shader::HwStage stage, Shader::SwStage l_stage, Shader::ShaderParams params)
@@ -171,6 +174,10 @@ public:
     bool LoadComputePipeline(Serialization::Archive& ar);
     bool LoadGraphicsPipeline(Serialization::Archive& ar);
     bool LoadPipelineStage(Serialization::Archive& ar, size_t stage);
+    /// gow3 21 Dec 2026: the stored permutations of `hash` from index `program->modules.size()`
+    /// on (all of them for a new program, created here: null when none is stored). Shaders the
+    /// warm-up did not load were translated again although the cache held them.
+    Program* LoadStoredPermutations(u64 hash, Program* program);
 
     const GraphicsPipeline* GetGraphicsPipeline(const DrawIndirectParams params = {},
                                                 const PreparedDraw* prepared = nullptr);

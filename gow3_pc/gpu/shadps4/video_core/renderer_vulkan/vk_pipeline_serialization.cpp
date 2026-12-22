@@ -70,6 +70,23 @@ static constexpr u32 UniformBarriersMagic = 0x33425547u;
 /// translated with the cube gradients (Shader::Optimization::CubeGradientsOn), "GCG1". Such
 /// shaders cached without the record compile again once; the others load as before.
 static constexpr u32 CubeGradientsMagic = 0x31474347u;
+/// gow3 22 Dec 2026: starts the record of whether a vertex shader was translated reading the
+/// strides of the buffers it indexes while it runs (Shader::RuntimeVertexStrides), "GVST". A
+/// vertex shader with a V# read from memory, cached the other way (or before the record),
+/// compiles again; its specialization would not match the code otherwise.
+static constexpr u32 RuntimeStridesMagic = 0x54535647u;
+/// gow3 22 Dec 2026: starts the record of which instance step rates a vertex shader reads
+/// (Shader::Info::step_rate_reads), "GVSR". Metas without it count as reading both.
+static constexpr u32 StepRateReadsMagic = 0x52535647u;
+
+static bool HasStrideDword(const Shader::Info& info) {
+    for (const auto& desc : info.buffers) {
+        if (desc.StrideDword() != 0) {
+            return true;
+        }
+    }
+    return false;
+}
 
 /// The record's value: 0 off, else the version of the cube sampling (2: gradients and the
 /// coordinates kept off the face borders; 3: cube views where Shader::SampledAsCube, else 2).
@@ -879,6 +896,11 @@ bool BinaryMatchesMeta(const std::vector<u32>& spv, u64 binary_hash, u64 pgm_has
     return matches;
 }
 
+/// The stored binary's name, for PipelineCache::LoadStoredPermutations (vk_pipeline_cache.cpp).
+std::string StoredBinaryName(u64 pgm_hash, size_t perm_idx) {
+    return Serialization::ShaderBinaryName(pgm_hash, perm_idx);
+}
+
 /// gow3 12 Nov 2026 (render_size_literals.h, #5/#66): whether this cached shader was translated
 /// from code the game had written another render size into. Its meta records that size; a meta
 /// of an earlier build has no record and its binary is searched for another size's literals
@@ -1036,6 +1058,14 @@ void RegisterShaderMeta(const Shader::Info& info,
         tail.Write(Serialization::UniformBarriersMagic);
         tail.Write(static_cast<u8>(Shader::Optimization::UniformBarriersOn()));
     }
+    // RuntimeVertexStrides: whether a vertex shader reads its strides while it runs.
+    if (info.hw_stage == Shader::HwStage::Vertex) {
+        Serialization::Writer tail{ar};
+        tail.Write(Serialization::RuntimeStridesMagic);
+        tail.Write(static_cast<u8>(Shader::RuntimeVertexStrides()));
+        tail.Write(Serialization::StepRateReadsMagic);
+        tail.Write(info.step_rate_reads);
+    }
     // gow3 6 Dec 2026 (GOW3_VARIANT_RECORD): the translation inputs, after every other record
     // (earlier builds stop at it).
     if (inputs) {
@@ -1106,9 +1136,10 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
     // anything else ends them.
     bool has_tail = false, has_dma_record = false, has_uniform_record = false;
     u8 eligible = 0, applied = 1, dma_at_compile = 0, lds_bounds = 0, uniform_barriers = 0;
-    u8 cube_gradients = 0;
+    u8 cube_gradients = 0, runtime_strides = 0;
     info.render_size_record = false;
     info.render_size_literals = 0;
+    info.step_rate_reads = 3;
     while (ar.Remaining() >= sizeof(u32)) {
         Serialization::Reader tail{ar};
         u32 magic{};
@@ -1127,6 +1158,10 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
             has_uniform_record = true;
         } else if (magic == Serialization::CubeGradientsMagic && ar.Remaining() >= sizeof(u8)) {
             tail.Read(cube_gradients);
+        } else if (magic == Serialization::RuntimeStridesMagic && ar.Remaining() >= sizeof(u8)) {
+            tail.Read(runtime_strides);
+        } else if (magic == Serialization::StepRateReadsMagic && ar.Remaining() >= sizeof(u8)) {
+            tail.Read(info.step_rate_reads);
         } else if (magic == Serialization::RenderSizeMagic && ar.Remaining() >= sizeof(u32)) {
             tail.Read(info.render_size_literals);
             info.render_size_record = true;
@@ -1146,6 +1181,13 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
     // the other way (or before them: no record) compiles again.
     if (Serialization::ReadsCubeMap(info, spec) &&
         cube_gradients != Serialization::CubeGradientsRecord()) {
+        return refuse(__LINE__);
+    }
+    // gow3 22 Dec 2026: a vertex shader with a V# read from memory, translated with the strides
+    // read the other way (Shader::RuntimeVertexStrides; before the record: in the code),
+    // compiles again.
+    if (info.hw_stage == Shader::HwStage::Vertex && Serialization::HasStrideDword(info) &&
+        (runtime_strides != 0) != Shader::RuntimeVertexStrides()) {
         return refuse(__LINE__);
     }
     // A shader translated under the other direct memory access setting compiles again, either way.
@@ -1198,6 +1240,17 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
     // before that hold the original, and this small shader compiles in no time.
     if (info.pgm_hash == 0x2288df23) {
         return refuse(__LINE__);
+    }
+    // gow3 22 Dec 2026: a vertex shader numbered after its fragment shader (before
+    // Info::EnterStage): the pipelines now place it elsewhere. A start the rule leaves as it is
+    // was valid under both.
+    {
+        auto placed = spec.start;
+        info.EnterStage(placed);
+        if (placed.unified != spec.start.unified || placed.buffer != spec.start.buffer ||
+            placed.user_data != spec.start.user_data) {
+            return refuse(__LINE__);
+        }
     }
 
     fetch_shader_data = spec.fetch_shader_data;

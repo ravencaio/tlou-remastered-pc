@@ -29,11 +29,15 @@ struct BufferSpecialization {
     u32 num_format : 4;
     u32 index_stride : 2;
     u32 element_size : 2;
+    /// gow3 22 Dec 2026: the shader reads the stride while it runs (RuntimeVertexStrides);
+    /// `stride` is then 0. A bit that was spare (zero in specializations cached before).
+    u32 runtime_stride : 1;
     AmdGpu::CompMapping dst_select{};
     AmdGpu::NumberConversion num_conversion{};
 
     bool operator==(const BufferSpecialization& other) const {
-        return stride == other.stride && is_formatted == other.is_formatted &&
+        return stride == other.stride && runtime_stride == other.runtime_stride &&
+               is_formatted == other.is_formatted &&
                swizzle_enable == other.swizzle_enable &&
                (!is_formatted ||
                 (data_format == other.data_format && num_format == other.num_format &&
@@ -113,10 +117,17 @@ struct StageSpecialization {
                              spec.dst_select = sharp.DstSelect();
                          });
         }
+        if (info_.sw_stage == SwStage::Vertex) {
+            IgnoreUnusedStepRates();
+        }
         u32 binding{};
         ForEachSharp(binding, buffers, info->buffers,
-                     [](auto& spec, const auto& desc, AmdGpu::Buffer sharp) {
-                         spec.stride = sharp.GetStride();
+                     [this](auto& spec, const auto& desc, AmdGpu::Buffer sharp) {
+                         if (desc.RuntimeStrideDword(info->hw_stage) != 0) {
+                             spec.runtime_stride = 1;
+                         } else {
+                             spec.stride = sharp.GetStride();
+                         }
                          spec.is_formatted = desc.is_formatted;
                          spec.swizzle_enable = sharp.swizzle_enable;
                          if (spec.is_formatted) {
@@ -185,6 +196,40 @@ struct StageSpecialization {
             }
             bitset.set(binding++);
             func(spec, desc, sharp);
+        }
+    }
+
+    /// gow3 22 Dec 2026 (native renderer plan, N1; GOW3_TRIM_STEP_RATES=0: off): instance step
+    /// rates a vertex shader does not use are left out of its specialization. The game leaves
+    /// the step rate registers as an earlier instanced draw set them, so a shader that never
+    /// reads them became a new variant for each value left behind (16 of the 193 variants
+    /// translated during play at the university, 5 of the 16 on the walk route, 21 Dec 2026).
+    /// A shader reads them as VGPRs 1 and 2 (the instance id divided by each rate, translate.cpp;
+    /// whether it does, after dead code elimination: Info::step_rate_reads), and a fetch shader
+    /// attribute stepping at a rate makes that rate part of the pipeline's vertex input state
+    /// (without dynamic vertex input it comes from runtime_info).
+    void IgnoreUnusedStepRates() {
+        if (!Info::TrimStepRates()) {
+            return;
+        }
+        bool uses_0 = false;
+        bool uses_1 = false;
+        if (runtime_info.hw_stage != HwStage::Local) {
+            uses_0 = runtime_info.props.num_input_vgprs > 0 && (info->step_rate_reads & 1) != 0;
+            uses_1 = runtime_info.props.num_input_vgprs > 1 && (info->step_rate_reads & 2) != 0;
+        }
+        if (fetch_shader_data) {
+            using InstanceIdType = Gcn::VertexAttribute::InstanceIdType;
+            for (const auto& attrib : fetch_shader_data->attributes) {
+                uses_0 |= attrib.GetStepRate() == InstanceIdType::OverStepRate0;
+                uses_1 |= attrib.GetStepRate() == InstanceIdType::OverStepRate1;
+            }
+        }
+        if (!uses_0) {
+            runtime_info.sw.vs.step_rate_0 = 0;
+        }
+        if (!uses_1) {
+            runtime_info.sw.vs.step_rate_1 = 0;
         }
     }
 

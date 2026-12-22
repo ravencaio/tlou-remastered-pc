@@ -151,6 +151,20 @@ inline bool IsGarbageEffectBuffer(u64 pgm_hash, const AmdGpu::Buffer& buffer) {
     return mapped >= (u64{1} << 30) || (mapped != size && buffer.num_records < 0xFFFF0000u);
 }
 
+/// gow3 22 Dec 2026 (native renderer plan, N1; GOW3_RUNTIME_STRIDES=0: off): a vertex shader
+/// reads the stride of a buffer it indexes (MUBUF/MTBUF idxen) from the buffer's V# in the flat
+/// buffer while it runs, instead of having it written into its code. With the stride in the
+/// code it was part of the specialization, and every vertex layout a shader met was a
+/// translation of its own: 49 of the 193 variants translated during play at the university and
+/// 8 of the 16 on the walk route (21 Dec 2026).
+inline bool RuntimeVertexStrides() {
+    static const bool on = [] {
+        const char* env = std::getenv("GOW3_RUNTIME_STRIDES");
+        return !(env && env[0] == '0');
+    }();
+    return on;
+}
+
 struct BufferResource {
     SharpFetch<AmdGpu::Buffer> sharp_fetch{};
     IR::Type used_types{};
@@ -170,6 +184,23 @@ struct BufferResource {
 
     bool IsSpecial() const noexcept {
         return buffer_type != BufferType::Guest;
+    }
+
+    /// gow3 22 Dec 2026: the flat buffer dword that holds dword 1 of the V# (base address high
+    /// bits, stride, swizzle bits) when the V# is read from memory there; 0 when that dword is
+    /// written into the shader's code.
+    u32 StrideDword() const noexcept {
+        if (buffer_type != BufferType::Guest || !(sharp_fetch.load_mask & 2)) {
+            return 0;
+        }
+        const u32 dword = sharp_fetch.offsets[1];
+        return dword == UNKNOWN_LOCATION ? 0 : dword;
+    }
+
+    /// StrideDword for a buffer whose stride the shader reads while it runs (RuntimeVertexStrides);
+    /// 0: the stride is written into the code and is part of the specialization.
+    u32 RuntimeStrideDword(HwStage stage) const noexcept {
+        return stage == HwStage::Vertex && RuntimeVertexStrides() ? StrideDword() : 0;
     }
 
     /// gow3: declared and bound as a uniform buffer (FlatbufUniform, ConstBufferUniform).

@@ -571,7 +571,8 @@ void PatchGlobalDataShareAccess(IR::Inst& inst, Info& info, Descriptors& descrip
 }
 
 IR::U32 CalculateBufferAddress(IR::IREmitter& ir, const IR::Inst& inst, const Info& info,
-                               const AmdGpu::Buffer& buffer, u32 stride) {
+                               const AmdGpu::Buffer& buffer, u32 stride, u32 stride_dword = 0,
+                               u32 dword1_mask = 0) {
     const auto inst_info = inst.Flags<IR::BufferInstInfo>();
     const u32 inst_offset = inst_info.inst_offset.Value();
     const auto is_inst_typed = inst_info.inst_data_fmt != AmdGpu::DataFormat::FormatInvalid;
@@ -582,10 +583,28 @@ IR::U32 CalculateBufferAddress(IR::IREmitter& ir, const IR::Inst& inst, const In
     const u32 mask = (1 << shift) - 1;
     const IR::U32 soffset = IR::GetBufferSOffsetArg(&inst);
 
+    // gow3 22 Dec 2026 (RuntimeVertexStrides): an indexed access takes the stride from dword 1
+    // of the V# in the flat buffer (bits 16-29), as the game wrote it for this draw, with the
+    // bits a post-op ORs into that dword (BufferResource::GetSharp).
+    const bool runtime_stride = stride_dword != 0 && inst_info.index_enable;
+    IR::U32 stride_value;
+    if (runtime_stride) {
+        IR::U32 dword1 = ir.ReadConst(ir.CompositeConstruct(ir.Imm32(0U), ir.Imm32(0U)),
+                                      ir.Imm32(0U));
+        dword1.Inst()->SetFlags<u32>(stride_dword);
+        if (dword1_mask != 0) {
+            dword1 = IR::U32{ir.BitwiseOr(dword1, ir.Imm32(dword1_mask))};
+        }
+        stride_value = ir.BitFieldExtract(dword1, ir.Imm32(16U), ir.Imm32(14U));
+    } else {
+        stride_value = ir.Imm32(stride);
+    }
+
     // If address calculation is of the form "index * const_stride + offset" with offset constant
     // and both const_stride and offset are divisible with the element size, apply shift directly.
-    if (inst_info.index_enable && !inst_info.voffset_enable && soffset.IsImmediate() &&
-        !buffer.swizzle_enable && !buffer.add_tid_enable && (stride & mask) == 0) {
+    if (!runtime_stride && inst_info.index_enable && !inst_info.voffset_enable &&
+        soffset.IsImmediate() && !buffer.swizzle_enable && !buffer.add_tid_enable &&
+        (stride & mask) == 0) {
         const u32 total_offset = soffset.U32() + inst_offset;
         if ((total_offset & mask) == 0) {
             // buffer_offset = index * (const_stride >> shift) + (offset >> shift)
@@ -618,7 +637,7 @@ IR::U32 CalculateBufferAddress(IR::IREmitter& ir, const IR::Inst& inst, const In
         const IR::U32 voffset = IR::GetBufferVOffsetArg(&inst);
         offset = ir.IAdd(offset, voffset);
     }
-    const IR::U32 const_stride = ir.Imm32(stride);
+    const IR::U32 const_stride = stride_value;
     IR::U32 buffer_offset;
     if (buffer.swizzle_enable) {
         const IR::U32 const_index_stride = ir.Imm32(buffer.GetIndexStride());
@@ -751,7 +770,11 @@ void PatchBufferArgs(IR::Inst& inst, Info& info) {
 
     IR::IREmitter ir{*inst.GetParent(), IR::Block::InstructionList::s_iterator_to(inst)};
     inst.SetArg(IR::LoadBufferArgs::Address,
-                CalculateBufferAddress(ir, inst, info, buffer, buffer.stride));
+                CalculateBufferAddress(
+                    ir, inst, info, buffer, buffer.stride, buffer_res.RuntimeStrideDword(info.hw_stage),
+                    buffer_res.post_op == SharpFetchPostOp::BitwiseOrDw1WithImm
+                        ? buffer_res.post_op_dw1_mask
+                        : 0));
 }
 
 IR::Value FixCubeCoords(IR::IREmitter& ir, const AmdGpu::Image& image, const IR::Value& x,

@@ -172,6 +172,10 @@ struct Info : InfoPersistent {
     /// no record).
     u32 render_size_literals{};
     bool render_size_record{};
+    /// gow3 22 Dec 2026 (StageSpecialization::IgnoreUnusedStepRates): bit 0 / bit 1: a vertex
+    /// shader reads VGPR 1 / 2 (the instance id over step rate 0 / 1). Set by
+    /// CollectShaderInfoPass; for a cached shader, read from its meta. 3 (both) when unknown.
+    u8 step_rate_reads = 3;
     bool uses_fp16{};
     bool uses_fp64{};
     bool uses_pack_10_11_11{};
@@ -274,6 +278,55 @@ struct Info : InfoPersistent {
             ASSERT(bnd.user_data < NUM_USER_DATA_REGS && index < NUM_USER_DATA_REGS);
             mask &= ~(1U << index);
             push.ud_regs[bnd.user_data++] = ud[index];
+        }
+    }
+
+    /// gow3 22 Dec 2026 (native renderer plan, N1; GOW3_TRIM_STEP_RATES=0: off): instance step
+    /// rates a vertex shader does not use stay out of its specialization
+    /// (StageSpecialization::IgnoreUnusedStepRates, step_rate_reads).
+    static bool TrimStepRates() {
+        static const bool on = [] {
+            const char* env = std::getenv("GOW3_TRIM_STEP_RATES");
+            return !(env && env[0] == '0');
+        }();
+        return on;
+    }
+
+    /// gow3 22 Dec 2026 (native renderer plan, N1; GOW3_FIXED_VS_BINDINGS=0: off): where a
+    /// vertex shader's resources start. The fragment shader is numbered first and the vertex
+    /// shader after it, so one vertex shader paired with fragment shaders of different resource
+    /// counts was another module each time (137 of the 193 variants translated while playing on
+    /// two routes). A vertex stage with no stage after it (VS + FS pipelines) now starts its
+    /// descriptors at VertexBindingStart and its buffer offsets and user data registers at the
+    /// end of their push constant arrays, which depends on the shader alone; only a fragment
+    /// shader using more than that pushes it further, as before. Every walker of the stages
+    /// (pipeline cache, descriptor set layout, rasterizer, variant replay) calls this first.
+    static u32 VertexBindingStart() {
+        static const u32 start = [] {
+            const char* env = std::getenv("GOW3_VS_BINDING_START");
+            return env && *env ? u32(std::strtoul(env, nullptr, 10)) : 48u;
+        }();
+        return start;
+    }
+    static bool FixedVertexBindings() {
+        static const bool on = [] {
+            const char* env = std::getenv("GOW3_FIXED_VS_BINDINGS");
+            return !(env && env[0] == '0');
+        }();
+        return on;
+    }
+    void EnterStage(Backend::Bindings& bnd) const {
+        if (hw_stage != HwStage::Vertex || !FixedVertexBindings()) {
+            return;
+        }
+        bnd.unified = std::max(bnd.unified, VertexBindingStart());
+        const u32 num_buffers = static_cast<u32>(buffers.size());
+        if (num_buffers <= NUM_BUFFERS) {
+            bnd.buffer = std::max(bnd.buffer, NUM_BUFFERS - num_buffers);
+        }
+        const u32 num_regs = ud_mask.NumRegs();
+        if (num_regs <= NUM_USER_DATA_REGS) {
+            bnd.user_data = std::max(bnd.user_data, NUM_USER_DATA_REGS - num_regs);
         }
     }
 

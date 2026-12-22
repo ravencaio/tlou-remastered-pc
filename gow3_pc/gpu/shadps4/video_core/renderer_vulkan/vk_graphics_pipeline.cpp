@@ -590,6 +590,11 @@ void GraphicsPipeline::BuildDescSetLayout(bool preloading) {
         if (!stage) {
             continue;
         }
+        {
+            Shader::Backend::Bindings start{.unified = binding};
+            stage->EnterStage(start);
+            binding = start.unified;
+        }
         const auto stage_bit = LogicalStageToStageBit[u32(stage->sw_stage)];
         for (const auto& buffer : stage->buffers) {
             const auto sharp =
@@ -622,7 +627,13 @@ void GraphicsPipeline::BuildDescSetLayout(bool preloading) {
             });
         }
     }
-    uses_push_descriptors = binding < instance.MaxPushDescriptors();
+    // gow3 22 Dec 2026: the limit counts descriptors, not binding numbers (a vertex shader's
+    // start at 48, Info::EnterStage, leaves a gap).
+    u32 num_descriptors = 0;
+    for (const auto& b : bindings) {
+        num_descriptors += b.descriptorCount;
+    }
+    uses_push_descriptors = num_descriptors < instance.MaxPushDescriptors();
     const auto flags = uses_push_descriptors
                            ? vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR
                            : vk::DescriptorSetLayoutCreateFlagBits{};

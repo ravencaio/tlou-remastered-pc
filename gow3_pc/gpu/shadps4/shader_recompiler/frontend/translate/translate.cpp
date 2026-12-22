@@ -130,6 +130,19 @@ void Translator::EmitPrologue(IR::Block* first_block) {
             if (runtime_info.props.num_input_vgprs > 1) {
                 ++dst_vreg;
             }
+        } else if (Info::TrimStepRates()) {
+            // gow3 22 Dec 2026: v1 / v2 (instance ID over step rate 0 / 1) as components 1 / 2
+            // of InstanceId (EmitGetAttributeU32), so CollectShaderInfoPass sees whether the
+            // shader reads them (Info::step_rate_reads). A VGPR not set up here counts as read:
+            // whether the code reads it is not known.
+            info.step_rate_reads = u8((runtime_info.props.num_input_vgprs > 0 ? 0 : 1) |
+                                      (runtime_info.props.num_input_vgprs > 1 ? 0 : 2));
+            if (runtime_info.props.num_input_vgprs > 0) {
+                ir.SetVectorReg(dst_vreg++, ir.GetAttributeU32(IR::Attribute::InstanceId, 1));
+            }
+            if (runtime_info.props.num_input_vgprs > 1) {
+                ir.SetVectorReg(dst_vreg++, ir.GetAttributeU32(IR::Attribute::InstanceId, 2));
+            }
         } else {
             // v1: instance ID, step rate 0
             if (runtime_info.props.num_input_vgprs > 0) {

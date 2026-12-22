@@ -157,11 +157,15 @@ std::vector<u32> Replay(const Inputs& in, const Shader::Profile& profile, const 
         } release_pools{*pools};
         auto ir = Shader::TranslateProgram(in.code, *pools, info, runtime, profile);
         auto binding = in.binding;
+        // Records hold the running bindings (lists made before 22 Dec 2026 for every
+        // permutation): placed as the shader cache places them (Info::EnterStage).
+        info.EnterStage(binding);
+        const auto start = binding;
         replayed = Shader::Backend::SPIRV::EmitSPIRV(profile, runtime, ir, binding);
         if (out) {
             // As the shader cache makes it after a translation: the runtime info the translation
             // left, the bindings it started from (vk_pipeline_cache.cpp QueueShader).
-            out->spec.emplace(info, runtime, profile, in.binding);
+            out->spec.emplace(info, runtime, profile, start);
         }
         if (Shader::g_replay_guest_reads != 0) {
             error = "read guest memory";

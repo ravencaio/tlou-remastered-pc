@@ -179,6 +179,15 @@ void CollectShaderInfoPass(IR::Program& program, const Profile& profile) {
         }
     }
 
+    // gow3 22 Dec 2026 (StageSpecialization::IgnoreUnusedStepRates): whether the vertex shader
+    // reads VGPR 1 / 2, the instance id over each step rate, once dead code is gone (the
+    // translation set the bits of the VGPRs it did not set up, translate.cpp).
+    if (Info::TrimStepRates() && info.sw_stage == SwStage::Vertex &&
+        info.hw_stage != HwStage::Local) {
+        info.step_rate_reads |= u8((info.loads.Get(IR::Attribute::InstanceId, 1) ? 1 : 0) |
+                                   (info.loads.Get(IR::Attribute::InstanceId, 2) ? 2 : 0));
+    }
+
     // gow3 10 Nov 2026 (from SuperMedo 031baf5; WorkgroupSplitFactors in runtime_info.h): workgroups
     // whose threads share nothing may run as smaller ones. Any shared memory access (also a
     // shared atomic), workgroup barrier, LDS turned into a storage buffer, wave64 scratch or

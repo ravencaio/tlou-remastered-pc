@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <memory>
+#include <thread>
 #include <new>
 #include <ranges>
 #include <string>
@@ -17,6 +19,7 @@
 
 #include "common/elf_info.h"
 #include "common/hash.h"
+#include "common/serdes.h"
 #include "common/thread.h"
 #include "common/io_file.h"
 #include "common/path_util.h"
@@ -825,6 +828,390 @@ struct CompileTimer {
 };
 } // namespace
 
+// vk_pipeline_serialization.cpp
+bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
+                    std::optional<Shader::Gcn::FetchShaderData>& fetch_shader_data,
+                    Shader::StageSpecialization& spec, size_t& perm_idx, u64& binary_hash,
+                    VariantRecord::Inputs* inputs, bool* has_inputs, int* refused_at);
+bool BinaryMatchesMeta(const std::vector<u32>& spv, u64 binary_hash, u64 pgm_hash, size_t perm_idx);
+bool StaleRenderSize(const Shader::Info& info, const std::vector<u32>& spv);
+bool IsCrowdedShader(u64 pgm_hash);
+std::string StoredBinaryName(u64 pgm_hash, size_t perm_idx);
+
+// gow3 22 Dec 2026: the shader metas the cache holds, listed off the GPU thread. Asking the disk
+// for the next permutation of every program met while a level loaded (one failed open each, on
+// the GPU thread, with the disk busy streaming) stalled the walking route's load for 20 s (the
+// game's frame watchdog HALT). Listed again every 30 s, so the shader preparation's metas,
+// written in the title menu, appear.
+namespace StoredIndex {
+std::mutex mutex;
+std::shared_ptr<const std::unordered_set<u64>> names;
+std::atomic<bool> listing{false};
+std::chrono::steady_clock::time_point listed{};
+
+/// The current list (null until the first listing ends); starts a new listing when it is old.
+std::shared_ptr<const std::unordered_set<u64>> Get() {
+    std::shared_ptr<const std::unordered_set<u64>> current;
+    bool stale;
+    {
+        std::scoped_lock lock{mutex};
+        current = names;
+        stale = !current || std::chrono::steady_clock::now() - listed > std::chrono::seconds(30);
+    }
+    if (stale && !listing.exchange(true)) {
+        std::thread([] {
+            auto list = std::make_shared<std::unordered_set<u64>>();
+            Storage::DataBase::Instance().ForEachBlobName(
+                Storage::BlobType::ShaderMeta, [&](const std::string& name) {
+                    list->insert(std::strtoull(name.c_str(), nullptr, 16));
+                });
+            {
+                std::scoped_lock lock{mutex};
+                names = std::move(list);
+                listed = std::chrono::steady_clock::now();
+            }
+            listing = false;
+        }).detach();
+    }
+    return current;
+}
+} // namespace StoredIndex
+
+Program* PipelineCache::LoadStoredPermutations(u64 hash, Program* program) {
+    static const bool enabled = [] {
+        const char* env = std::getenv("GOW3_STORED_SHADERS");
+        return !(env && env[0] == '0');
+    }();
+    if (!enabled || !Storage::DataBase::Instance().IsOpened() ||
+        !Storage::DataBase::Instance().ConcurrentReads() || IsCrowdedShader(hash)) {
+        return program;
+    }
+    const auto stored = StoredIndex::Get();
+    if (!stored) {
+        return program; // not listed yet: asked again on the next lookup
+    }
+    if (program) {
+        if (program->store_checked) {
+            return program;
+        }
+        program->store_checked = true;
+    }
+    std::unique_ptr<Program> fresh;
+    Program* target = program;
+    size_t loaded = 0;
+    for (size_t perm = program ? program->modules.size() : 0; perm < 1024; ++perm) {
+        if (!stored->contains(HashCombine(hash, u64(perm)))) {
+            break;
+        }
+        std::vector<u8> blob;
+        Storage::DataBase::Instance().Load(Storage::BlobType::ShaderMeta,
+                                           fmt::format("{:#018x}", HashCombine(hash, u64(perm))), blob);
+        if (blob.empty()) {
+            break;
+        }
+        auto candidate = std::make_unique<Program>();
+        Shader::StageSpecialization spec{};
+        spec.info = &candidate->info;
+        std::optional<Shader::Gcn::FetchShaderData> fetch;
+        size_t perm_idx{};
+        u64 binary_hash{};
+        try {
+            Serialization::Archive ar{std::move(blob)};
+            if (!LoadShaderMeta(ar, candidate->info, fetch, spec, perm_idx, binary_hash, nullptr, nullptr, nullptr) ||
+                perm_idx != perm || candidate->info.pgm_hash != hash) {
+                break;
+            }
+        } catch (...) {
+            break;
+        }
+        std::vector<u32> spv;
+        Storage::DataBase::Instance().Load(Storage::BlobType::ShaderBinary,
+                                           StoredBinaryName(hash, perm), spv);
+        if (spv.empty() || !BinaryMatchesMeta(spv, binary_hash, hash, perm) ||
+            StaleRenderSize(candidate->info, spv)) {
+            break;
+        }
+        if (!target) {
+            fresh = std::move(candidate);
+            target = fresh.get();
+            target->store_checked = true;
+            spec.info = &target->info;
+        } else {
+            spec.info = &target->info;
+        }
+        const auto module =
+            CompileSPV(VolumetricLight::ModuleCode(target->info, spv), instance.GetDevice());
+        {
+            std::unique_lock lock{programs_mutex};
+            target->AddPermut(module, std::move(spec));
+        }
+        ++loaded;
+    }
+    static std::atomic<u64> programs{0}, permutations{0};
+    static std::atomic<s64> last_report{0};
+    if (loaded) {
+        programs += fresh ? 1 : 0;
+        permutations += loaded;
+        const s64 now = std::chrono::duration_cast<std::chrono::seconds>(
+                            std::chrono::steady_clock::now().time_since_epoch())
+                            .count();
+        if (s64 last = last_report.load(); now - last >= 5 && last_report.compare_exchange_strong(last, now)) {
+            std::printf("Stored shaders: %llu programs and %llu permutations loaded from the cache "
+                        "instead of translated (GOW3_STORED_SHADERS=0: off)\n",
+                        static_cast<unsigned long long>(programs.exchange(0)),
+                        static_cast<unsigned long long>(permutations.exchange(0)));
+            std::fflush(stdout);
+        }
+    }
+    if (fresh) {
+        Program* raw = fresh.get();
+        std::unique_lock lock{programs_mutex};
+        program_cache.emplace(hash, std::move(fresh));
+        return raw;
+    }
+    return program;
+}
+
+// gow3 21 Dec 2026 (native renderer plan, N1): for a variant translated while playing, the
+// specialization fields that differ from the closest variant the program already has. Says which
+// runtime state the shader list failed to record. GOW3_VARIANT_DIFF=1 (off by default): one line
+// per variant, "Variant diff <hash>/<new> vs /<closest> of <n>: <fields>".
+namespace VariantDiff {
+bool On() {
+    static const bool on = [] {
+        const char* env = std::getenv("GOW3_VARIANT_DIFF");
+        return env && env[0] == '1';
+    }();
+    return on;
+}
+
+void Fields(const Shader::StageSpecialization& a, const Shader::StageSpecialization& b,
+            std::vector<std::string>& out) {
+    const auto add = [&](std::string name) { out.push_back(std::move(name)); };
+#define GOW3_CMP(expr, name) if (!((a.expr) == (b.expr))) add(name)
+    const auto& ra = a.runtime_info;
+    const auto& rb = b.runtime_info;
+    GOW3_CMP(runtime_info.props.fp_denorm_mode32, "props.denorm32");
+    GOW3_CMP(runtime_info.props.fp_denorm_mode16_64, "props.denorm16_64");
+    GOW3_CMP(runtime_info.props.fp_round_mode32, "props.round32");
+    GOW3_CMP(runtime_info.props.fp_round_mode16_64, "props.round16_64");
+    GOW3_CMP(runtime_info.props.num_user_data, "props.num_user_data");
+    GOW3_CMP(runtime_info.props.num_input_vgprs, "props.num_input_vgprs");
+    GOW3_CMP(runtime_info.props.num_allocated_vgprs, "props.num_allocated_vgprs");
+    if (ra.sw_stage == Shader::SwStage::Vertex) {
+        GOW3_CMP(runtime_info.sw.vs.step_rate_0, "sw.vs.step_rate_0");
+        GOW3_CMP(runtime_info.sw.vs.step_rate_1, "sw.vs.step_rate_1");
+        GOW3_CMP(runtime_info.sw.vs.vertex_sgpr_offset, "sw.vs.vertex_sgpr_offset");
+        GOW3_CMP(runtime_info.sw.vs.instance_sgpr_offset, "sw.vs.instance_sgpr_offset");
+        GOW3_CMP(runtime_info.sw.vs.tess_emulated_primitive, "sw.vs.tess_emulated");
+        if (ra.sw.vs.step_rate_0 != rb.sw.vs.step_rate_0 ||
+            ra.sw.vs.step_rate_1 != rb.sw.vs.step_rate_1) {
+            // What makes the rates part of the key (StageSpecialization::IgnoreUnusedStepRates).
+            u32 fetch_rates = 0;
+            if (a.fetch_shader_data) {
+                using InstanceIdType = Shader::Gcn::VertexAttribute::InstanceIdType;
+                for (const auto& attrib : a.fetch_shader_data->attributes) {
+                    fetch_rates |= attrib.GetStepRate() == InstanceIdType::OverStepRate0   ? 1u
+                                   : attrib.GetStepRate() == InstanceIdType::OverStepRate1 ? 2u
+                                                                                           : 0u;
+                }
+            }
+            add(fmt::format("(rates {}/{} vs {}/{}, input vgprs {}, fetch rates {})",
+                            ra.sw.vs.step_rate_0, ra.sw.vs.step_rate_1, rb.sw.vs.step_rate_0,
+                            rb.sw.vs.step_rate_1, ra.props.num_input_vgprs, fetch_rates));
+        }
+    } else if (!ra.HasSameSwInfo(rb.sw)) {
+        add("sw.other");
+    }
+    switch (ra.hw_stage) {
+    case Shader::HwStage::Vertex:
+        GOW3_CMP(runtime_info.hw.vs.num_outputs, "vs.num_outputs");
+        GOW3_CMP(runtime_info.hw.vs.outputs, "vs.outputs");
+        GOW3_CMP(runtime_info.hw.vs.emulate_depth_negative_one_to_one, "vs.depth_minus_one");
+        GOW3_CMP(runtime_info.hw.vs.clip_disable, "vs.clip_disable");
+        GOW3_CMP(runtime_info.hw.vs.user_clip_plane_mask, "vs.user_clip_planes");
+        GOW3_CMP(runtime_info.hw.vs.motion_vectors, "vs.motion_vectors");
+        break;
+    case Shader::HwStage::Fragment: {
+        const auto& fa = ra.hw.fs;
+        const auto& fb = rb.hw.fs;
+        GOW3_CMP(runtime_info.hw.fs.en_flags, "fs.en_flags");
+        GOW3_CMP(runtime_info.hw.fs.addr_flags, "fs.addr_flags");
+        GOW3_CMP(runtime_info.hw.fs.num_inputs, "fs.num_inputs");
+        for (u32 i = 0; i < std::min(fa.num_inputs, fb.num_inputs) && i < fa.inputs.size(); ++i) {
+            if (!(fa.inputs[i] == fb.inputs[i])) {
+                add(fmt::format("fs.inputs[{}]", i));
+            }
+        }
+        for (u32 i = 0; i < fa.color_buffers.size(); ++i) {
+            const auto& ca = fa.color_buffers[i];
+            const auto& cb = fb.color_buffers[i];
+            if (ca.data_format != cb.data_format) add(fmt::format("fs.color[{}].data_format", i));
+            if (ca.num_format != cb.num_format) add(fmt::format("fs.color[{}].num_format", i));
+            if (ca.num_conversion != cb.num_conversion) add(fmt::format("fs.color[{}].num_conversion", i));
+            if (ca.export_format != cb.export_format) add(fmt::format("fs.color[{}].export_format", i));
+            if (!(ca.swizzle == cb.swizzle)) add(fmt::format("fs.color[{}].swizzle", i));
+            if (ca.blend_self_scale != cb.blend_self_scale) add(fmt::format("fs.color[{}].self_scale", i));
+        }
+        GOW3_CMP(runtime_info.hw.fs.z_export_format, "fs.z_export");
+        GOW3_CMP(runtime_info.hw.fs.num_samples, "fs.num_samples");
+        GOW3_CMP(runtime_info.hw.fs.mrtz_mask, "fs.mrtz_mask");
+        GOW3_CMP(runtime_info.hw.fs.front_face_all_bits, "fs.front_face_all_bits");
+        GOW3_CMP(runtime_info.hw.fs.dual_source_blending, "fs.dual_source");
+        GOW3_CMP(runtime_info.hw.fs.clip_distance_emulation, "fs.clip_distance");
+        GOW3_CMP(runtime_info.hw.fs.motion_vectors, "fs.motion_vectors");
+        break;
+    }
+    case Shader::HwStage::Compute:
+        if (!ra.HasSameHwInfo(rb.hw)) {
+            GOW3_CMP(runtime_info.hw.cs.workgroup_size, "cs.workgroup_size");
+            GOW3_CMP(runtime_info.hw.cs.tgid_enable, "cs.tgid_enable");
+            GOW3_CMP(runtime_info.hw.cs.indirect, "cs.indirect");
+            GOW3_CMP(runtime_info.hw.cs.shared_memory_size, "cs.shared_memory_size");
+        }
+        break;
+    default:
+        if (!ra.HasSameHwInfo(rb.hw)) {
+            add("hw.other");
+        }
+        break;
+    }
+    GOW3_CMP(fetch_shader_data, "fetch_shader");
+    GOW3_CMP(fmasks, "fmasks");
+#undef GOW3_CMP
+    for (size_t i = 0; i < std::min(a.vs_attribs.size(), b.vs_attribs.size()); ++i) {
+        const auto& x = a.vs_attribs[i];
+        const auto& y = b.vs_attribs[i];
+        if (x.divisor != y.divisor) add(fmt::format("attrib[{}].divisor", i));
+        if (x.num_class != y.num_class) add(fmt::format("attrib[{}].num_class", i));
+        if (!(x.dst_select == y.dst_select)) add(fmt::format("attrib[{}].dst_select", i));
+    }
+    if (a.vs_attribs.size() != b.vs_attribs.size()) {
+        add("attrib.count");
+    }
+    if (a.bitset.none() && b.bitset.none()) {
+        return; // as StageSpecialization::operator==
+    }
+    if (!(a.start == b.start)) {
+        add("start_bindings");
+    }
+    if (a.bitset != b.bitset) {
+        add("bound_set");
+    }
+    u32 binding = 0;
+    for (size_t i = 0; i < a.buffers.size() && i < b.buffers.size(); ++i) {
+        if (b.bitset[binding++] && a.buffers[i] != b.buffers[i]) {
+            const auto& x = a.buffers[i];
+            const auto& y = b.buffers[i];
+            if (x.stride != y.stride) add(fmt::format("buffer[{}].stride", i));
+            if (x.runtime_stride != y.runtime_stride) add(fmt::format("buffer[{}].runtime_stride", i));
+            if (x.is_formatted != y.is_formatted) add(fmt::format("buffer[{}].formatted", i));
+            if (x.swizzle_enable != y.swizzle_enable) add(fmt::format("buffer[{}].swizzle_enable", i));
+            if (x.is_formatted && (x.data_format != y.data_format || x.num_format != y.num_format))
+                add(fmt::format("buffer[{}].format", i));
+            if (x.is_formatted && !(x.dst_select == y.dst_select)) add(fmt::format("buffer[{}].dst_select", i));
+            if (x.is_formatted && x.num_conversion != y.num_conversion) add(fmt::format("buffer[{}].num_conversion", i));
+            if (x.swizzle_enable && (x.index_stride != y.index_stride || x.element_size != y.element_size))
+                add(fmt::format("buffer[{}].swizzle", i));
+        }
+    }
+    binding = u32(a.buffers.size());
+    for (size_t i = 0; i < a.images.size() && i < b.images.size(); ++i) {
+        if (b.bitset[binding++] && !(a.images[i] == b.images[i])) {
+            const auto& x = a.images[i];
+            const auto& y = b.images[i];
+            if (x.type != y.type) add(fmt::format("image[{}].type", i));
+            if (x.is_integer != y.is_integer) add(fmt::format("image[{}].integer", i));
+            if (x.is_storage != y.is_storage) add(fmt::format("image[{}].storage", i));
+            if (x.is_cube != y.is_cube) add(fmt::format("image[{}].cube", i));
+            if (x.is_srgb != y.is_srgb) add(fmt::format("image[{}].srgb", i));
+            if (!(x.dst_select == y.dst_select)) add(fmt::format("image[{}].dst_select", i));
+            if (x.num_conversion != y.num_conversion) add(fmt::format("image[{}].num_conversion", i));
+            if (x.num_bindings != y.num_bindings) add(fmt::format("image[{}].num_bindings", i));
+        }
+    }
+    for (size_t i = 0; i < a.samplers.size() && i < b.samplers.size(); ++i) {
+        if (!(a.samplers[i] == b.samplers[i])) {
+            add(fmt::format("sampler[{}].{}", i,
+                            a.samplers[i].force_degamma != b.samplers[i].force_degamma
+                                ? "degamma"
+                                : "unnormalized"));
+        }
+    }
+}
+
+void Note(u64 hash, const Program& program, const Shader::StageSpecialization& spec) {
+    if (!On() || program.modules.empty()) {
+        return;
+    }
+    std::vector<std::string> best, fields;
+    size_t best_idx = 0;
+    for (size_t i = 0; i < program.modules.size(); ++i) {
+        if (!program.modules[i].spec.Valid()) {
+            continue;
+        }
+        fields.clear();
+        Fields(spec, program.modules[i].spec, fields);
+        if (best.empty() || fields.size() < best.size()) {
+            best = fields;
+            best_idx = i;
+        }
+    }
+    std::string list;
+    for (const auto& f : best) {
+        list += list.empty() ? f : " " + f;
+    }
+    std::printf("Variant diff %016llx/%zu %s vs /%zu of %zu: %s\n",
+                static_cast<unsigned long long>(hash), program.modules.size(),
+                fmt::format("{}", spec.runtime_info.hw_stage).c_str(), best_idx,
+                program.modules.size(), list.empty() ? "(no field differs)" : list.c_str());
+}
+} // namespace VariantDiff
+
+// gow3 21 Dec 2026 (native renderer plan, step N1): shaders translated while the game runs, not
+// taken from the cache (prepared or left by earlier runs). The goal is none. Reported every 5 s
+// with ReportCompilerStats: new programs and new variants, the first ones by hash.
+namespace RuntimeTranslations {
+std::atomic<u32> window[4]; // graphics program, graphics variant, compute program, compute variant
+std::atomic<u64> total[4];
+std::mutex names_mutex;
+std::vector<std::string> names; // this window's first ones
+void Note(u64 hash, bool compute, size_t permutation, const char* path) {
+    const u32 kind = (compute ? 2u : 0u) + (permutation != 0 ? 1u : 0u);
+    ++window[kind];
+    ++total[kind];
+    std::scoped_lock lock{names_mutex};
+    if (names.size() < 8) {
+        names.push_back(fmt::format("{:016x}/{} {}", hash, permutation, path));
+    }
+}
+void Report() {
+    u32 w[4];
+    bool any = false;
+    for (u32 i = 0; i < 4; ++i) {
+        w[i] = window[i].exchange(0);
+        any |= w[i] != 0;
+    }
+    if (!any) {
+        return;
+    }
+    std::string list;
+    {
+        std::scoped_lock lock{names_mutex};
+        for (const auto& name : names) {
+            list += " " + name;
+        }
+        names.clear();
+    }
+    std::printf("Runtime translations (5 s): graphics %u new + %u variants, compute %u new + %u "
+                "variants; in all %llu/%llu/%llu/%llu; first:%s\n",
+                w[0], w[1], w[2], w[3], static_cast<unsigned long long>(total[0].load()),
+                static_cast<unsigned long long>(total[1].load()),
+                static_cast<unsigned long long>(total[2].load()),
+                static_cast<unsigned long long>(total[3].load()), list.c_str());
+}
+} // namespace RuntimeTranslations
+
 bool PipelineCache::QueueShader(Program& program, HwStage stage, SwStage l_stage,
                                  const Shader::ShaderParams& params,
                                  Shader::RuntimeInfo runtime_info,
@@ -876,9 +1263,17 @@ bool PipelineCache::QueueShader(Program& program, HwStage stage, SwStage l_stage
                 build->info, build->code, build->runtime, binding, build->permutation));
         }
         // gow3: the GPU thread waits until all guest reads and specialization are captured.
+        RuntimeTranslations::Note(build->info.pgm_hash, build->info.hw_stage == Shader::HwStage::Compute,
+                                  build->permutation, "async");
         build->ir.emplace(Shader::TranslateProgram(build->code, *build->pools, build->info,
                                                    build->runtime, profile));
-        build->spec = Shader::StageSpecialization(build->info, build->runtime, profile, binding);
+        if (build->initial) {
+            // The caller could not place a program it had not translated (Info::EnterStage);
+            // a later permutation comes placed from the program's info.
+            build->info.EnterStage(build->binding);
+        }
+        build->spec = Shader::StageSpecialization(build->info, build->runtime, profile,
+                                                  build->binding);
         build->fetch.Capture(build->info);
         if (build->record) {
             VariantRecord::End(*build->record, build->info, &build->fetch);
@@ -1091,6 +1486,7 @@ void PipelineCache::SeedWorkerCaches() {
 }
 
 void PipelineCache::ReportCompilerStats() {
+    RuntimeTranslations::Report();
     if (compiler) {
         std::printf("Compiler stats: capture queue %zu, compile queue %zu; queue waits: capture "
                     "%.1f ms, compile %.1f ms; pools retained %zu, reused %u\n",
@@ -1270,6 +1666,7 @@ void PipelineCache::RunPrecompile(PrecompiledCompute& job) {
             job.record = std::make_unique<VariantRecord::Inputs>(VariantRecord::Begin(
                 job.program->info, params.code, runtime_info, start, 0));
         }
+        RuntimeTranslations::Note(job.hash, true, 0, "precompile");
         job.ir.emplace(Shader::TranslateProgram(params.code, *job.pools, job.program->info,
                                                 runtime_info, profile));
         if (job.record) {
@@ -2265,9 +2662,13 @@ vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::Runtim
     if (VariantRecord::RecordOn()) {
         record = VariantRecord::Begin(info, code, runtime_info, binding, perm_idx);
     }
+    RuntimeTranslations::Note(info.pgm_hash, info.hw_stage == Shader::HwStage::Compute, perm_idx, "sync");
     const auto ir_program = Shader::TranslateProgram(code, pools, info, runtime_info, profile);
     if (record) {
         VariantRecord::End(*record, info, nullptr);
+    }
+    if (perm_idx == 0) {
+        info.EnterStage(binding); // a new program (later permutations come placed)
     }
     auto spv = Shader::Backend::SPIRV::EmitSPIRV(profile, runtime_info, ir_program, binding);
     if (record && VariantRecord::VerifyOn()) {
@@ -2342,6 +2743,7 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
         }
         runtime_fault_recover = &recover;
         info.RefreshFlatBuf();
+        info.EnterStage(binding);
         auto spec = Shader::StageSpecialization(info, runtime_info, profile, binding);
         runtime_fault_recover = nullptr;
         const auto it = std::ranges::find(program->modules, spec, &Program::Module::spec);
@@ -2389,6 +2791,9 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
     if (it_pgm == program_cache.end() && hw_stage == HwStage::Compute && TakePrecompiled(params.hash)) {
         it_pgm = program_cache.find(params.hash);
     }
+    if (it_pgm == program_cache.end() && LoadStoredPermutations(params.hash, nullptr)) {
+        it_pgm = program_cache.find(params.hash);
+    }
     if (it_pgm == program_cache.end()) {
         auto new_program = std::make_unique<Program>(hw_stage, sw_stage, params);
         if (compile_async) {
@@ -2410,6 +2815,7 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
                         hw_stage == HwStage::Compute ? "a compute" : "a graphics",
                         static_cast<unsigned long long>(params.hash));
         }
+        new_program->info.EnterStage(start); // as CompileModule placed it
         auto spec = Shader::StageSpecialization(new_program->info, runtime_info, profile, start);
         const auto perm_hash = HashCombine(params.hash, 0);
 
@@ -2444,6 +2850,7 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
     info.pgm_base = params.Base(); // Needs to be actualized for inline cbuffer address fixup
     info.user_data = params.user_data;
     info.RefreshFlatBuf();
+    info.EnterStage(binding);
     auto spec = Shader::StageSpecialization(info, runtime_info, profile, binding);
 
     size_t perm_idx = program->modules.size();
@@ -2459,11 +2866,25 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
     if (it != program->modules.end()) {
         program->last_used = std::distance(program->modules.begin(), it);
     }
+    if (it == program->modules.end() && !program->pending && !program->store_checked) {
+        // Permutations the warm-up did not load may be stored.
+        const size_t before = program->modules.size();
+        LoadStoredPermutations(params.hash, program.get());
+        if (program->modules.size() != before) {
+            it = std::ranges::find(program->modules, spec, &Program::Module::spec);
+            if (it != program->modules.end()) {
+                program->last_used = std::distance(program->modules.begin(), it);
+            }
+            perm_idx = program->modules.size();
+            perm_hash = HashCombine(params.hash, perm_idx);
+        }
+    }
     if (it == program->modules.end()) {
         if (program->pending || std::ranges::find(program->failed_permutations, spec) !=
                                     program->failed_permutations.end()) {
             return {};
         }
+        VariantDiff::Note(params.hash, *program, spec);
         if (compile_async) {
             QueueShader(*program, hw_stage, sw_stage, params, runtime_info, binding, perm_idx, false,
                         std::move(spec));
