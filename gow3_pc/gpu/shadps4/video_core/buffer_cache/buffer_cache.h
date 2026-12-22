@@ -292,8 +292,11 @@ public:
     /// them (the guest refills the buffer; see Rasterizer::ReadBackEopResults).
     /// gow3: `never_protect`: the pages stay accessible whatever the readback mode (results
     /// the guest reads only after a fence written when they land).
+    /// `gates_fences` false: end-of-pipe fences recorded after it do not wait for it
+    /// (Rasterizer::ReadBackEopResults, GOW3_LATE_RESULTS).
     void DownloadRangesAsync(std::span<const std::pair<VAddr, u64>> ranges, bool protect = false,
-                             bool yield_to_cpu = false, bool never_protect = false);
+                             bool yield_to_cpu = false, bool never_protect = false,
+                             bool gates_fences = true);
 
     /// gow3 diagnostics (GOW3_CLOTH_PEEK=1): copies the GPU's data of [address, size) into a
     /// staging buffer (guest memory untouched); PollPeeks scans finished copies for exploded
@@ -847,6 +850,7 @@ private:
         bool watching = false; ///< `watched` is read-protected (from the first poll after submission)
         bool yield_to_cpu = false; ///< see DownloadRangesAsync
         bool open = false; ///< gow3: never protected (fence-gated results), in open_readback_ranges
+        bool gates_fences = true; ///< gow3: fences wait for it (DeferUntilLastReadback)
         /// gow3: run once the data is in guest memory (fence labels of ray-cast batches). A
         /// signal with a label releases it (deferred_values) just before running.
         struct LandedSignal {
@@ -913,8 +917,8 @@ public:
     /// keeps feeding the GPU meanwhile (GOW3_LAND_ON_GUEST).
     [[nodiscard]] u64 WatchingTick(VAddr page) const;
 
-    /// gow3: runs `fn` (GPU thread) when the newest pending readback has landed in guest memory;
-    /// false when no readback is pending. Ray-cast batches' end-of-pipe fences: the guest reads
+    /// gow3: runs `fn` (GPU thread) when the newest pending readback that fences wait for (or that
+    /// earlier ones already wait for) has landed in guest memory; false when there is none. Ray-cast batches' end-of-pipe fences: the guest reads
     /// the results once it sees the fence, so the fence is written after them (as on the console,
     /// where the GPU writes both in order), not when the command is recorded.
     bool DeferUntilLastReadback(std::function<void()> fn, VAddr label, u64 value = 0, u32 bytes = 0);

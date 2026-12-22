@@ -4756,7 +4756,40 @@ void Rasterizer::ReportRaycastDiag() {
     }
 }
 
+// gow3 19 Dec 2026: the last fences of a frame, and its flip behind them, waited for two readbacks
+// recorded just before them: a 2 KiB block of GPU values and a 4-byte image, 7-9 ms of a ~27 ms
+// frame on a GTX 1050 Ti at 1080p. The game starts its next frame on those fences, with one frame
+// in flight, so the GPU ran dry meanwhile (~14%) and frames came in pairs (17 and 35 ms). The block
+// is read-protected until it lands and the image is read one frame old anyway: their fences no
+// longer wait. GOW3_LATE_RESULTS=0: they do, as before.
+static bool LateResults() {
+    static const bool enabled = [] {
+        const char* env = std::getenv("GOW3_LATE_RESULTS");
+        return !(env && env[0] == '0');
+    }();
+    return enabled;
+}
+
 bool Rasterizer::ReadBackEopResults(bool protected_only) {
+    const bool pending = ReadBackGatingResults(protected_only);
+    if (eop_late_readbacks.empty()) {
+        return pending;
+    }
+    std::erase_if(eop_late_readbacks, [this](const auto& r) { return !IsMapped(r.first, r.second); });
+    if (!eop_late_readbacks.empty()) {
+        buffer_cache.DownloadRangesAsync(eop_late_readbacks, true, true, false, false);
+        if (!pending) {
+            // Submitted and read-protected before the fence lets the guest read them (with other
+            // results pending, landing those protects these first).
+            Flush();
+            buffer_cache.PollReadbacksNow();
+        }
+        eop_late_readbacks.clear();
+    }
+    return pending;
+}
+
+bool Rasterizer::ReadBackGatingResults(bool protected_only) {
     if (!raycast_diag_outputs.empty()) {
         ReportRaycastDiag();
     }
@@ -4771,8 +4804,8 @@ bool Rasterizer::ReadBackEopResults(bool protected_only) {
     if (!protected_only && !eop_soft_readbacks.empty()) {
         std::erase_if(eop_soft_readbacks, [this](const auto& r) { return !IsMapped(r.first, r.second); });
         if (!eop_soft_readbacks.empty()) {
-            buffer_cache.DownloadRangesAsync(eop_soft_readbacks, false, true);
-            soft_pending = true;
+            buffer_cache.DownloadRangesAsync(eop_soft_readbacks, false, true, false, !LateResults());
+            soft_pending = !LateResults();
         }
         eop_soft_readbacks.clear();
     }
@@ -7026,7 +7059,12 @@ void Rasterizer::BindBuffers(const Shader::Info& stage, const PreparedStage* pre
                             return open && open[0] == '1' && !(defer && defer[0] == '0');
                         }();
                         if (readback_size) {
-                            (open_raycasts && !copy64 ? eop_open_readbacks : eop_readbacks)
+                            const bool late = stage.pgm_hash == 0x82c46b8b && !raycast_copy &&
+                                              LateResults() && EopReadbackMode() != 2 &&
+                                              eop_late_readbacks.size() < 64;
+                            (late                       ? eop_late_readbacks
+                             : open_raycasts && !copy64 ? eop_open_readbacks
+                                                        : eop_readbacks)
                                 .emplace_back(vsharp.base_address, readback_size);
                         }
                         if (stage.pgm_hash == 0x82c46b8b) {

@@ -2552,7 +2552,7 @@ void BufferCache::RecycleSnapshot(SnapshotBytes& bytes) {
 }
 
 void BufferCache::DownloadRangesAsync(std::span<const std::pair<VAddr, u64>> ranges, bool protect,
-                                      bool yield_to_cpu, bool never_protect) {
+                                      bool yield_to_cpu, bool never_protect, bool gates_fences) {
     last_readback_tick = scheduler.CurrentTick();
     PendingReadback readback;
     struct Copy {
@@ -2688,6 +2688,7 @@ void BufferCache::DownloadRangesAsync(std::span<const std::pair<VAddr, u64>> ran
     readback.tick = scheduler.CurrentTick();
     NoteReadbackQueued(scheduler, readback.tick);
     readback.yield_to_cpu = yield_to_cpu;
+    readback.gates_fences = gates_fences;
     readback.buffer = download.buffer;
     readback.offset = download.offset;
     readback.size = download.size;
@@ -4476,9 +4477,15 @@ void BufferCache::CompleteReadbacks(bool wait, u64 wait_until) {
 }
 
 bool BufferCache::DeferUntilLastReadback(std::function<void()> fn, VAddr label, u64 value, u32 bytes) {
-    if (pending_readbacks.empty()) {
+    // Readbacks land oldest first: a fence waits for the newest one that gates fences, or that
+    // earlier fences wait for (they are written in order).
+    const auto newest = std::find_if(pending_readbacks.rbegin(), pending_readbacks.rend(), [](const auto& r) {
+        return r.gates_fences || !r.on_landed.empty();
+    });
+    if (newest == pending_readbacks.rend()) {
         return false;
     }
+    PendingReadback& readback = *newest;
     ++deferred_signals;
     ++g_deferred_fences;
     // The first labels are printed once each; past that, no lock (this runs per compute fence).
@@ -4489,7 +4496,7 @@ bool BufferCache::DeferUntilLastReadback(std::function<void()> fn, VAddr label, 
         std::scoped_lock lock{labels_mutex};
         if (seen.size() < 12 && seen[label]++ == 0) {
             std::printf("Deferred fence: label %#llx (tick %llu)\n", static_cast<unsigned long long>(label),
-                        static_cast<unsigned long long>(pending_readbacks.back().tick));
+                        static_cast<unsigned long long>(readback.tick));
             std::fflush(stdout);
         }
         if (seen.size() >= 12) {
@@ -4519,7 +4526,7 @@ bool BufferCache::DeferUntilLastReadback(std::function<void()> fn, VAddr label, 
             deferred.value = value;
             deferred.bytes = label_bytes;
             deferred_long_label |= label_bytes > 8;
-            deferred.tick = pending_readbacks.back().tick;
+            deferred.tick = readback.tick;
             ++deferred.count;
         }
         for (VAddr dword = label; dword < label + label_bytes; dword += 4) {
@@ -4527,9 +4534,9 @@ bool BufferCache::DeferUntilLastReadback(std::function<void()> fn, VAddr label, 
         }
         // The label is released by CompleteReadbacks just before fn runs (no wrapper: a
         // std::function around this one was another allocation per fence).
-        pending_readbacks.back().on_landed.push_back({std::move(fn), label, label_bytes});
+        readback.on_landed.push_back({std::move(fn), label, label_bytes});
     } else {
-        pending_readbacks.back().on_landed.push_back({std::move(fn)});
+        readback.on_landed.push_back({std::move(fn)});
     }
     return true;
 }

@@ -175,6 +175,8 @@ public:
     /// `protected_only` (compute releases): only the read-protected ones (eop_readbacks); the
     /// others need the graphics fence to wait for them.
     bool ReadBackEopResults(bool protected_only = false);
+    /// The part of it fences wait for: true if some were queued.
+    bool ReadBackGatingResults(bool protected_only);
     /// gow3 12 Nov 2026: a guest occlusion query event (EVENT_WRITE ZPASS_DONE, a pixel-pipe stat
     /// dump) at `address`, in order with the draws: the begin (address 16-byte aligned) or the end
     /// (+8) of a query whose results block holds `pairs` {begin, end} counter pairs, one per
@@ -631,6 +633,10 @@ private:
     /// blood and other decals): the event's interrupt marks the batch done and the game reads
     /// the hits at once; fences are written when recorded, so it read stale results (no hits).
     std::vector<std::pair<VAddr, u64>> eop_readbacks;
+    /// gow3 19 Dec 2026 (GOW3_LATE_RESULTS): copies of small GPU values the game reads back each
+    /// frame (Cs_MemCpy, other than mesh ray casts). Read-protected like eop_readbacks, so a read
+    /// before they land waits for them, but the fences after them do not.
+    std::vector<std::pair<VAddr, u64>> eop_late_readbacks;
     /// gow3 18 Oct: ray-cast results (all EOP readback shaders but the 6a6422a9 copies) are read
     /// back without protecting their pages: the guest reads them after the fence, which is
     /// written once they land (GOW3_DEFER_RAYCAST_FENCES). Protected, every guest write into
