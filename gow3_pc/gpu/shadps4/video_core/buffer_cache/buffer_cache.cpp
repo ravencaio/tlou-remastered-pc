@@ -5,6 +5,7 @@
 #include <vector>
 #include <cstdio>
 #include <functional>
+#include "gow3_timeline.h"
 #include "common/thread.h"
 // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
@@ -2748,6 +2749,14 @@ void BufferCache::DownloadRangesAsync(std::span<const std::pair<VAddr, u64>> ran
             std::fflush(stdout);
         }
     }
+    if (Gow3Timeline::On()) {
+        for (const auto& [address, size] : readback.pieces) {
+            Gow3Timeline::Note(protect ? "rb_piece_protect" : never_protect ? "rb_piece_open" : "rb_piece_other",
+                               static_cast<long long>(address), static_cast<long long>(size));
+        }
+        Gow3Timeline::Note("rb_queue", static_cast<long long>(readback.tick),
+                           static_cast<long long>(readback.size));
+    }
     IndexReadbackWindows(readback, true);
     pending_readbacks.push_back(std::move(readback));
     ++g_async_readbacks;
@@ -4384,6 +4393,8 @@ void BufferCache::CompleteReadbacks(bool wait, u64 wait_until) {
             }
         }
         NoteReadbackLanded(readback.tick);
+        Gow3Timeline::Note("rb_land", static_cast<long long>(readback.tick),
+                           static_cast<long long>(readback.on_landed.size()));
         readback.buffer->Invalidate(readback.offset, readback.size);
         // Bytes downloaded meanwhile, or uploaded after a CPU write, are no longer GPU data.
         for (size_t i = 0; i < readback.pieces.size(); ++i) {

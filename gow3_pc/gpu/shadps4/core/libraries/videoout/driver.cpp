@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2025-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "gow3_timeline.h"
 #include "video_core/amdgpu/pm4_cmds.h"
 #include <cstring>
 #include <functional>
@@ -386,6 +387,7 @@ static void LogFrameEvent(char kind) {
 
 void VideoOutDriver::Flip(const Request& req) {
     LogFrameEvent('P');
+    Gow3Timeline::Note("present", req.index, req.flip_arg);
     Gow3Profiler::HangBeat();
     // Update HDR status before presenting, then present the frame (gow3: on the swap thread).
     RunPresenter([this, frame = req.frame, hdr = req.port->is_hdr] {
@@ -801,6 +803,7 @@ void VideoOutDriver::DrawLastFrame() {
 bool VideoOutDriver::SubmitFlip(VideoOutPort* port, s32 index, s64 flip_arg,
                                 bool is_eop /*= false*/) {
     LogFrameEvent('S');
+    Gow3Timeline::Note("flip_submit", index, flip_arg * 10 + is_eop);
     {
         std::unique_lock lock{port->port_mutex};
         if (index != -1 && port->flip_status.flip_pending_num > 16) {
@@ -874,6 +877,7 @@ void VideoOutDriver::SubmitFlipInternal(VideoOutPort* port, s32 index, s64 flip_
     const auto queue_flip = [this, frame, port, flip_arg, index, is_eop] {
         {
             std::scoped_lock lock{mutex};
+            Gow3Timeline::Note("flip_queued", index, flip_arg);
             requests.push({
                 .frame = frame,
                 .port = port,

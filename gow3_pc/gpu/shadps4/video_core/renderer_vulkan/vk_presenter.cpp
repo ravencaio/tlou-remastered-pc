@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "gow3_timeline.h"
 #include "common/debug.h"
 #include "common/elf_info.h"
 #include "common/io_file.h"
@@ -713,6 +714,37 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     // ahead and then blocked wherever a resource ran out, so flips (and the guest's frame
     // timing) came in bursts: 12.5/25 ms alternation at 80 FPS. 0 turns it off.
     // The in-game menu changes it live (Gow3Settings::frames_queued; GOW3_FRAMES_AHEAD at start).
+    if (Gow3Timeline::On()) {
+        // The moment the GPU finishes each frame.
+        static std::mutex mutex;
+        static std::condition_variable cv;
+        static std::deque<u64> ticks;
+        static const bool started = [this] {
+            std::thread{[semaphore = draw_scheduler.GetWorkSemaphore()] {
+                for (;;) {
+                    std::unique_lock lock{mutex};
+                    cv.wait(lock, [] { return !ticks.empty(); });
+                    const u64 tick = ticks.front();
+                    ticks.pop_front();
+                    lock.unlock();
+                    while (!semaphore->WaitFor(tick, 1'000'000'000)) {
+                    }
+                    Gow3Timeline::Note("gpu_done", (long long)tick);
+                }
+            }}.detach();
+            return true;
+        }();
+        (void)started;
+        Gow3Timeline::Note("frame_flushed", (long long)frame->ready_tick);
+        {
+            std::scoped_lock lock{mutex};
+            ticks.push_back(frame->ready_tick);
+        }
+        cv.notify_one();
+    }
+    struct AheadNote {
+        ~AheadNote() { Gow3Timeline::Note("ahead_wait_end"); }
+    } ahead_note;
     const u32 frames_ahead = u32(std::max(0, Gow3Settings::Get().frames_queued.load()));
     if (!frames_ahead) {
         recent_frame_ticks.clear();

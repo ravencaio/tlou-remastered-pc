@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "gow3_timeline.h"
 #include "gow3_profiler.h"
 #ifdef _WIN32
 #include <mutex>
@@ -516,11 +517,17 @@ void Liverpool::ProcessLoop(std::stop_token stoken) {
                 }
                 task = queue.submits.front();
             }
+            static u64 tl_started = ~0ull;
+            if (curr_qid == GfxQueueId && tl_started != gfx_submits_done.load()) {
+                tl_started = gfx_submits_done.load();
+                Gow3Timeline::Note("dec_begin", (long long)tl_started);
+            }
             task.resume();
 
             if (task.done()) {
                 task.destroy();
                 if (curr_qid == GfxQueueId) {
+                    Gow3Timeline::Note("dec_end", (long long)gfx_submits_done.load());
                     gfx_submits_done.fetch_add(1, std::memory_order_release);
                     RetireDecodedFrames();
                 }
@@ -613,6 +620,7 @@ void Liverpool::MarkFrameRetired(u64 frame) {
     {
         std::scoped_lock lk{retired_mutex};
         frames_retired.store(frame, std::memory_order_release);
+        Gow3Timeline::Note("retired", (long long)frame);
     }
     retired_cv.notify_all();
 }
@@ -621,6 +629,11 @@ void Liverpool::WaitFramesRetired(u64 count) {
     if (FramesRetired() >= count) {
         return;
     }
+    struct Note {
+        u64 count;
+        ~Note() { Gow3Timeline::Note("guest_retire_wait_end", (long long)count); }
+    } note{count};
+    Gow3Timeline::Note("guest_retire_wait", (long long)count);
     using Clock = std::chrono::steady_clock;
     std::unique_lock lk{retired_mutex};
     // The guest goes on regardless when the graphics queue has decoded nothing for 50 ms while
@@ -870,6 +883,7 @@ static void TraceEopWrite(u64 address, u64 data) {
 // the game's GPU event thread (ProcessGpuEvent, which sets each frame's m_gfxEopTick) woken late,
 // as on a busy CPU.
 static void SignalEopInterrupt() {
+    Gow3Timeline::Note("eop_irq");
     static const auto late = [] {
         const char* env = std::getenv("GOW3_TEST_LATE_IRQ");
         unsigned ms = 0, seconds = 0;
@@ -2585,7 +2599,9 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
                     g_gfx_wait_vo.store(true);
                     g_gfx_wait.store(wait_reg_mem, std::memory_order_release);
                     const auto vo_start = std::chrono::steady_clock::now();
+                    Gow3Timeline::Note("vo_wait");
                     vo_port->WaitVoLabel([&] { return wait_reg_mem->Test(regs.reg_array); });
+                    Gow3Timeline::Note("vo_wait_end");
                     g_gfx_wait.store(nullptr, std::memory_order_release);
                     if (wait_trace) {
                         // (GOW3_WAIT_TRACE=1) time this thread sleeps for display buffers.
@@ -3284,6 +3300,7 @@ void Liverpool::SubmitGfx(std::span<const u32> dcb, std::span<const u32> ccb) {
     Gow3Phase0::NoteSubmit(true);
     auto& queue = mapped_queues[GfxQueueId];
     g_last_gfx_submit_ns.store(SteadyNs(), std::memory_order_release);
+    Gow3Timeline::Note("guest_gfx", gfx_submits_queued.load(), (long long)dcb.size());
     static const bool wait_done_test = std::getenv("GOW3_GFX_WAIT_SUBMIT_DONE_MS") != nullptr;
     if (wait_done_test) { // the test switch only: otherwise nothing takes these off again
         std::scoped_lock lock{gfx_submit_gen_mutex};

@@ -10,6 +10,7 @@
 #include <string>
 #include <typeinfo>
 
+#include "gow3_timeline.h"
 #include "gow3_profiler.h"
 #include "gnm_error.h"
 #include "gnmdriver.h"
@@ -2454,6 +2455,7 @@ s32 PS4_SYSV_ABI sceGnmSubmitCommandBuffers(u32 count, const u32* dcb_gpu_addrs[
 s32 PS4_SYSV_ABI sceGnmSubmitDone() {
     HLE_TRACE;
     LOG_DEBUG(Lib_GnmDriver, "called");
+    Gow3Timeline::Note("guest_submit_done", (long long)frames_submitted);
     std::scoped_lock lk{m_submit_lock};
     WaitGpuIdle();
     // GOW3_FRAMES_IN_FLIGHT: the next submission waits for an earlier frame (WaitGpuIdle), and

@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <immintrin.h>
+#include "gow3_timeline.h"
 #include "common/shared_handle_table.h"
 #include <thread>
 #include <magic_enum/magic_enum.hpp>
@@ -623,7 +624,14 @@ int PS4_SYSV_ABI sceKernelWaitEqueue(OrbisKernelEqueue eq, OrbisKernelEvent* ev,
         return ORBIS_KERNEL_ERROR_EINVAL;
     }
 
+    const bool timeline = Gow3Timeline::On();
+    const auto tl_start = std::chrono::steady_clock::now();
     *out = equeue->WaitForEvents(ev, num, timo);
+    if (timeline) {
+        const auto us = std::chrono::duration_cast<std::chrono::microseconds>(
+                            std::chrono::steady_clock::now() - tl_start).count();
+        Gow3Timeline::Note("guest_equeue_end", *out ? (long long)ev[0].ident : -1, us);
+    }
 
     if (*out == 0) {
         return ORBIS_KERNEL_ERROR_ETIMEDOUT;
