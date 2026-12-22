@@ -1570,6 +1570,8 @@ bool AttachSeedCache(const Shader::Profile& profile) {
 }
 } // namespace
 
+void ListStoredShaders(); // vk_pipeline_cache.cpp
+
 bool PipelineCache::CheckCacheProfile() {
     // gow3 6 Dec 2026: once per session (PrepareShaders opens the cache before the warm-up does).
     if (cache_profile_checked) {
@@ -1636,6 +1638,9 @@ bool PipelineCache::CheckCacheProfile() {
         AttachSeedCache(profile);
         return true;
     }();
+    if (*cache_profile_checked) {
+        ListStoredShaders(); // vk_pipeline_cache.cpp: the stored metas, listed from now on
+    }
     return *cache_profile_checked;
 }
 

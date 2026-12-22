@@ -848,6 +848,8 @@ std::mutex mutex;
 std::shared_ptr<const std::unordered_set<u64>> names;
 std::atomic<bool> listing{false};
 std::chrono::steady_clock::time_point listed{};
+/// Lookups that found no list yet (their programs were translated); for the report.
+std::atomic<u64> early_lookups{0};
 
 /// The current list (null until the first listing ends); starts a new listing when it is old.
 std::shared_ptr<const std::unordered_set<u64>> Get() {
@@ -859,23 +861,42 @@ std::shared_ptr<const std::unordered_set<u64>> Get() {
         stale = !current || std::chrono::steady_clock::now() - listed > std::chrono::seconds(30);
     }
     if (stale && !listing.exchange(true)) {
-        std::thread([] {
+        std::thread([first = !current] {
+            const auto start = std::chrono::steady_clock::now();
             auto list = std::make_shared<std::unordered_set<u64>>();
             Storage::DataBase::Instance().ForEachBlobName(
                 Storage::BlobType::ShaderMeta, [&](const std::string& name) {
                     list->insert(std::strtoull(name.c_str(), nullptr, 16));
                 });
+            const size_t count = list->size();
             {
                 std::scoped_lock lock{mutex};
                 names = std::move(list);
                 listed = std::chrono::steady_clock::now();
             }
             listing = false;
+            if (first) {
+                std::printf("Stored shaders: %zu metas listed in %.0f ms\n", count,
+                            std::chrono::duration<double, std::milli>(
+                                std::chrono::steady_clock::now() - start)
+                                .count());
+                std::fflush(stdout);
+            }
         }).detach();
     }
     return current;
 }
 } // namespace StoredIndex
+
+/// gow3 22 Dec 2026: starts the first listing as soon as the cache is open (CheckCacheProfile),
+/// instead of at the first lookup. That came when a level loaded, and the programs the level
+/// met before the listing ended were translated though stored (18 at the walking route's start).
+void ListStoredShaders() {
+    if (Storage::DataBase::Instance().IsOpened() &&
+        Storage::DataBase::Instance().ConcurrentReads()) {
+        StoredIndex::Get();
+    }
+}
 
 Program* PipelineCache::LoadStoredPermutations(u64 hash, Program* program) {
     static const bool enabled = [] {
@@ -888,6 +909,7 @@ Program* PipelineCache::LoadStoredPermutations(u64 hash, Program* program) {
     }
     const auto stored = StoredIndex::Get();
     if (!stored) {
+        ++StoredIndex::early_lookups;
         return program; // not listed yet: asked again on the next lookup
     }
     if (program) {
@@ -957,9 +979,11 @@ Program* PipelineCache::LoadStoredPermutations(u64 hash, Program* program) {
                             .count();
         if (s64 last = last_report.load(); now - last >= 5 && last_report.compare_exchange_strong(last, now)) {
             std::printf("Stored shaders: %llu programs and %llu permutations loaded from the cache "
-                        "instead of translated (GOW3_STORED_SHADERS=0: off)\n",
+                        "instead of translated, %llu lookups before the list was ready "
+                        "(GOW3_STORED_SHADERS=0: off)\n",
                         static_cast<unsigned long long>(programs.exchange(0)),
-                        static_cast<unsigned long long>(permutations.exchange(0)));
+                        static_cast<unsigned long long>(permutations.exchange(0)),
+                        static_cast<unsigned long long>(StoredIndex::early_lookups.exchange(0)));
             std::fflush(stdout);
         }
     }
