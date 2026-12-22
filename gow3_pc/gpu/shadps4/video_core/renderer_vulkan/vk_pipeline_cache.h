@@ -73,6 +73,9 @@ struct Program {
     /// gow3 21 Dec 2026: the shader cache was asked for permutations past `modules`
     /// (PipelineCache::LoadStoredPermutations); asked once per program.
     bool store_checked = false;
+    /// gow3 22 Dec 2026: the stored-name listing it was last checked against (library-only mode,
+    /// GOW3_LIBRARY_ONLY: checked again after each new listing).
+    u32 store_generation = 0;
 
     Program() = default;
     Program(Shader::HwStage stage, Shader::SwStage l_stage, Shader::ShaderParams params)

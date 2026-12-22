@@ -19,12 +19,16 @@ Neither file holds game code or translated shaders:
   offset, length, footer) and the bits the game changes in some pixel shaders when it loads them
   (`p=<dword>:<xor>`). For The Last of Us Remastered with update 1.11.
 
-The current list comes from a checkpoint walk over the whole game (7 Dec 2026: the 536 tasks of the
-story's levels, `tools/tlou_checkpoint_walk.py`): 21,474 variants of 16,518 shaders and 26,838
-pipelines. Prepared into an empty cache: 21,184 variants and 25,069 pipelines (290 variants of
-shaders whose first permutation lost its record are left to the game). The earlier list (main menu
-and three routes, 1,429 variants) left 14 variants to translate on the university route instead of
-684.
+The current list (22 Dec 2026) is the checkpoint walk's list (7 Dec 2026: the 536 tasks of the
+story's levels, `tools/tlou_checkpoint_walk.py`) prepared into an empty cache with
+`GOW3_VARIANT_RECORD=1`, plus the title screen, the university route and the walking route played
+on that cache: 21,304 variants of 16,605 shaders and 25,626 pipelines, all of them prepared into an
+empty cache. The walk's export had lost the input records of the title screen's 98 shaders (tonemap,
+FXAA and the menu's compute among them) and of 290 variants whose first permutation they were, so
+the game translated those at every first start; they are in the list now. With this list, both
+routes play without translating a shader (checked with `GOW3_LIBRARY_ONLY=1`, which skips what the
+cache lacks instead of translating it). The earlier list (main menu and three routes, 1,429
+variants) left 14 variants to translate on the university route instead of 684.
 
 ## Switches
 
@@ -37,7 +41,9 @@ by another layout is not read (the log says so), and must be made again.
 
 1. Play or replay with an empty cache and `GOW3_VARIANT_RECORD=1 GOW3_GPU_CACHE_DIR=<folder>`: every
    translation's inputs are stored in its shader description (`GOW3_VARIANT_VERIFY=1` also translates
-   each one a second time from them and compares). `tools/tlou_checkpoint_walk.py` does this over the
+   each one a second time from them and compares). Keep it on in every run on that cache: a stored
+   shader is loaded instead of translated again, so a description written once without its inputs
+   stays without them and is left out of the list. `tools/tlou_checkpoint_walk.py` does this over the
    whole game: it starts the game at each checkpoint in turn (`GOW3_START_TASK`), looks around and
    goes on, on a cache of its own prepared from the current list (so the new list holds the old one),
    and `--export` then runs steps 2 and 3 on that cache.

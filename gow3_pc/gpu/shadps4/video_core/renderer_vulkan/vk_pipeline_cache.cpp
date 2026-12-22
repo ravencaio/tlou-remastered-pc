@@ -850,6 +850,8 @@ std::atomic<bool> listing{false};
 std::chrono::steady_clock::time_point listed{};
 /// Lookups that found no list yet (their programs were translated); for the report.
 std::atomic<u64> early_lookups{0};
+/// Lists made so far (Program::store_generation).
+std::atomic<u32> generation{0};
 
 /// The current list (null until the first listing ends); starts a new listing when it is old.
 std::shared_ptr<const std::unordered_set<u64>> Get() {
@@ -874,6 +876,7 @@ std::shared_ptr<const std::unordered_set<u64>> Get() {
                 names = std::move(list);
                 listed = std::chrono::steady_clock::now();
             }
+            ++generation;
             listing = false;
             if (first) {
                 std::printf("Stored shaders: %zu metas listed in %.0f ms\n", count,
@@ -898,6 +901,81 @@ void ListStoredShaders() {
     }
 }
 
+// gow3 22 Dec 2026 (native renderer plan, N1; GOW3_LIBRARY_ONLY=1, off by default): no shader is
+// translated while playing. A program or variant the shader cache does not hold is logged once
+// and its draws and dispatches are skipped, to see what the gap costs on screen. The shader
+// preparation still translates (it is the offline step); what it writes later is loaded once
+// the stored names are listed again (every 30 s).
+namespace LibraryOnly {
+bool On() {
+    static const bool on = [] {
+        const char* env = std::getenv("GOW3_LIBRARY_ONLY");
+        return env && env[0] == '1';
+    }();
+    return on;
+}
+
+std::mutex mutex;
+std::unordered_set<u64> programs;
+std::atomic<u64> variants{0};
+std::atomic<u64> skipped{0};
+std::atomic<s64> last_report{0};
+
+void Report() {
+    const s64 now = std::chrono::duration_cast<std::chrono::seconds>(
+                        std::chrono::steady_clock::now().time_since_epoch())
+                        .count();
+    if (s64 last = last_report.load(); now - last >= 5 && last_report.compare_exchange_strong(last, now)) {
+        size_t missing;
+        {
+            std::scoped_lock lock{mutex};
+            missing = programs.size();
+        }
+        std::printf("Library only: %zu programs and %llu variants missing so far, %llu draws and "
+                    "dispatches skipped (5 s) (GOW3_LIBRARY_ONLY)\n",
+                    missing, static_cast<unsigned long long>(variants.load()),
+                    static_cast<unsigned long long>(skipped.exchange(0)));
+        std::fflush(stdout);
+    }
+}
+
+void MissingProgram(u64 hash, Shader::HwStage stage) {
+    ++skipped;
+    bool first;
+    {
+        std::scoped_lock lock{mutex};
+        first = programs.insert(hash).second;
+    }
+    if (first) {
+        std::printf("Library miss: %s program %016llx is not in the shader cache\n",
+                    fmt::format("{}", stage).c_str(), static_cast<unsigned long long>(hash));
+        std::fflush(stdout);
+    }
+    Report();
+}
+
+void MissingVariant(u64 hash, Shader::HwStage stage, size_t stored) {
+    ++skipped;
+    ++variants;
+    std::printf("Library miss: %s variant of %016llx is not in the shader cache (%zu are)\n",
+                fmt::format("{}", stage).c_str(), static_cast<unsigned long long>(hash), stored);
+    std::fflush(stdout);
+    Report();
+}
+
+void Skipped() {
+    ++skipped;
+    Report();
+}
+} // namespace LibraryOnly
+
+/// Whether a lookup that missed asks the shader cache for the program's stored permutations:
+/// once per program, and in the library-only mode again after each new listing.
+static bool StoreCheckDue(const Program& program) {
+    return !program.store_checked ||
+           (LibraryOnly::On() && program.store_generation != StoredIndex::generation.load());
+}
+
 Program* PipelineCache::LoadStoredPermutations(u64 hash, Program* program) {
     static const bool enabled = [] {
         const char* env = std::getenv("GOW3_STORED_SHADERS");
@@ -913,10 +991,11 @@ Program* PipelineCache::LoadStoredPermutations(u64 hash, Program* program) {
         return program; // not listed yet: asked again on the next lookup
     }
     if (program) {
-        if (program->store_checked) {
+        if (!StoreCheckDue(*program)) {
             return program;
         }
         program->store_checked = true;
+        program->store_generation = StoredIndex::generation.load();
     }
     std::unique_ptr<Program> fresh;
     Program* target = program;
@@ -1583,7 +1662,7 @@ void PipelineCache::PrecompileCompute(const AmdGpu::ComputeProgram& cs) {
     // Not before the GPU thread has seeded the workers' pipeline caches (its first draw: a merge
     // into a cache a worker uses would race), and at most half the compiler queue, which the
     // background graphics compiles share (draws are skipped while theirs wait).
-    if (!compiler || !cs.Address<const u32*>() ||
+    if (!compiler || !cs.Address<const u32*>() || LibraryOnly::On() ||
         !std::atomic_ref<bool>{worker_caches_seeded}.load(std::memory_order_acquire) ||
         compiler->Depth() >= 32) {
         return;
@@ -2818,6 +2897,10 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
     if (it_pgm == program_cache.end() && LoadStoredPermutations(params.hash, nullptr)) {
         it_pgm = program_cache.find(params.hash);
     }
+    if (it_pgm == program_cache.end() && LibraryOnly::On()) {
+        LibraryOnly::MissingProgram(params.hash, hw_stage);
+        return {};
+    }
     if (it_pgm == program_cache.end()) {
         auto new_program = std::make_unique<Program>(hw_stage, sw_stage, params);
         if (compile_async) {
@@ -2861,6 +2944,10 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
     if (program->compilation_failed || (program->modules.empty() && program->pending)) {
         return {};
     }
+    if (program->modules.empty() && LibraryOnly::On()) {
+        LibraryOnly::MissingProgram(params.hash, hw_stage);
+        return {};
+    }
     if (program->modules.empty() && compile_async) {
         QueueShader(*program, hw_stage, sw_stage, params, runtime_info, binding, 0, true);
         return {};
@@ -2890,7 +2977,7 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
     if (it != program->modules.end()) {
         program->last_used = std::distance(program->modules.begin(), it);
     }
-    if (it == program->modules.end() && !program->pending && !program->store_checked) {
+    if (it == program->modules.end() && !program->pending && StoreCheckDue(*program)) {
         // Permutations the warm-up did not load may be stored.
         const size_t before = program->modules.size();
         LoadStoredPermutations(params.hash, program.get());
@@ -2906,9 +2993,19 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
     if (it == program->modules.end()) {
         if (program->pending || std::ranges::find(program->failed_permutations, spec) !=
                                     program->failed_permutations.end()) {
+            if (LibraryOnly::On()) {
+                LibraryOnly::Skipped();
+            }
             return {};
         }
         VariantDiff::Note(params.hash, *program, spec);
+        if (LibraryOnly::On()) {
+            // Logged once: later lookups of this state stop at failed_permutations above (a
+            // stored permutation listed later is still found first).
+            LibraryOnly::MissingVariant(params.hash, hw_stage, program->modules.size());
+            program->failed_permutations.push_back(std::move(spec));
+            return {};
+        }
         if (compile_async) {
             QueueShader(*program, hw_stage, sw_stage, params, runtime_info, binding, perm_idx, false,
                         std::move(spec));
