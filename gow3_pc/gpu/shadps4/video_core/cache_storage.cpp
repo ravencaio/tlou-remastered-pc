@@ -17,6 +17,8 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <algorithm>
+#include <array>
 #include <cstdio>
 #include <exception>
 #include <functional>
@@ -29,11 +31,24 @@
 namespace {
 
 // gow3 (SpartanPort c22329f): one mutex guards queued and running writes; a stop drains them.
-std::condition_variable_any request_cv{};
+// gow3 11 Dec 2026: four writers, each with its own queue; a file always goes to the same one
+// (by its name), so the writes and removals of one file keep their order. One writer made
+// ~365 small files a second: the shader preparation's ~67,000 took 184 s on a GTX 1050 Ti PC
+// (a Python test on that disk: 573 files/s with 1 thread, 969 with 2, 1,154 with 4).
+constexpr size_t IoShards = 4;
+struct IoShard {
+    std::condition_variable_any request_cv{};
+    std::queue<std::function<void()>> queue{};
+    bool busy{};
+};
+std::array<IoShard, IoShards> io_shards{};
 std::condition_variable idle_cv{};
-std::queue<std::function<void()>> req_queue{};
-bool io_busy{};
 std::mutex m_request{};
+
+bool AllIoIdle() {
+    return std::ranges::all_of(io_shards,
+                               [](const IoShard& shard) { return shard.queue.empty() && !shard.busy; });
+}
 
 mz_zip_archive zip_ar{};
 bool ar_is_read_only{true};
@@ -42,23 +57,50 @@ bool ar_is_read_only{true};
 
 namespace Storage {
 
-void ProcessIO(const std::stop_token& stoken) {
+// GOW3_CACHE_WRITERS=<1-4> sets how many write (default 4).
+size_t IoWriters() {
+    static const size_t writers = [] {
+        const char* env = std::getenv("GOW3_CACHE_WRITERS");
+        const size_t wanted = env && *env ? std::strtoul(env, nullptr, 10) : IoShards;
+        return std::clamp<size_t>(wanted, 1, IoShards);
+    }();
+    return writers;
+}
+
+// The writer of a file: the archive (one zip writer) has only the first.
+size_t IoShardOf(const std::filesystem::path& path) {
+    if (EmulatorSettings.IsPipelineCacheArchived()) {
+        return 0;
+    }
+    return std::hash<std::string>{}(path.filename().string()) % IoWriters();
+}
+
+void QueueIo(size_t index, std::function<void()>&& request) {
+    {
+        std::scoped_lock lock{m_request};
+        io_shards[index].queue.emplace(std::move(request));
+    }
+    io_shards[index].request_cv.notify_one();
+}
+
+void ProcessIO(const std::stop_token& stoken, size_t index) {
     Common::SetCurrentThreadName("shadPS4:PipelineCacheIO");
+    auto& shard = io_shards[index];
 
     // gow3: a stop drains accepted writes; idle includes the write currently running.
     for (;;) {
         std::function<void()> request;
         {
             std::unique_lock lk{m_request};
-            io_busy = false;
+            shard.busy = false;
             idle_cv.notify_all();
-            Common::CondvarWait(request_cv, lk, stoken, [&] { return !req_queue.empty(); });
-            if (req_queue.empty()) {
+            Common::CondvarWait(shard.request_cv, lk, stoken, [&] { return !shard.queue.empty(); });
+            if (shard.queue.empty()) {
                 return;
             }
-            request = std::move(req_queue.front());
-            req_queue.pop();
-            io_busy = true;
+            request = std::move(shard.queue.front());
+            shard.queue.pop();
+            shard.busy = true;
         }
         try {
             request();
@@ -179,7 +221,11 @@ void DataBase::Open() {
                                                  });
     }
 
-    io_worker = std::jthread{ProcessIO};
+    io_workers.clear();
+    for (size_t index = 0; index < IoShards; ++index) {
+        io_workers.emplace_back(
+            [index](const std::stop_token& stoken) { ProcessIO(stoken, index); });
+    }
     opened = true;
 }
 
@@ -188,8 +234,10 @@ void DataBase::Close() {
         return;
     }
 
-    io_worker.request_stop();
-    io_worker.join();
+    for (auto& worker : io_workers) {
+        worker.request_stop();
+    }
+    io_workers.clear(); // joins: each drains its queue first
     ReportPacks();
 
     if (EmulatorSettings.IsPipelineCacheArchived()) {
@@ -210,18 +258,24 @@ bool DataBase::Flush(std::chrono::milliseconds timeout) {
         return true;
     }
     std::unique_lock lk{m_request};
-    return idle_cv.wait_for(lk, timeout, [] { return req_queue.empty() && !io_busy; });
+    return idle_cv.wait_for(lk, timeout, [] { return AllIoIdle(); });
 }
 
 size_t DataBase::PendingWrites() {
     std::scoped_lock lk{m_request};
-    return req_queue.size() + (io_busy ? 1 : 0);
+    size_t pending = 0;
+    for (const auto& shard : io_shards) {
+        pending += shard.queue.size() + (shard.busy ? 1 : 0);
+    }
+    return pending;
 }
 
 template <typename T>
 bool WriteVector(const BlobType type, std::filesystem::path&& path_, std::vector<T>&& v) {
     {
         // gow3: the payload moves into the queue instead of being copied on the GPU thread.
+        const size_t shard =
+            IoShardOf(std::filesystem::path{path_}.replace_extension(GetBlobFileExtension(type)));
         std::function<void()> request = [type, path_ = std::move(path_), v = std::move(v)]() {
             auto path{path_};
             path.replace_extension(GetBlobFileExtension(type));
@@ -267,10 +321,8 @@ bool WriteVector(const BlobType type, std::filesystem::path&& path_, std::vector
                 }
             }
         };
-        std::scoped_lock lock{m_request};
-        req_queue.emplace(std::move(request));
+        QueueIo(shard, std::move(request));
     }
-    request_cv.notify_one();
     return true;
 }
 
@@ -653,15 +705,12 @@ void DataBase::Remove(BlobType type, const std::string& name) {
         seed->Shadow(name + "." + GetBlobFileExtension(type));
     }
     auto path = cache_path / (name + "." + GetBlobFileExtension(type));
-    {
-        std::scoped_lock lock{m_request};
-        req_queue.emplace([path = std::move(path)] {
-            std::error_code ignored;
-            std::filesystem::remove(path, ignored);
-            std::filesystem::remove(std::filesystem::path{path} += ".tmp", ignored);
-        });
-    }
-    request_cv.notify_one();
+    const size_t shard = IoShardOf(path);
+    QueueIo(shard, [path = std::move(path)] {
+        std::error_code ignored;
+        std::filesystem::remove(path, ignored);
+        std::filesystem::remove(std::filesystem::path{path} += ".tmp", ignored);
+    });
 }
 
 bool DataBase::WrittenTogether(BlobType type_a, const std::string& name_a, BlobType type_b,

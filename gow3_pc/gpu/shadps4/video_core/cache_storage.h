@@ -101,7 +101,8 @@ public:
     void ReportPacks() const;
 
 private:
-    std::jthread io_worker{};
+    /// gow3 11 Dec 2026: several cache writers (cache_storage.cpp IoShards).
+    std::vector<std::jthread> io_workers{};
     std::unique_ptr<BlobPack> shader_pack;
     std::unique_ptr<BlobPack> binary_pack;
     struct Seed;
