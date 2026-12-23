@@ -29,3 +29,17 @@ int runtime_start_task_wanted(void);
 void runtime_start_task_module(const unsigned char *table);
 /* The handler the DC module hooks call: the start task, then the render settings overrides. */
 void ABI runtime_dc_module_loaded(const unsigned char *table);
+
+/* GOW3_GOTO_TASK=<task name> or @<file> (22 Dec 2026): jump to a task without the menus. The game's
+ * debug command switch-to-task (0x834040) queues a "play" command (mode 2, no delay, flag 1) for a
+ * task node on the task graph manager 0x164a780; it looks the node up by an id that is not its
+ * name's hash, so the node is taken from the task records read above (they are the nodes) and the
+ * command is queued with the function the scripts' task-subnode-play uses (0x8349d0), on the
+ * game's thread, from the task graph's per-frame update (0x648850, called by the frame loop
+ * 0x5b50, which then runs the queued command). With @<file>, every change of the file's content
+ * queues a jump to the task named by its first word (a walk writes "<name> <count>" so that the
+ * same task can be asked for twice). The log says "Go to task: <name> (play queued)", or why not. */
+int runtime_goto_task_wanted(void);
+void runtime_goto_task_set_image(unsigned char *image);
+/* The replacement of 0x648850: a queued jump first, then the game's update 0x834ab0. */
+int ABI runtime_goto_task_update(void);

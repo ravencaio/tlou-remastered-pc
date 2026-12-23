@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """Walks The Last of Us Remastered's checkpoints to grow the shipped shader list over the whole game.
 
-The game's tasks (its checkpoints, bin/dc1/tasks.bin) are read from the game files. For each one the
-game is told to list that task alone in Story > Chapters (GOW3_START_TASK=@<file>, read again each
-time the file changes: src/runtime_start_task.h), and the tool drives the menus with the pad file
-(analysis/tlou-user/probe-pad.txt): Chapters > the one chapter > its one sub-chapter > Normal >
-Continue without saving > Yes. Once the level runs it turns the camera around and walks a little,
-then quits to the main menu (pause > Quit to main menu) and goes on with the next task, in the same
-game. A task that does not load in time, or a game that stops, restarts the game; the walk resumes
-where it was (the progress file in the cache folder lists the tasks done).
+The game's tasks (its checkpoints, bin/dc1/tasks.bin) are read from the game files. The game jumps
+to each one in turn without the menus (GOW3_GOTO_TASK=@<file>, src/runtime_start_task.h: every
+change of the file queues the game's own "play" command for the named task node, from the title
+screen or from a level), and the tool waits for the level: a world switch and its loading screen,
+or, inside the same world, a fixed time while the area streams in. Then it turns the camera around
+with the pad file (analysis/tlou-user/probe-pad.txt), walks a little, and jumps to the next task in
+the same game. A task that does not load in time, or a game that stops, restarts the game; the walk
+resumes where it was (the progress file in the cache folder lists the tasks done, with the shaders
+each one translated).
 
-The game runs on a copy of a test profile (its saves give the menu its Continue row; nothing is
-saved) and on a shader cache of its own, prepared from the shipped list at the first start, with
+Until 22 Dec 2026 the walk went through Story > Chapters (GOW3_START_TASK) and quit to the main menu
+after each task; some checkpoints broke that menu path.
+
+The game runs on a copy of a test profile (the game saves its checkpoints into the copy) and on a
+shader cache of its own, prepared from the shipped list at the first start, with
 every translation's inputs recorded (GOW3_VARIANT_RECORD=1). Then --export writes the new list
 from that cache (steps 2 and 3 of gow3_pc/shaders/README.md):
 
@@ -20,10 +24,11 @@ from that cache (steps 2 and 3 of gow3_pc/shaders/README.md):
   python tools/tlou_checkpoint_walk.py --every 4 --only bil-  every 4th task whose name starts with bil-
   python tools/tlou_checkpoint_walk.py --export [--install]   list + location index from the cache
 
-A task takes about 1.5 to 2 minutes (menus, load, a look around, quit): the 572 tasks outside the
-cutscene-only ones take most of a day; --every N walks a sample. Written on 6 Dec 2026.
+A task takes about a minute (load, a look around); --every N walks a sample. Written on 6 Dec 2026,
+direct jumps on 22 Dec 2026.
 """
 import argparse
+import itertools
 import re
 import shutil
 import struct
@@ -42,7 +47,7 @@ USER = ROOT / "analysis/tlou-user"
 LOG = OUT / "boot.log"
 PAD = USER / "probe-pad.txt"
 PID = OUT / "probe.pid"
-TARGET = USER / "start-task.txt"
+TARGET = USER / "goto-task.txt"
 RECORD_TAG = 0x1F8C6762
 CHAPTER_START = 0x10
 
@@ -100,6 +105,8 @@ class Game:
         self.probe = None
         self.pid = ""
         self.seen = 0
+        self.pending = []  # lines read past the last wait's match
+        self.world = ""
 
     def start(self):
         profile = ROOT / "analysis/tlou-test-walk"
@@ -122,7 +129,7 @@ class Game:
             if self.probe.poll() is not None:
                 break
             time.sleep(0.2)
-        self.seen = 0
+        self.seen, self.pending, self.world = 0, [], ""
         if not self.pid or not self.wait_for(r"Frame stats", 300):
             print("  the game did not start")
             return False
@@ -131,12 +138,12 @@ class Game:
             log = LOG.read_text(encoding="utf-8", errors="replace")
         except OSError:
             log = ""
-        if self.env.get("GOW3_START_TASK") and "Start task" not in log:
+        if self.env.get("GOW3_GOTO_TASK") and ("Start task: " not in log or "Go to task: ready" not in log):
             # Now and then (2 boots in 30) no stub page near the image is found and the DC module
-            # hooks are left out ("Render settings: overrides unavailable"): GOW3_START_TASK
-            # cannot work in that game.
-            print("  the start task hooks are not in (" +
-                  next((l for l in log.splitlines() if l.startswith("Render settings:")), "no reason in the log") + ")")
+            # hooks, which read the task nodes, are left out ("Render settings: overrides
+            # unavailable"): GOW3_GOTO_TASK cannot work in that game.
+            reason = [l for l in log.splitlines() if l.startswith(("Render settings:", "Go to task:"))]
+            print("  the task hooks are not in (" + ("; ".join(reason) or "no reason in the log") + ")")
             return False
         return self.alive()
 
@@ -171,8 +178,11 @@ class Game:
         regex = re.compile(pattern)
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
-            for line in self.new_lines().splitlines():
+            lines = self.pending + self.new_lines().splitlines()
+            self.pending = []
+            for i, line in enumerate(lines):
                 if regex.search(line):
+                    self.pending = lines[i + 1:]  # for the next wait
                     return line
                 if line.startswith("Fault:") or "Device lost" in line:
                     print(f"  {line.strip()}")
@@ -181,6 +191,19 @@ class Game:
                 return None
             time.sleep(0.5)
         return None
+
+
+def shader_counts():
+    """(shaders translated, shaders missing) so far in this game: the last "Runtime translations"
+    line's totals (graphics and compute, new and variants) and the "Library miss" lines
+    (GOW3_LIBRARY_ONLY=1). Their growth over a task is what the cache lacked for it."""
+    try:
+        log = LOG.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return 0, 0
+    totals = re.findall(r"^Runtime translations .* in all (\d+)/(\d+)/(\d+)/(\d+)", log, re.M)
+    translated = sum(int(n) for n in totals[-1]) if totals else 0
+    return translated, log.count("\nLibrary miss: ")
 
 
 def press(tokens, seconds=0.12):
@@ -227,26 +250,26 @@ def shot(game, name):
             return
 
 
+REQUESTS = itertools.count(1)
+
+
 def walk_task(game, name):
     """'ok <world>', or why not."""
-    TARGET.write_text(name + "\n", encoding="ascii")
-    time.sleep(0.6)  # the game reads the file within 0.2 s
-    line = game.wait_for(r"Start task: ", 5)
-    if not line or not line.rstrip().endswith("one sub-chapter, " + name):
-        return f"not set ({line.strip() if line else 'no answer'})"
-    # Title > THE LAST OF US > Chapters > the one chapter > its sub-chapter > Normal (the
-    # selection the menu keeps) > Continue without saving > Yes.
-    steps("cross", 3, "cross", 2, "down", 0.7, "down", 0.7, "cross", 2, "cross", 2, "cross", 2,
-          "cross", 6, "square", 3, "left", 0.5, "cross")
-    # Without a chapter for the task, the menu has no Chapters row and the same buttons open Load
-    # game (chapter_levels keeps such tasks out; this is the check).
-    line = game.wait_for(r"Switching world: from core to (world-\S+)|SaveDataDialog list \(Load game\)",
-                         game.args.load_timeout)
-    if not line:
-        return "did not load"
-    if "Load game" in line:
-        return "no Chapters row (the menu opened Load game)"
-    world = re.search(r"to (world-\S+)", line).group(1)
+    # A new content each time (the game reacts to changes of the file).
+    TARGET.write_text(f"{name} {next(REQUESTS)}\n", encoding="ascii")
+    line = game.wait_for(r"^Go to task: ", 5)
+    if not line or "(play queued)" not in line:
+        return f"not queued ({line.strip() if line else 'no answer'})"
+    # Another world: its loading screen ends with a game frame. The same world: the area streams
+    # in (a frame of about 2 s) and the player spawns; no line marks the end.
+    line = game.wait_for(r"Switching world: from \S* to (world-\S+)", 6)
+    if line:
+        game.world = re.search(r"to (world-\S+)", line).group(1)
+        if not game.wait_for(r"^Loading screen: [\d.]+ s,", game.args.load_timeout):
+            return f"did not load ({game.world})"
+    else:
+        time.sleep(game.args.stream_wait)
+    world = game.world or "the title's world"
     time.sleep(game.args.settle)
     # A look around: a full turn, then a few steps forward while turning back.
     press(["rx=255"], 4.0)
@@ -254,16 +277,17 @@ def walk_task(game, name):
     press(["ry=0"], 1.0)
     press(["ry=255"], 1.5)
     press(["ry=0"], 0.7)
+    press(["r1"], 2.5)  # listen mode: it draws the characters through walls with shaders of its own
     time.sleep(2)
     if game.args.shots:
         shot(game, name)
     if not game.alive():
+        # Nothing reads the log during the look around: say what stopped it.
+        faults = [l for l in LOG.read_text(encoding="utf-8", errors="replace").splitlines()
+                  if l.startswith("Fault:") or "Device lost" in l or "HALT" in l]
+        if faults:
+            print(f"  {faults[-1].strip()}")
         return f"the game stopped in {world}"
-    # Pause > Quit to main menu (8th row) > Yes.
-    steps("options", 2, *(["down", 0.4] * 7), "cross", 2, "left", 0.5, "cross")
-    if not game.wait_for(r"Switching world: from world-\S+ to core", 60):
-        return f"did not quit ({world})"
-    time.sleep(game.args.title_wait / 2)
     return f"ok {world}"
 
 
@@ -277,7 +301,7 @@ def export(args, env):
                GOW3_SHADER_LIST_EXPORT=str(shader_list), GOW3_SHADER_PREP="0")
     # GOW3_VARIANT_RECORD stays on: shaders the title screen compiles before the warm-up has
     # loaded them write their metas again, and without it each export lost ~75 records (7 Dec).
-    env.pop("GOW3_START_TASK", None)
+    env.pop("GOW3_GOTO_TASK", None)
     args.shots = False
     game = Game(args, env)
     game.start()
@@ -312,6 +336,8 @@ def main():
     parser.add_argument("--title-wait", type=float, default=55, help="seconds from the first frame to the title")
     parser.add_argument("--load-timeout", type=float, default=150)
     parser.add_argument("--settle", type=float, default=12, help="seconds in the level before looking around")
+    parser.add_argument("--stream-wait", type=float, default=20,
+                        help="seconds for a jump inside the same world (no loading screen)")
     parser.add_argument("--list", action="store_true", help="print the tasks and exit")
     parser.add_argument("--export", action="store_true", help="write the list and the index from the cache")
     parser.add_argument("--install", action="store_true", help="with --export: into gow3_pc/shaders")
@@ -345,7 +371,7 @@ def main():
     # GOW3_SHADER_PREP: the walk's cache starts from the current list, so the new one holds it.
     env.update(GOW3_GPU_CACHE_DIR=str(args.cache), GOW3_SEED_CACHE="0", GOW3_VARIANT_RECORD="1",
                GOW3_SHADER_PREP="1",
-               GOW3_START_TASK="@" + str(TARGET))
+               GOW3_GOTO_TASK="@" + str(TARGET))
     for item in args.vars:
         key, _, value = item.partition("=")
         env[key] = value
@@ -375,12 +401,17 @@ def main():
                         print("The game does not start twice in a row: stopping")
                         return 1
             began = time.monotonic()
+            counts = shader_counts()
             result = walk_task(game, name)
             took = time.monotonic() - began
+            # What the cache lacked for this task: shaders translated, or skipped (library-only).
+            translated, missing = (a - b for a, b in zip(shader_counts(), counts))
+            shaders = f"{translated} translated" + (f", {missing} missing" if missing else "")
             left = (time.monotonic() - started) / i * (len(todo) - i)
-            print(f"[{i}/{len(todo)}] {name}: {result} ({took:.0f} s; about {left / 60:.0f} min left)", flush=True)
+            print(f"[{i}/{len(todo)}] {name}: {result} ({took:.0f} s, {shaders}; about {left / 60:.0f} min left)",
+                  flush=True)
             with progress.open("a", encoding="utf-8") as f:
-                f.write(f"{name} {result}\n")
+                f.write(f"{name} {result} ({shaders})\n")
             if not result.startswith("ok"):
                 game.stop()  # a fresh game for the next task
     finally:

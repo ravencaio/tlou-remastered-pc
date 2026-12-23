@@ -2016,7 +2016,7 @@ static void install_render_settings(Segment *segments, uint64_t count, uint64_t 
     enum { SITES = sizeof(render_settings_sites) / sizeof(render_settings_sites[0]), STUB = 512 };
     const unsigned overrides = runtime_render_settings_load(path);
     /* GOW3_START_TASK (runtime_start_task.h) shares these hooks, with or without overrides. */
-    if (!overrides && !runtime_start_task_wanted()) {
+    if (!overrides && !runtime_start_task_wanted() && !runtime_goto_task_wanted()) {
         printf("Render settings: no overrides in %s\n", path);
         return;
     }
@@ -2062,6 +2062,38 @@ static void install_render_settings(Segment *segments, uint64_t count, uint64_t 
 static const RenderSettingsSite post_effects_site = {
     0xbcd17d, 8, {0x41, 0xc6, 0x82, 0x90, 0x65, 0x00, 0x00, 0x00, 0x48, 0x81, 0xc4, 0x28, 0x01, 0x00, 0x00, 0x5b},
     {0x90, 0x90, 0x90, 0x90}};
+/* GOW3_GOTO_TASK (runtime_start_task.h): the task graph's per-frame update 0x648850 is
+ * `lea rdi, [rip -> 0x164a780]; jmp 0x834ab0` and 4 bytes of padding; it becomes an absolute
+ * jump to runtime_goto_task_update (12 bytes, no stub page needed). The play-command queueing
+ * function (0x8349d0) is checked too. The task nodes come from the DC module hooks
+ * (install_render_settings). */
+static void install_goto_task(Segment *segments, uint64_t count, uint64_t size) {
+    static const unsigned char update[] = {0x48, 0x8d, 0x3d, 0x29, 0x1f, 0x00, 0x01, 0xe9,
+                                           0x54, 0xc2, 0x1e, 0x00, 0x90, 0x90, 0x90, 0x90};
+    /* mov eax, [rdx]; type 1; id1 = [[rsi + 0xe8] + 8]; id2 = [rsi + 8]; mode ecx; flag r8b */
+    static const unsigned char queue_play[] = {0x55, 0x48, 0x89, 0xe5, 0x48, 0x83, 0xec, 0x20, 0x8b, 0x02,
+                                               0xc7, 0x45, 0xe8, 0x01, 0x00, 0x00, 0x00, 0x48, 0x8b, 0x96,
+                                               0xe8, 0x00, 0x00, 0x00, 0x8b, 0x52, 0x08, 0x89, 0x55, 0xec,
+                                               0x8b, 0x56, 0x08};
+    const struct { uint64_t at; const unsigned char *bytes; size_t n; } checks[] = {
+        {0x648850, update, sizeof(update)}, {0x8349d0, queue_play, sizeof(queue_play)}};
+    for (unsigned i = 0; i < sizeof(checks) / sizeof(*checks); ++i) {
+        if (checks[i].at + checks[i].n > size || !mapped(segments, count, checks[i].at, checks[i].n) ||
+            memcmp(image + checks[i].at, checks[i].bytes, checks[i].n)) {
+            printf("Go to task: unavailable (not The Last of Us Remastered 1.11 at %#" PRIx64 ")\n", checks[i].at);
+            return;
+        }
+    }
+    runtime_goto_task_set_image(image);
+    const uint64_t target = (uint64_t)(uintptr_t)runtime_goto_task_update;
+    unsigned char *at = image + 0x648850;
+    at[0] = 0x48; /* mov rax, imm64 */
+    at[1] = 0xb8;
+    memcpy(at + 2, &target, 8);
+    at[10] = 0xff; /* jmp rax */
+    at[11] = 0xe0;
+    puts("Go to task: ready (play commands from the task graph update; GOW3_GOTO_TASK)");
+}
 static void install_post_effects(Segment *segments, uint64_t count, uint64_t size) {
     const RenderSettingsSite *site = &post_effects_site;
     /* The slots' base in the updater's caller chain is checked too: lea r13, [rip -> 0x1A85E50]
@@ -2809,9 +2841,10 @@ int main(int argc, char **argv) {
     if (gpu_enabled) install_stick_boost(segments, ns, size);
     if (gpu_enabled) install_menu_exit(segments, ns, size);
     if (gpu_enabled && menu_scroll_wanted()) install_menu_scroll(segments, ns, size);
-    if (render_settings_file || runtime_start_task_wanted())
+    if (render_settings_file || runtime_start_task_wanted() || runtime_goto_task_wanted())
         install_render_settings(segments, ns, size, render_settings_file);
     if (gpu_enabled) install_post_effects(segments, ns, size);
+    if (gpu_enabled && runtime_goto_task_wanted()) install_goto_task(segments, ns, size);
     if (gpu_enabled && runtime_ndgi_trace_wanted()) install_ndgi_trace(segments, ns, size);
     runtime_gamesettings_set_image(image, size);
     if (gpu_enabled && game_hooks) {

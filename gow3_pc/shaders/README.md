@@ -44,7 +44,7 @@ by another layout is not read (the log says so), and must be made again.
    each one a second time from them and compares). Keep it on in every run on that cache: a stored
    shader is loaded instead of translated again, so a description written once without its inputs
    stays without them and is left out of the list. `tools/tlou_checkpoint_walk.py` does this over the
-   whole game: it starts the game at each checkpoint in turn (`GOW3_START_TASK`), looks around and
+   whole game: it starts the game at each checkpoint in turn (`GOW3_GOTO_TASK`), looks around and
    goes on, on a cache of its own prepared from the current list (so the new list holds the old one),
    and `--export` then runs steps 2 and 3 on that cache.
 2. Start once more on that cache, still with `GOW3_VARIANT_RECORD=1` (shaders the title screen
