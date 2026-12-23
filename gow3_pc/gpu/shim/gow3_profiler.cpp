@@ -460,6 +460,340 @@ void ReportThreads(double seconds, int report) {
     std::fflush(stdout);
 }
 
+// gow3 23 Dec 2026: frames of 75-300 ms in a third of the test runs, with no wait of the runtime's
+// recorded. GOW3_HITCH_WATCH=<ms>[:<first second>] looks at every thread while such a frame lasts:
+// after <ms> without a game frame, which of the three GPU threads run, wait or are ready without a
+// processor, and what else runs; then each thread's stack, twice, with the cycles it ran in
+// between; at the end, how busy each logical processor was. (It found the three threads pinned to
+// one logical processor each, starved there by a kernel thread: Gow3Threads::GpuThreadCores.)
+struct NtThread {
+    long long kernel, user, create;
+    ULONG wait_time;
+    void* start;
+    HANDLE process, thread;
+    LONG priority, base_priority;
+    ULONG switches, state, wait_reason;
+};
+struct NtProcess {
+    ULONG next, threads;
+    long long working_set_private;
+    ULONG hard_faults, threads_high;
+    unsigned long long cycles;
+    long long create, user, kernel;
+    USHORT name_length, name_max;
+    PWSTR name;
+    LONG base_priority;
+    HANDLE id, parent;
+    ULONG handles, session;
+    ULONG_PTR key;
+    SIZE_T peak_virtual, virtual_size;
+    ULONG page_faults;
+    SIZE_T peak_working_set, working_set, quota[4], pagefile, peak_pagefile, private_pages;
+    long long reads, writes, others, read_bytes, write_bytes, other_bytes;
+};
+static_assert(sizeof(NtThread) == 80 && sizeof(NtProcess) == 256);
+
+struct HitchShot {
+    struct Thread {
+        DWORD id;
+        std::string name;
+        unsigned long long cycles = 0;
+        ULONG state = ~0u, wait_reason = 0, switches = 0;
+        LONG priority = 0;
+        int depth = 0;
+        unsigned long long pc[24];
+    };
+    struct Process {
+        std::string name;
+        unsigned long long cycles;
+        ULONG hard_faults;
+        long long reads, writes;
+        int running;
+    };
+    double quiet_ms = 0;
+    std::vector<Thread> threads;
+    std::unordered_map<unsigned long long, Process> processes;
+};
+
+void TakeHitchShot(const std::vector<Module>& modules, std::vector<unsigned char>& buffer,
+                   HitchShot& shot) {
+    using QueryFn = LONG(WINAPI*)(ULONG, void*, ULONG, ULONG*);
+    static const auto query = reinterpret_cast<QueryFn>(reinterpret_cast<void*>(
+        GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation")));
+    ULONG size = 0;
+    if (query && query(5, buffer.data(), ULONG(buffer.size()), &size) >= 0) {
+        for (size_t at = 0;;) {
+            const auto* process = reinterpret_cast<const NtProcess*>(&buffer[at]);
+            const auto* threads = reinterpret_cast<const NtThread*>(process + 1);
+            auto& out = shot.processes[reinterpret_cast<unsigned long long>(process->id)];
+            out = {{}, process->cycles, process->hard_faults, process->reads, process->writes, 0};
+            for (int i = 0; process->name && i < process->name_length / 2; ++i) {
+                out.name += static_cast<char>(process->name[i]);
+            }
+            const bool own = reinterpret_cast<unsigned long long>(process->id) == GetCurrentProcessId();
+            for (ULONG i = 0; i < process->threads; ++i) {
+                const NtThread& thread = threads[i];
+                out.running += thread.state == 2;
+                const DWORD id = static_cast<DWORD>(reinterpret_cast<unsigned long long>(thread.thread));
+                if (own && id != GetCurrentThreadId()) {
+                    auto& own_thread = shot.threads.emplace_back();
+                    own_thread.id = id;
+                    own_thread.state = thread.state;
+                    own_thread.wait_reason = thread.wait_reason;
+                    own_thread.switches = thread.switches;
+                    own_thread.priority = thread.priority;
+                }
+            }
+            if (!process->next) {
+                break;
+            }
+            at += process->next;
+        }
+    }
+    for (auto& thread : shot.threads) {
+        HANDLE handle = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT |
+                                       THREAD_QUERY_LIMITED_INFORMATION,
+                                   FALSE, thread.id);
+        if (!handle) {
+            continue;
+        }
+        QueryThreadCycleTime(handle, &thread.cycles);
+        if (SuspendThread(handle) != DWORD(-1)) {
+            CONTEXT context{};
+            context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+            if (GetThreadContext(handle, &context)) {
+                thread.depth = WalkInto(modules, context, thread.pc, 24);
+            }
+            ResumeThread(handle);
+        }
+        thread.name = ThreadName(handle);
+        CloseHandle(handle);
+    }
+}
+
+void PrintHitch(const std::vector<Module>& modules, int number, const HitchShot& a, const HitchShot& b) {
+    static const char* const states[] = {"init", "READY", "RUNNING", "STANDBY", "ended", "waiting", "TRANSITION", "DEFERRED-READY"};
+    std::printf("Hitch %d: shots at %.0f and %.0f ms without a game frame\n", number, a.quiet_ms, b.quiet_ms);
+    for (const auto& [id, now] : b.processes) {
+        const auto it = a.processes.find(id);
+        if (it == a.processes.end()) {
+            continue;
+        }
+        const auto& then = it->second;
+        const double mcycles = (now.cycles - then.cycles) / 1e6;
+        if (mcycles > 2.0 || now.hard_faults != then.hard_faults || (id && now.running)) {
+            std::printf("Hitch %d process %llu '%s': %.1f Mcycles, %d and %d threads running, %lu hard "
+                        "faults, %lld reads, %lld writes\n",
+                        number, id, now.name.c_str(), mcycles, then.running, now.running,
+                        now.hard_faults - then.hard_faults, now.reads - then.reads,
+                        now.writes - then.writes);
+        }
+    }
+    const HitchShot* const shots[] = {&a, &b};
+    for (int s = 0; s < 2; ++s) {
+        for (const auto& thread : shots[s]->threads) {
+            double mcycles = 0;
+            ULONG switches = 0;
+            for (const auto& other : a.threads) {
+                if (s == 1 && other.id == thread.id) {
+                    mcycles = (thread.cycles - other.cycles) / 1e6;
+                    switches = thread.switches - other.switches;
+                }
+            }
+            std::printf("Hitch %d%c %lu '%s' %s/%lu prio %ld", number, 'a' + s, thread.id,
+                        thread.name.empty() ? "?" : thread.name.c_str(),
+                        thread.state < 8 ? states[thread.state] : "?", thread.wait_reason,
+                        thread.priority);
+            if (s == 1) {
+                std::printf(" ran %.2f Mcycles, %lu switches", mcycles, switches);
+            }
+            std::printf(":");
+            for (int i = 0; i < thread.depth; ++i) {
+                std::printf(" %s%s", i ? "<- " : "", Describe(modules, thread.pc[i]).c_str());
+            }
+            std::printf("\n");
+        }
+    }
+    std::fflush(stdout);
+}
+
+/// Time of each logical processor (100 ns units, 15.6 ms steps): idle, kernel (idle included),
+/// user, deferred procedure calls, interrupts.
+struct CpuTime {
+    long long idle, kernel, user, dpc, interrupt;
+    ULONG interrupts;
+};
+static_assert(sizeof(CpuTime) == 48);
+
+using QueryFn = LONG(WINAPI*)(ULONG, void*, ULONG, ULONG*);
+QueryFn SystemQuery() {
+    static const auto query = reinterpret_cast<QueryFn>(reinterpret_cast<void*>(
+        GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation")));
+    return query;
+}
+
+int ReadCpuTimes(CpuTime (&out)[64]) {
+    ULONG size = 0;
+    return SystemQuery() && SystemQuery()(8, out, sizeof(out), &size) >= 0 ? int(size / sizeof(CpuTime)) : 0;
+}
+
+/// One line about the moment: the three GPU threads' states, and the threads of the System
+/// process that run or want to.
+std::string LightShot(std::vector<unsigned char>& buffer, const std::vector<std::pair<DWORD, std::string>>& watched) {
+    ULONG size = 0;
+    if (!SystemQuery() || SystemQuery()(5, buffer.data(), ULONG(buffer.size()), &size) < 0) {
+        return {};
+    }
+    static const char* const states[] = {"init", "READY", "run", "standby", "ended", "wait", "transition", "READY-deferred"};
+    std::string gpu, system;
+    int ready = 0, running = 0;
+    for (size_t at = 0;;) {
+        const auto* process = reinterpret_cast<const NtProcess*>(&buffer[at]);
+        const auto* threads = reinterpret_cast<const NtThread*>(process + 1);
+        const auto pid = reinterpret_cast<unsigned long long>(process->id);
+        for (ULONG i = 0; pid && i < process->threads; ++i) {
+            const NtThread& thread = threads[i];
+            const DWORD id = static_cast<DWORD>(reinterpret_cast<unsigned long long>(thread.thread));
+            const bool is_ready = thread.state == 1 || thread.state == 7;
+            ready += is_ready;
+            running += thread.state == 2;
+            char text[96];
+            if (pid == GetCurrentProcessId()) {
+                for (const auto& [watch, name] : watched) {
+                    if (watch == id) {
+                        std::snprintf(text, sizeof(text), " %s=%s/%lu", name.c_str(),
+                                      thread.state < 8 ? states[thread.state] : "?", thread.wait_reason);
+                        gpu += text;
+                    }
+                }
+            } else if ((is_ready || thread.state == 2) && thread.priority > 0) {
+                std::snprintf(text, sizeof(text), " %llu.%lu/p%ld%s", pid, id, thread.priority, is_ready ? "(ready)" : "");
+                system += text;
+            }
+        }
+        if (!process->next) {
+            break;
+        }
+        at += process->next;
+    }
+    return gpu + " | " + std::to_string(running) + " run, " + std::to_string(ready) + " ready | others:" + system;
+}
+
+std::atomic<long long> last_beat_ns{0};
+
+long long SteadyNs() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+               std::chrono::steady_clock::now() - stall_epoch)
+        .count();
+}
+
+/// The GPU command, draw recording and Vulkan recording threads, by their names.
+std::vector<std::pair<DWORD, std::string>> GpuThreadIds() {
+    std::vector<std::pair<DWORD, std::string>> out;
+    const HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snap == INVALID_HANDLE_VALUE) {
+        return out;
+    }
+    THREADENTRY32 entry{};
+    entry.dwSize = sizeof(entry);
+    for (BOOL ok = Thread32First(snap, &entry); ok; ok = Thread32Next(snap, &entry)) {
+        if (entry.th32OwnerProcessID != GetCurrentProcessId()) {
+            continue;
+        }
+        if (HANDLE thread = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ThreadID)) {
+            const std::string name = ThreadName(thread);
+            for (const auto& [full, brief] : {std::pair{"shadPS4:GpuCommandProcessor", "cmd"},
+                                              std::pair{"gow3:DrawRec", "draw"},
+                                              std::pair{"gow3:VkRecorder", "vk"}}) {
+                if (name == full) {
+                    out.emplace_back(entry.th32ThreadID, brief);
+                }
+            }
+            CloseHandle(thread);
+        }
+    }
+    CloseHandle(snap);
+    return out;
+}
+
+void StartHitchWatch() {
+    int limit = 0, first = 0;
+    const char* env = std::getenv("GOW3_HITCH_WATCH");
+    if (!env || std::sscanf(env, "%d:%d", &limit, &first) < 1 || limit < 20) {
+        return;
+    }
+    std::printf("Hitch watch: every thread is looked at after %d ms without a game frame, from second %d on\n",
+                limit, first);
+    std::thread([limit, first] {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+        std::vector<unsigned char> buffer(8 << 20);
+        std::vector<Module> modules;
+        std::vector<std::pair<DWORD, std::string>> watched;
+        CpuTime before[64]{}, after[64]{};
+        long long before_beat = -1;
+        for (int reports = 0; reports < 40;) {
+            Sleep(4);
+            const long long beat = last_beat_ns.load();
+            if (beat != before_beat) {
+                before_beat = beat;
+                ReadCpuTimes(before);
+            }
+            const auto quiet = [&] { return (SteadyNs() - beat) / 1e6; };
+            if (SteadyNs() < first * 1'000'000'000ll) {
+                continue;
+            }
+            if (modules.empty()) {
+                modules = LoadModules();
+                watched = GpuThreadIds();
+                continue;
+            }
+            if (quiet() < limit) {
+                continue;
+            }
+            // Quick looks first (~2 ms each): a full shot of ~150 threads outlasts most of these
+            // frames.
+            std::vector<std::pair<double, std::string>> lines;
+            const auto lasts = [&] { return last_beat_ns.load() == beat; };
+            while (lasts() && quiet() < limit + 60) {
+                const double at = quiet();
+                lines.emplace_back(at, LightShot(buffer, watched));
+                Sleep(3);
+            }
+            HitchShot a, b;
+            if (lasts()) {
+                a.quiet_ms = quiet();
+                TakeHitchShot(modules, buffer, a);
+                b.quiet_ms = quiet();
+                if (lasts()) {
+                    TakeHitchShot(modules, buffer, b);
+                }
+            }
+            while (lasts()) {
+                Sleep(1);
+            }
+            const int cpus = ReadCpuTimes(after);
+            const double length = (last_beat_ns.load() - beat) / 1e6;
+            ++reports;
+            if (!b.threads.empty()) {
+                PrintHitch(modules, reports, a, b);
+            }
+            for (const auto& [at, line] : lines) {
+                std::printf("Hitch %d at %.0f ms:%s\n", reports, at, line.c_str());
+            }
+            std::printf("Hitch %d processors (ms of idle, kernel, user, DPC, interrupts):", reports);
+            for (int i = 0; i < cpus; ++i) {
+                const CpuTime &x = before[i], &y = after[i];
+                std::printf(" %d: %.0f %.0f %.0f %.0f %.0f;", i, (y.idle - x.idle) / 1e4,
+                            (y.kernel - x.kernel - y.idle + x.idle) / 1e4, (y.user - x.user) / 1e4,
+                            (y.dpc - x.dpc) / 1e4, (y.interrupt - x.interrupt) / 1e4);
+            }
+            std::printf("\n");
+            std::printf("Hitch %d: the frame took %.1f ms, at second %.1f\n", reports, length, beat / 1e9);
+            std::fflush(stdout);
+        }
+    }).detach();
+}
+
 std::atomic<long long> last_beat_ms{0};
 
 long long NowMs() {
@@ -472,8 +806,10 @@ long long NowMs() {
 void HangBeat() {
 #ifdef _WIN32
     last_beat_ms.store(NowMs(), std::memory_order_relaxed);
+    last_beat_ns.store(SteadyNs());
     static std::once_flag started;
     std::call_once(started, [] {
+        StartHitchWatch();
         // gow3 17 Nov 2026 (#158, #190): the game froze on "Loading Shader Cache" and nothing in
         // the log said where. GOW3_HANG_WATCH=<seconds> (default 10, 0: off).
         const char* env = std::getenv("GOW3_HANG_WATCH");

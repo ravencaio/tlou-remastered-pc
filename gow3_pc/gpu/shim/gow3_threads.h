@@ -44,16 +44,23 @@ inline void MakeBackground() {
 /// 41.8); pinned to three different physical cores, 46.8-48.3 in 8 runs of 8 (2,4,6 and
 /// 6,8,10 alike). Two of them on hyperthread siblings was mostly as fast (46.4, 47.1, 39.6), so
 /// what matters is that they stop moving between cores.
-/// "auto": one logical processor on each of three physical cores of the fastest efficiency
-/// class (P-cores on hybrid Intel CPUs), skipping the core of processor 0 (where interrupts
-/// usually land), within the process affinity mask; none with fewer than 6 such cores (3 pinned
-/// threads would leave a 4-core CPU one core for the game's job workers; not measured).
+/// "auto": each on one of three physical cores of the fastest efficiency class (P-cores on
+/// hybrid Intel CPUs), skipping the core of processor 0 (where interrupts usually land), within
+/// the process affinity mask; none with fewer than 6 such cores (3 pinned threads would leave a
+/// 4-core CPU one core for the game's job workers; not measured).
+/// "single": the same cores, one logical processor of each ("auto" until 23 Dec 2026).
+/// (Whole cores since then: about every 30 s a kernel thread of priority 30 runs for tens of
+/// milliseconds on some processor. The thread tied to that one stood ready until it was done, the
+/// other two and the game's threads waiting for it, with 9 of the 12 processors idle. University,
+/// 720p, 4 minutes of play each: 18 frames over 40 ms, the longest 130 ms, against none, at the
+/// same frame rate.)
 /// "<a,b,c>": these logical processors. "0" or "off": no pinning. Unset = "auto" (the default
 /// since 10 Dec 2026: 47.5, 48.4, 46.9 FPS against 36.3, 36.6, 42.2 unpinned; launcher switch
 /// "Fixar threads da GPU em núcleos").
-inline const std::vector<int>& GpuThreadCores() {
-    static const std::vector<int> cores = [] {
-        std::vector<int> out;
+/// Affinity masks, one per thread.
+inline const std::vector<DWORD_PTR>& GpuThreadCores() {
+    static const std::vector<DWORD_PTR> cores = [] {
+        std::vector<DWORD_PTR> out;
         const char* env = std::getenv("GOW3_GPU_THREAD_CORES");
         if (!env || !*env) {
             env = "auto";
@@ -61,9 +68,10 @@ inline const std::vector<int>& GpuThreadCores() {
         if (!std::strcmp(env, "0") || !std::strcmp(env, "off")) {
             return out;
         }
-        if (std::strcmp(env, "auto") != 0) {
+        const bool single = !std::strcmp(env, "single");
+        if (!single && std::strcmp(env, "auto") != 0) {
             for (const char* at = env; at && *at;) {
-                out.push_back(std::atoi(at));
+                out.push_back(DWORD_PTR{1} << (std::atoi(at) & 63));
                 at = std::strchr(at, ',');
                 at = at ? at + 1 : nullptr;
             }
@@ -109,7 +117,7 @@ inline const std::vector<int>& GpuThreadCores() {
             return out;
         }
         for (size_t i = (fast.front() & 1) ? 1 : 0; i < fast.size() && out.size() < 3; ++i) {
-            out.push_back(std::countr_zero(static_cast<unsigned long long>(fast[i])));
+            out.push_back(single ? fast[i] & (~fast[i] + 1) : fast[i]);
         }
         if (out.size() < 3) {
             out.clear();
@@ -128,9 +136,10 @@ inline void ApplyGpuThreadPriority(const char* name) {
     if (const auto& cores = GpuThreadCores(); !cores.empty()) {
         static std::atomic<size_t> next{0};
         if (const size_t index = next.fetch_add(1); index < cores.size()) {
-            const int cpu = cores[index];
-            const bool ok = SetThreadAffinityMask(GetCurrentThread(), DWORD_PTR{1} << cpu) != 0;
-            std::printf("%s: pinned to logical processor %d%s\n", name, cpu, ok ? "" : " (FAILED)");
+            const DWORD_PTR mask = cores[index];
+            const bool ok = SetThreadAffinityMask(GetCurrentThread(), mask) != 0;
+            std::printf("%s: pinned to logical processors %#llx%s\n", name,
+                        static_cast<unsigned long long>(mask), ok ? "" : " (FAILED)");
         }
     }
     const char* env = std::getenv("GOW3_GPU_THREAD_PRIORITY");
