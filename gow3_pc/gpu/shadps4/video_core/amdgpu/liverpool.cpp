@@ -37,10 +37,12 @@
 #include "core/memory.h"
 #include "core/platform.h"
 #include "video_core/amdgpu/liverpool.h"
+#include "video_core/amdgpu/gow3_compute_release.h"
 #include "video_core/amdgpu/gow3_phase0.h"
 #include "gow3_write_log.h"
 #include "video_core/amdgpu/pm4_cmds.h"
 #include "video_core/renderdoc.h"
+#include "video_core/renderer_vulkan/gow3_skinning.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
 #include "video_core/renderer_vulkan/vk_runtime.h" // gow3: GOW3_READBACK_WAKE (scheduler)
 
@@ -1098,15 +1100,8 @@ void RunEventWriteEop(Vulkan::Rasterizer& rasterizer, const u8* data) {
 // dispatches handed to the draw recording thread (Rasterizer::RunInOrder) instead of draining
 // that thread first: a game may release after nearly every dispatch (~45k drains per second,
 // a third of the command thread's time with multithreaded rendering).
-struct ComputeRelease {
-    PM4CmdReleaseMem packet;
-    u32 pipe_id;
-};
-
-void RunComputeReleaseMem(Vulkan::Rasterizer& rasterizer, const u8* data) {
-    alignas(ComputeRelease) u8 storage[sizeof(ComputeRelease)];
-    std::memcpy(storage, data, sizeof(storage));
-    const auto& release = *reinterpret_cast<const ComputeRelease*>(storage);
+void RunComputeRelease(Vulkan::Rasterizer& rasterizer, const ComputeRelease& release,
+                       bool results_pending) {
     const u32 pipe_id = release.pipe_id;
     const auto sel = release.packet.data_sel.Value();
     const auto signal = [packet = release.packet, pipe_id] {
@@ -1132,8 +1127,6 @@ void RunComputeReleaseMem(Vulkan::Rasterizer& rasterizer, const u8* data) {
         const char* env = std::getenv("GOW3_DEFER_RAYCAST_FENCES");
         return !(env && env[0] == '0');
     }();
-    rasterizer.NoteLabelAfterDma(3);
-    const bool results_pending = rasterizer.ReadBackEopResults(true);
     auto& cache = rasterizer.GetBufferCache();
     if (defer && sel != DataSelect::GdsMemStore && (results_pending || cache.HasDeferredSignals())) {
         // gow3 25 Oct 2026: as in RunEventWriteEop, a fence deferred to a readback queued just
@@ -1237,6 +1230,15 @@ void RunComputeReleaseMem(Vulkan::Rasterizer& rasterizer, const u8* data) {
             const Vulkan::GpuWriteSite site{5};
             std::memcpy(address, &value, num_bytes);
         });
+}
+
+void RunComputeReleaseMem(Vulkan::Rasterizer& rasterizer, const u8* data) {
+    alignas(ComputeRelease) u8 storage[sizeof(ComputeRelease)];
+    std::memcpy(storage, data, sizeof(storage));
+    rasterizer.NoteLabelAfterDma(3);
+    const bool results_pending = rasterizer.ReadBackEopResults(true);
+    RunComputeRelease(rasterizer, *reinterpret_cast<const ComputeRelease*>(storage),
+                      results_pending);
 }
 
 void RunDmaData(Vulkan::Rasterizer& rasterizer, const u8* data) {
@@ -1500,6 +1502,12 @@ void Liverpool::NotePendingRelease(const PM4CmdReleaseMem& release) {
                             rasterizer->NotePendingGpuWrite(reinterpret_cast<VAddr>(address),
                                                             num_bytes);
                         });
+}
+
+void Liverpool::CommitSkinning() {
+    for (const auto& release : rasterizer->GetSkinning()->Commit()) {
+        NotePendingRelease(release.packet);
+    }
 }
 
 bool Liverpool::HasPendingWrite(VAddr address) {
@@ -2875,6 +2883,7 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
     };
     boost::container::small_vector<IndirectPatch, 4> indirect_patches;
 
+    auto* const skinning = rasterizer ? rasterizer->GetSkinning() : nullptr;
     auto base_addr = reinterpret_cast<VAddr>(acb.data());
     size_t acb_size = acb.size_bytes();
     while (!acb.empty()) {
@@ -2936,6 +2945,12 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
             (FewerDrains() &&
              (opcode == PM4ItOpcode::IndirectBuffer || opcode == PM4ItOpcode::WaitRegMem)) ||
             (opcode == PM4ItOpcode::IndirectBuffer && SkipIbDrain());
+        // gow3 23 Dec 2026: skinned meshes follow each other with their labels only.
+        if (skinning && skinning->Open() && opcode != PM4ItOpcode::Nop &&
+            opcode != PM4ItOpcode::SetShReg && opcode != PM4ItOpcode::DispatchDirect &&
+            opcode != PM4ItOpcode::ReleaseMem) {
+            CommitSkinning();
+        }
         if (rasterizer && opcode != PM4ItOpcode::Nop && opcode != PM4ItOpcode::SetShReg &&
             opcode != PM4ItOpcode::SetQueueReg && opcode != PM4ItOpcode::DispatchDirect &&
             opcode != PM4ItOpcode::DispatchIndirect && opcode != PM4ItOpcode::ReleaseMem &&
@@ -3092,6 +3107,16 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
             if (AscStatsEnabled()) {
                 NoteAscProgram(cs_program.Address<u64>());
             }
+            if (skinning) {
+                bool taken = skinning->Add(cs_program);
+                if (!taken && skinning->Open()) {
+                    CommitSkinning();
+                    taken = skinning->Add(cs_program);
+                }
+                if (taken && !skinning->Verifying()) {
+                    break;
+                }
+            }
             if (NdgiParityWanted()) [[unlikely]] {
                 rasterizer->NdgiParityDispatch(header, cs_program);
             }
@@ -3230,6 +3255,13 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
             const auto* release_mem = reinterpret_cast<const PM4CmdReleaseMem*>(header);
             if (rasterizer) {
                 ComputeRelease release{.packet = *release_mem, .pipe_id = queue.pipe_id};
+                if (skinning && skinning->Open() && !skinning->Verifying()) {
+                    if (release_mem->data_sel.Value() != DataSelect::GdsMemStore) {
+                        skinning->AddRelease(release);
+                        break;
+                    }
+                    CommitSkinning();
+                }
                 if (rasterizer->RunInOrder(&RunComputeReleaseMem, &release, sizeof(release)) &&
                     release_mem->data_sel.Value() != DataSelect::GdsMemStore) {
                     NotePendingRelease(*release_mem);
@@ -3260,6 +3292,9 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
         }
     }
 
+    if (skinning && skinning->Open()) {
+        CommitSkinning();
+    }
     FIBER_EXIT;
 }
 
@@ -3371,8 +3406,48 @@ void Liverpool::SubmitAsc(u32 gnm_vqid, std::span<const u32> acb) {
     submit_cv.notify_one();
 }
 
-bool IsComputeReleaseTask(const void* task) {
-    return task == reinterpret_cast<const void*>(&RunComputeReleaseMem);
+void RunComputeReleases(Vulkan::Rasterizer& rasterizer, std::span<const ComputeRelease> releases) {
+    if (releases.empty()) {
+        return;
+    }
+    rasterizer.NoteLabelAfterDma(3);
+    const bool results_pending = rasterizer.ReadBackEopResults(true);
+    auto& cache = rasterizer.GetBufferCache();
+    if (!results_pending && !cache.HasDeferredSignals() && Vulkan::DrawPipe::OnStageB() &&
+        !Gow3Toggle::Disabled(Gow3Toggle::RecorderFences)) {
+        // As RunComputeRelease does for one: written by the Vulkan recording thread, after the
+        // copies queued before them.
+        rasterizer.ProcessDownloadImages();
+        for (const auto& release : releases) {
+            const VAddr label = release.packet.Address<VAddr>();
+            if (cache.MayBeGpuWritten(label & ~VAddr{4095}, 4096)) {
+                rasterizer.NoteLabelWrite(
+                    label, release.packet.data_sel.Value() == DataSelect::Data32Low ? 4 : 8);
+            }
+        }
+        rasterizer.SignalAfterHostCopies(
+            [list = std::vector<ComputeRelease>(releases.begin(), releases.end())] {
+                for (const auto& release : list) {
+                    release.packet.SignalFence(
+                        [&release] {
+                            Platform::IrqC::Instance()->SignalAsync(
+                                static_cast<Platform::InterruptId>(release.pipe_id));
+                        },
+                        [](VAddr, u16, u16) {},
+                        [](void* address, u64 value, u32 num_bytes) {
+                            // Through the backing view (GitHub #51, RunComputeRelease).
+                            if (!Core::Memory::Instance()->TryWriteBacking(address, &value, num_bytes)) {
+                                std::memcpy(address, &value, num_bytes);
+                            }
+                        });
+                }
+            });
+        return;
+    }
+    bool pending = results_pending;
+    for (const auto& release : releases) {
+        RunComputeRelease(rasterizer, release, std::exchange(pending, false));
+    }
 }
 
 } // namespace AmdGpu

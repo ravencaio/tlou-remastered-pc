@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// gow3 23 Dec 2026: The Last of Us's mesh skinning (Cs_SkinningPosOnly, Cs_SkinningPosNormal and
+// Cs_SkinningPosNormalTangent, modes 2 and 3) for every mesh of a compute command buffer in one
+// dispatch per kind. gow3_skinning.cpp writes one entry per mesh, with the device addresses of
+// what the engine's Skin function put in its resource list, and one code per workgroup: entry
+// << 12 | part (256 vertices each).
+//
+// The operations keep the order the engine's shaders have (multiply, then add), so the results
+// are the same bits. VERIFY compares them with what the engine's own shader wrote instead of
+// writing them (GOW3_SKINNING=verify).
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+
+layout(local_size_x = 256) in;
+
+layout(constant_id = 0) const uint KIND = 0;         // 0 position, 1 + normal, 2 + tangent
+layout(constant_id = 1) const bool PREVIOUS = false; // + the vertex's move since the last frame
+layout(constant_id = 2) const bool VERIFY = false;
+
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer Words {
+    uint w[];
+};
+layout(buffer_reference, std430, buffer_reference_align = 8) buffer UVec2s {
+    uvec2 v[];
+};
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer Vec4s {
+    vec4 v[];
+};
+
+// The engine's resource list (0xb6f1b0).
+const uint OUT = 0;        // the skinned vertices, packed
+const uint HEADERS = 1;    // per vertex: number of weights, byte offset of the first
+const uint WEIGHTS = 2;    // bone << 22 | weight * (2^22 - 1)
+const uint BONES = 3;      // 3x4 matrices
+const uint OLD_BONES = 4;  // the previous frame's
+const uint OLD_SPACE = 5;  // 4x4 matrix from the previous frame's space to this one's
+const uint POSITION = 6;
+const uint NORMAL = 7;
+const uint TANGENT = 8;
+
+struct Entry {
+    uint64_t ptr[9];
+    uint size[9]; // bytes: a load past the end reads 0, a store past it is dropped
+    uint stride[3]; // position, normal, tangent
+    uint count;
+    float speed_scale;
+    uint pad0;
+    uint pad1;
+};
+
+layout(std430, binding = 0) readonly buffer Entries { Entry entries[]; };
+layout(std430, binding = 1) readonly buffer Groups { uint groups[]; };
+layout(std430, binding = 2) buffer Check {
+    uint compared;
+    uint different;
+    uint far;       // by more than 1/65536 of the value
+    uint first_entry;
+    uint first_vertex;
+    uint first_dword;
+    uint first_ours;
+    uint first_theirs;
+} check;
+
+layout(push_constant) uniform Push {
+    uint first_group;
+    uint num_groups;
+} push;
+
+Entry e;
+uint vertex;
+
+uint Load(uint slot, uint dword) {
+    if (dword >= (e.size[slot] >> 2)) {
+        return 0u;
+    }
+    return Words(e.ptr[slot]).w[dword];
+}
+
+void Store(uint dword, uint value) {
+    if (dword >= (e.size[OUT] >> 2)) {
+        return;
+    }
+    if (!VERIFY) {
+        Words(e.ptr[OUT]).w[dword] = value;
+        return;
+    }
+    const uint theirs = Words(e.ptr[OUT]).w[dword];
+    atomicAdd(check.compared, 1u);
+    if (theirs != value) {
+        const float a = uintBitsToFloat(theirs), b = uintBitsToFloat(value);
+        if (!(abs(a - b) <= max(abs(a), 1e-3) * (1.0 / 65536.0))) {
+            atomicAdd(check.far, 1u);
+        }
+        if (atomicAdd(check.different, 1u) == 0u) {
+            check.first_entry = groups[push.first_group + gl_WorkGroupID.x] >> 12;
+            check.first_vertex = vertex;
+            check.first_dword = dword;
+            check.first_ours = value;
+            check.first_theirs = theirs;
+        }
+    }
+}
+
+void Store3(uint dword, vec3 value) {
+    Store(dword, floatBitsToUint(value.x));
+    Store(dword + 1u, floatBitsToUint(value.y));
+    Store(dword + 2u, floatBitsToUint(value.z));
+}
+
+vec3 LoadVec3(uint slot, uint dword) {
+    return vec3(uintBitsToFloat(Load(slot, dword)), uintBitsToFloat(Load(slot, dword + 1u)),
+                uintBitsToFloat(Load(slot, dword + 2u)));
+}
+
+vec4 LoadVec4(uint slot, uint dword) {
+    return vec4(LoadVec3(slot, dword), uintBitsToFloat(Load(slot, dword + 3u)));
+}
+
+// A bone's three rows, as columns: x, y, z and the translation.
+void LoadBone(uint slot, uint bone, out vec3 cx, out vec3 cy, out vec3 cz, out vec3 cw) {
+    const uint at = bone * 3u;
+    vec4 r0, r1, r2;
+    if ((e.ptr[slot] & 15ul) == 0ul && at + 3u <= (e.size[slot] >> 4)) {
+        Vec4s rows = Vec4s(e.ptr[slot]);
+        r0 = rows.v[at];
+        r1 = rows.v[at + 1u];
+        r2 = rows.v[at + 2u];
+    } else {
+        r0 = LoadVec4(slot, at * 4u);
+        r1 = LoadVec4(slot, at * 4u + 4u);
+        r2 = LoadVec4(slot, at * 4u + 8u);
+    }
+    cx = vec3(r0.x, r1.x, r2.x);
+    cy = vec3(r0.y, r1.y, r2.y);
+    cz = vec3(r0.z, r1.z, r2.z);
+    cw = vec3(r0.w, r1.w, r2.w);
+}
+
+void main() {
+    if (gl_WorkGroupID.x >= push.num_groups) {
+        return;
+    }
+    const uint code = groups[push.first_group + gl_WorkGroupID.x];
+    e = entries[code >> 12];
+    const uint v = (code & 0xfffu) * 256u + gl_LocalInvocationID.x;
+    if (v >= e.count) {
+        return;
+    }
+    vertex = v;
+    uint n, at;
+    if ((e.ptr[HEADERS] & 7ul) == 0ul && v < (e.size[HEADERS] >> 3)) {
+        const uvec2 header = UVec2s(e.ptr[HEADERS]).v[v];
+        n = header.x;
+        at = header.y;
+    } else {
+        n = Load(HEADERS, v * 2u);
+        at = Load(HEADERS, v * 2u + 1u);
+    }
+    const vec3 p = LoadVec3(POSITION, v * (e.stride[0] >> 2));
+    const vec3 m = KIND >= 1u ? LoadVec3(NORMAL, v * (e.stride[1] >> 2)) : vec3(0.0);
+    const vec4 t = KIND >= 2u ? LoadVec4(TANGENT, v * (e.stride[2] >> 2)) : vec4(0.0);
+    vec3 s0 = vec3(0.0), s1 = vec3(0.0), s2 = vec3(0.0), s3 = vec3(0.0);
+    if (PREVIOUS) {
+        s0 = LoadVec3(OLD_SPACE, 0u);
+        s1 = LoadVec3(OLD_SPACE, 4u);
+        s2 = LoadVec3(OLD_SPACE, 8u);
+        s3 = LoadVec3(OLD_SPACE, 12u);
+    }
+
+    precise vec3 pos = vec3(0.0);
+    precise vec3 nrm = vec3(0.0);
+    precise vec3 tng = vec3(0.0);
+    precise vec3 old = vec3(0.0);
+    for (uint i = 0u; i < n; ++i) {
+        const uint w = Load(WEIGHTS, at >> 2);
+        at += 4u;
+        const uint bone = w >> 22;
+        precise const float weight = 2.3841863594498136e-07 * float(w & 0x3fffffu);
+        vec3 cx, cy, cz, cw;
+        LoadBone(BONES, bone, cx, cy, cz, cw);
+        precise const vec3 pi = p.z * cz + (p.y * cy + (p.x * cx + cw));
+        pos = pi * weight + pos;
+        if (KIND >= 1u) {
+            precise const vec3 ni = m.z * cz + (m.y * cy + m.x * cx);
+            nrm = ni * weight + nrm;
+        }
+        if (KIND >= 2u) {
+            precise const vec3 ti = t.z * cz + (t.y * cy + t.x * cx);
+            tng = ti * weight + tng;
+        }
+        if (PREVIOUS) {
+            LoadBone(OLD_BONES, bone, cx, cy, cz, cw);
+            precise const vec3 ox = s2 * cx.z + (s1 * cx.y + s0 * cx.x);
+            precise const vec3 oy = s2 * cy.z + (s1 * cy.y + s0 * cy.x);
+            precise const vec3 oz = s2 * cz.z + (s1 * cz.y + s0 * cz.x);
+            precise const vec3 ow = s2 * cw.z + (s1 * cw.y + (s0 * cw.x + s3));
+            precise const vec3 oi = p.z * oz + (p.y * oy + (p.x * ox + ow));
+            old = oi * weight + old;
+        }
+    }
+
+    const uint dwords = 3u + (KIND >= 1u ? 3u : 0u) + (KIND >= 2u ? 4u : 0u) + (PREVIOUS ? 3u : 0u);
+    uint dst = v * dwords;
+    Store3(dst, pos);
+    if (KIND == 0u) {
+        return;
+    }
+    precise const float nn = nrm.z * nrm.z + (nrm.y * nrm.y + nrm.x * nrm.x);
+    precise const float nl = inversesqrt(nn);
+    precise const vec3 N = nl * nrm;
+    Store3(dst + 3u, N);
+    dst += 6u;
+    if (KIND >= 2u) {
+        // The tangent made perpendicular to the normal: N x (T x N), normalized.
+        precise const float by = N.x * -tng.z + tng.x * N.z;
+        precise const float bz = N.y * -tng.x + tng.y * N.x;
+        precise const float bx = N.z * -tng.y + tng.z * N.y;
+        precise const vec3 u = vec3(N.y * -bz + by * N.z, N.z * -bx + bz * N.x,
+                                    N.x * -by + bx * N.y);
+        precise const float uu = u.z * u.z + (u.y * u.y + u.x * u.x);
+        precise const float ul = inversesqrt(uu);
+        precise const vec3 T = ul * u;
+        Store3(dst, T);
+        Store(dst + 3u, Load(TANGENT, v * (e.stride[2] >> 2) + 3u));
+        dst += 4u;
+    }
+    if (PREVIOUS) {
+        // Only the move of vertices that face away from it (the trailing side) is kept.
+        precise const vec3 move = pos - old;
+        precise const vec3 speed = e.speed_scale * move;
+        precise const float along = N.z * speed.z + (speed.y * N.y + N.x * speed.x);
+        Store3(dst, 0.0 > along ? speed : vec3(0.0));
+    }
+}

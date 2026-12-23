@@ -58,12 +58,21 @@ struct GpuWriteSite {
 
 class GraphicsPipeline;
 class Runtime;
+class Skinning;
 
 class Rasterizer {
 public:
     explicit Rasterizer(const Instance& instance, Scheduler& scheduler, Runtime& runtime,
                         AmdGpu::Liverpool* liverpool);
     ~Rasterizer();
+
+    /// gow3 23 Dec 2026: The Last of Us's mesh skinning, recorded natively (null: off).
+    [[nodiscard]] Skinning* GetSkinning() noexcept {
+        return skinning.get();
+    }
+    /// A host shader wrote a guest range (after ObtainBuffer with is_written), as BindBuffers does
+    /// for a guest shader's written buffers.
+    void NoteShaderWrite(VAddr address, u64 size, u64 shader);
 
     [[nodiscard]] Runtime& GetRuntime() noexcept {
         return runtime;
@@ -432,31 +441,6 @@ private:
 
     void ResetBindings(bool is_compute);
 
-    /// gow3 10 Dec 2026 (GOW3_SKIN_BATCH=1): The Last of Us's skinning dispatches (cs 75b23a3e,
-    /// ~1,500 a frame of 1-4 workgroups, each followed by a compute queue release) are bound as
-    /// usual, then held back and recorded together, one dispatch of skin_batch.comp per run.
-    /// SkinBatchAdd takes the bound dispatch (false: not batchable, record it as usual);
-    /// FlushSkinBatch records the held ones: before anything else stage B runs (except the
-    /// releases between them) and before every submission (Scheduler::SetPreSubmit).
-    bool SkinBatchAdd(const Shader::Info& cs, const AmdGpu::ComputeProgram& cs_program);
-    /// `cause` (diagnostics): 0 another packet, 1 a task, 2 a barrier, 3 a conflict, 4 a full
-    /// batch, 5 a submission, 6 another dispatch of the shader that is not batched.
-    void FlushSkinBatch(u32 cause = 0);
-    static void FlushSkinBatchHook(void* rasterizer);
-    struct SkinBatchEntry { ///< skin_batch.comp's Entry
-        u64 pointers[6];
-        u32 count;
-        u32 threads;
-        u32 strides[3];
-        u32 sizes[6];
-        u32 pad;
-    };
-    static_assert(sizeof(SkinBatchEntry) == 96);
-    std::vector<SkinBatchEntry> skin_entries;
-    std::vector<u32> skin_groups;
-    u64 skin_batch_tick = 0;
-    bool skin_flushing = false;
-
     bool IsComputeMetaClear(const Pipeline* pipeline);
     bool IsComputeImageCopy(const Pipeline* pipeline);
     bool IsComputeImageClear(const Pipeline* pipeline);
@@ -478,6 +462,7 @@ private:
     std::atomic<u64> mapped_generation{1};
     PipelineCache pipeline_cache;
     std::unique_ptr<DrawPreparation> draw_prep;
+    std::unique_ptr<Skinning> skinning;
     std::unique_ptr<CameraMotion> camera_motion; // gow3: motion vectors (docs/upscaler.md)
     std::unique_ptr<SceneTargets> scene_targets;
     bool scene_started = false;
@@ -509,9 +494,6 @@ private:
     void NoteTracedDispatch(u64 hash, u32 x, u32 y, u32 z);
     /// gow3: arenas the current draw's DMA reads (SyncDmaMemory windows), for barriers.
     boost::container::small_vector<const VideoCore::Buffer*, 4> dma_read_arenas;
-    /// GOW3_SKIN_BATCH: the held dispatches' buffer accesses, tracked once they are recorded.
-    std::vector<BoundBuffer> skin_accesses;
-    std::vector<BoundBuffer> skin_writes; ///< the written ones among them
 
     u32 set_write_index{};
     Pipeline::DescriptorWrites set_writes;

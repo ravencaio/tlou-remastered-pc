@@ -42,8 +42,8 @@
 #include "video_core/renderer_vulkan/vk_gpu_profiler.h"
 #include "gow3_threads.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
-#include "video_core/host_shaders/skin_batch_comp.h"
 #include "video_core/renderer_vulkan/vk_runtime.h"
+#include "video_core/renderer_vulkan/gow3_skinning.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_shader_hle.h"
 #include "video_core/renderer_vulkan/vk_volumetric_light.h"
@@ -127,7 +127,6 @@ void NoteLateFlatCopy(VideoCore::Buffer& buffer, u64 offset, const Shader::Info&
                       u64 due);
 void NoteLateDue(u64 ring_end);
 void RefreshLateConstants(Core::MemoryManager* memory);
-bool SkinBatchEnabled();
 } // namespace
 
 Rasterizer::Rasterizer(const Instance& instance_, Scheduler& scheduler_, Runtime& runtime_,
@@ -181,11 +180,9 @@ Rasterizer::Rasterizer(const Instance& instance_, Scheduler& scheduler_, Runtime
         constant_ring = std::make_unique<ConstantRing>(instance, scheduler);
         draw_pipe = std::make_unique<DrawPipe>(&RunDrawPacket, this);
     }
+    skinning = Skinning::Create(instance, scheduler, runtime, buffer_cache, *this);
     // gow3: this thread joins the texture binding helper before it changes image state.
     runtime.SetImageAccessHook(&JoinBindHelper, this);
-    if (SkinBatchEnabled()) {
-        scheduler.SetPreSubmit(&FlushSkinBatchHook, this);
-    }
     scheduler.SetSubmitCallback([this](Vulkan::SubmitInfo& info) {
         if (LateConstantsEnabled()) {
             RefreshLateConstants(memory);
@@ -1469,6 +1466,130 @@ struct PacketStage {
 constexpr u32 AlignPacket(u32 size) {
     return (size + 7) & ~7u;
 }
+/// gow3 23 Dec 2026 diagnostics (GOW3_PASS_COST=1, with the GOW3_FRAME_STATS "Draw pipe" line):
+/// what each pass costs the GPU command thread (stage A: the time since its previous packet, its
+/// waits for stage B left out) and the draw recording thread (stage B: running the packet). A
+/// pass is a set of targets for draws, a shader for dispatches, a function for tasks.
+struct PassCost {
+    enum : u64 { Draw = 1, Dispatch, Task };
+    struct Key {
+        u64 kind = 0;
+        u64 a = 0;    ///< first color target, shader or function
+        u64 b = 0;    ///< depth target
+        u32 size = 0; ///< height << 16 | pitch
+        u32 mrt = 0;
+    };
+    struct Slot {
+        std::atomic<u64> hash{0};
+        std::atomic<bool> named{false};
+        Key key;
+        std::atomic<u64> a_count{0}, a_cycles{0}, b_count{0}, b_cycles{0};
+    };
+    std::array<Slot, 1024> slots;
+    u64 a_last = 0, a_drains = 0; ///< stage A only
+
+    static bool On() {
+        static const bool on = [] {
+            const char* env = std::getenv("GOW3_PASS_COST");
+            return env && env[0] == '1';
+        }();
+        return on;
+    }
+    static Key Of(const AmdGpu::Regs& regs, u64 cs_hash) {
+        if (cs_hash) {
+            return {.kind = Dispatch, .a = cs_hash};
+        }
+        Key key{.kind = Draw};
+        for (u32 i = 0; i < AmdGpu::NUM_COLOR_BUFFERS; ++i) {
+            const auto& target = regs.color_buffers[i];
+            if (!target || !regs.color_target_mask.GetMask(i)) {
+                continue;
+            }
+            if (!key.mrt) {
+                key.a = target.Address();
+                key.size = target.Height() << 16 | target.Pitch();
+            }
+            key.mrt |= 1u << i;
+        }
+        key.b = regs.depth_buffer.DepthValid() ? regs.depth_buffer.DepthAddress() : 0;
+        return key;
+    }
+    Slot* Find(const Key& key) {
+        u64 hash = (key.a ^ key.b * 0x9E3779B97F4A7C15ull ^ key.kind << 61 ^ u64(key.size) << 13 ^
+                    u64(key.mrt) << 53) * 0x9E3779B97F4A7C15ull;
+        hash |= 1;
+        for (u32 i = 0; i < slots.size(); ++i) {
+            auto& slot = slots[((hash >> 48) + i) % slots.size()];
+            u64 seen = slot.hash.load(std::memory_order_acquire);
+            if (seen == 0 && slot.hash.compare_exchange_strong(seen, hash)) {
+                slot.key = key;
+                slot.named.store(true, std::memory_order_release);
+                return &slot;
+            }
+            if (seen == hash) {
+                return &slot;
+            }
+        }
+        return nullptr;
+    }
+    void NoteA(const Key& key, u64 drained) {
+        const u64 now = __rdtsc();
+        const u64 spent = now - a_last, waited = drained - a_drains;
+        if (auto* slot = a_last ? Find(key) : nullptr) {
+            slot->a_count.fetch_add(1, std::memory_order_relaxed);
+            slot->a_cycles.fetch_add(spent - std::min(spent, waited), std::memory_order_relaxed);
+        }
+        a_last = now;
+        a_drains = drained;
+    }
+    void Print(double seconds, double cycles);
+};
+PassCost g_pass_cost;
+
+void PassCost::Print(double seconds, double cycles) {
+    struct Line {
+        Key key;
+        u64 n, a, b;
+    };
+    std::vector<Line> lines;
+    for (auto& slot : slots) {
+        if (!slot.named.load(std::memory_order_acquire)) {
+            continue;
+        }
+        const u64 na = slot.a_count.exchange(0), nb = slot.b_count.exchange(0);
+        const Line line{slot.key, std::max(na, nb), slot.a_cycles.exchange(0),
+                        slot.b_cycles.exchange(0)};
+        if (line.n) {
+            lines.push_back(line);
+        }
+    }
+    std::ranges::sort(lines, [](const Line& x, const Line& y) { return x.a + x.b > y.a + y.b; });
+    const double us = cycles / seconds / 1e6;
+    std::printf("Pass cost (%% of time on stage A and B, count/s, us each):\n");
+    for (size_t i = 0; i < std::min<size_t>(lines.size(), 40); ++i) {
+        const auto& [key, n, a, b] = lines[i];
+        const std::string name =
+            key.kind == Draw       ? fmt::format("draws to {:#x} {}x{} mrt {:#x} depth {:#x}", key.a,
+                                                 key.size & 0xffff, key.size >> 16, key.mrt, key.b)
+            : key.kind == Dispatch ? fmt::format("cs {:08x}", key.a)
+                                   : fmt::format("task {:#x}", key.a - 0x140000000ull);
+        std::printf("  A %5.2f%% B %5.2f%% %6.0f/s %5.2f %5.2f us  %s\n", 100.0 * a / cycles,
+                    100.0 * b / cycles, n / seconds, a / us / n, b / us / n, name.c_str());
+    }
+    std::fflush(stdout);
+}
+
+/// Stage B's side: from its construction to its destruction, for the pass set meanwhile.
+struct PassCostScope {
+    PassCost::Key key;
+    const u64 start = PassCost::On() ? __rdtsc() : 0;
+    ~PassCostScope() {
+        if (auto* slot = start && key.kind ? g_pass_cost.Find(key) : nullptr) {
+            slot->b_count.fetch_add(1, std::memory_order_relaxed);
+            slot->b_cycles.fetch_add(__rdtsc() - start, std::memory_order_relaxed);
+        }
+    }
+};
 u32 VerifyInterval() {
     static const u32 interval = [] {
         const char* env = std::getenv("GOW3_PIPE_VERIFY");
@@ -2058,6 +2179,13 @@ void Rasterizer::PostDraw(const Pipeline* pipeline, const PreparedDraw* used_pre
             copy_uncommitted = false;
         }
     }
+    if (PassCost::On()) {
+        u64 cs_hash = 0;
+        for (const auto* stage : stages) {
+            cs_hash = cs && stage ? stage->pgm_hash : cs_hash;
+        }
+        g_pass_cost.NoteA(PassCost::Of(liverpool->regs, cs_hash), draw_pipe->drain_cycles);
+    }
     PrintPipeStats();
 }
 
@@ -2090,6 +2218,10 @@ bool Rasterizer::RunInOrder(OrderedTask task, const void* data, u32 size, u64 to
     *reinterpret_cast<TaskPacket*>(out) = {PacketKind::Task, size, task};
     std::memcpy(out + sizeof(TaskPacket), data, size);
     draw_pipe->Commit(total);
+    if (PassCost::On()) {
+        g_pass_cost.NoteA({.kind = PassCost::Task, .a = reinterpret_cast<u64>(task)},
+                          draw_pipe->drain_cycles);
+    }
     return true;
 }
 
@@ -2220,64 +2352,6 @@ struct SkinTrace {
 };
 SkinTrace g_skin_trace;
 
-// gow3 10 Dec 2026 (GOW3_SKIN_BATCH=1): see Rasterizer::SkinBatchAdd.
-constexpr u64 SKIN_BATCH_SHADER = 0x75b23a3e;
-bool SkinBatchEnabled() {
-    static const bool on = [] {
-        const char* env = std::getenv("GOW3_SKIN_BATCH");
-        return env && env[0] == '1';
-    }();
-    return on;
-}
-// The thread holding the batch (the draw recording thread): the pre-submit hook runs on any
-// submitting thread and only acts on this one.
-thread_local bool t_skin_batch_owner = false;
-// Every 5 s with GOW3_SKIN_BATCH_STATS=1: held dispatches, batches, refusals by reason, conflicts
-// that split a batch, and batches recorded after a submission they should have gone into.
-struct SkinBatchStats {
-    u64 added = 0, batches = 0, conflicts = 0, late = 0;
-    std::array<u64, 8> refused{};
-    std::array<u64, 8> causes{};
-    std::chrono::steady_clock::time_point last = std::chrono::steady_clock::now();
-    static bool On() {
-        static const bool on = [] {
-            const char* env = std::getenv("GOW3_SKIN_BATCH_STATS");
-            return env && env[0] == '1';
-        }();
-        return on;
-    }
-    void Print() {
-        const auto now = std::chrono::steady_clock::now();
-        if (!On() || now - last < std::chrono::seconds{5}) {
-            return;
-        }
-        last = now;
-        std::printf("Skin batch (5 s): %llu dispatches in %llu batches (%.1f each), %llu split by a "
-                    "conflict, %llu recorded late; refused: %llu dispatch shape, %llu bindings, "
-                    "%llu swizzle, %llu format, %llu stride, %llu no device address, %llu "
-                    "alignment, %llu other\n",
-                    (unsigned long long)added, (unsigned long long)batches,
-                    batches ? double(added) / double(batches) : 0.0, (unsigned long long)conflicts,
-                    (unsigned long long)late, (unsigned long long)refused[0],
-                    (unsigned long long)refused[1], (unsigned long long)refused[2],
-                    (unsigned long long)refused[3], (unsigned long long)refused[4],
-                    (unsigned long long)refused[5], (unsigned long long)refused[6],
-                    (unsigned long long)refused[7]);
-        std::fflush(stdout);
-        std::printf("Skin batch (5 s): recorded at another packet %llu, a task %llu, a barrier %llu, "
-                    "a conflict %llu, full %llu, a submission %llu, an unbatched dispatch %llu\n",
-                    (unsigned long long)causes[0], (unsigned long long)causes[1],
-                    (unsigned long long)causes[2], (unsigned long long)causes[3],
-                    (unsigned long long)causes[4], (unsigned long long)causes[5],
-                    (unsigned long long)causes[6]);
-        std::fflush(stdout);
-        added = batches = conflicts = late = 0;
-        refused = {};
-        causes = {};
-    }
-};
-SkinBatchStats g_skin_stats;
-
 bool StageBPhasesOn() {
     static const bool on = [] {
         const char* env = std::getenv("GOW3_STAGEB_PHASES");
@@ -2300,16 +2374,12 @@ struct PhaseTimer {
 
 void Rasterizer::RunDrawPacket(void* context, const u8* data, u32 size) {
     auto& self = *static_cast<Rasterizer*>(context);
+    PassCostScope pass_cost;
     if (*reinterpret_cast<const PacketKind*>(data) == PacketKind::Task) {
         const auto& task = *reinterpret_cast<const TaskPacket*>(data);
+        pass_cost.key = {.kind = PassCost::Task, .a = reinterpret_cast<u64>(task.task)};
         if (SkinTrace::On()) {
             g_skin_trace.Note('t', reinterpret_cast<u64>(task.task));
-        }
-        // GOW3_SKIN_BATCH: the held skinning dispatches go before any task but the releases
-        // that follow each of them.
-        if (!self.skin_entries.empty() &&
-            !AmdGpu::IsComputeReleaseTask(reinterpret_cast<const void*>(task.task))) {
-            self.FlushSkinBatch(1);
         }
         g_wait_owner = reinterpret_cast<const void*>(task.task);
         const u64 task_start = StageBPhasesOn() ? __rdtsc() : 0;
@@ -2423,13 +2493,8 @@ void Rasterizer::RunDrawPacket(void* context, const u8* data, u32 size) {
         }
     }
     ASSERT(static_cast<u32>(in - data) == size);
-    // GOW3_SKIN_BATCH: the held skinning dispatches go before any other draw or dispatch.
-    if (!self.skin_entries.empty() &&
-        !(cs && packet.pipeline &&
-          static_cast<const ComputePipeline*>(packet.pipeline)
-                  ->GetStage(Shader::SwStage::Compute)
-                  .pgm_hash == SKIN_BATCH_SHADER)) {
-        self.FlushSkinBatch();
+    if (pass_cost.start) {
+        pass_cost.key = PassCost::Of(regs, cs && packet.num_stages ? self.ring_stages[0].info->pgm_hash : 0);
     }
     stage_regs = &regs;
     self.pipe_cb_extent = packet.cb_extent;
@@ -2555,6 +2620,9 @@ void Rasterizer::PrintPipeStats() {
             }
         }
         std::printf("\n");
+    }
+    if (PassCost::On()) {
+        g_pass_cost.Print(seconds, cycles);
     }
     drain_sites.clear();
     draw_pipe->drains_by_reason = {};
@@ -3922,20 +3990,10 @@ void Rasterizer::DispatchRecord(const ComputePipeline* pipeline) {
     }
 
     if (needs_barrier) {
-        FlushSkinBatch(2); // the held skinning dispatches come before the barrier
         runtime.FlushBarriers();
     }
 
     scheduler.EndRendering();
-    // gow3 10 Dec 2026 (GOW3_SKIN_BATCH=1): a skinning dispatch is held for its batch; its
-    // buffer accesses are tracked when the batch is recorded (SkinBatchAdd moved them out).
-    if (cs.pgm_hash == SKIN_BATCH_SHADER && SkinBatchEnabled() && SkinBatchAdd(cs, cs_program)) {
-        DebugState.IncDispatch();
-        ResetBindings(true);
-        OnFrameCompute(cs);
-        return;
-    }
-    FlushSkinBatch(6);
     mark();
     // gow3 20 Oct 2026 (GOW3_SKIP_COMPUTE_REBIND=0: always bind): the compute pipeline is not
     // bound again when the previous dispatch bound the same one and nothing but this dispatch's
@@ -4064,278 +4122,6 @@ void Rasterizer::DispatchIndirect(VAddr address, u32 offset, u32 size) {
         return;
     }
     DispatchIndirectRecord(pipeline, address + offset, size);
-}
-
-// gow3 10 Dec 2026 (GOW3_SKIN_BATCH=1): The Last of Us's skinning shader (cs 75b23a3e) is
-// dispatched ~1,500 times a frame with 1-4 workgroups, each dispatch followed by a compute queue
-// RELEASE_MEM (written on the CPU here, in order, not when the GPU finishes). On a 1050 Ti at
-// 720p (the draw recording thread the limit) skipping them took the university from 46 to
-// ~56 FPS. The dispatch is bound as usual (BindResources: synchronization, rings, uploads), then
-// its six buffers' device addresses go into an entry of skin_batch.comp's table instead of
-// being recorded; the run is recorded as one dispatch before anything else stage B runs.
-// Batched only when the guest dispatch matches what skin_batch.comp reproduces: X workgroups
-// of up to 1024 threads, the six plain buffers (u32x2 stride 8, two 32_32_32 float stride 12
-// with the identity swizzle, weights, bones, the written output), and buffers with a device
-// address (arenas, the stream buffer, the constant ring).
-bool Rasterizer::SkinBatchAdd(const Shader::Info& cs, const AmdGpu::ComputeProgram& cs_program) {
-    const auto refuse = [](u32 reason) {
-        ++g_skin_stats.refused[reason];
-        g_skin_stats.Print();
-        return false;
-    };
-    if (!DrawPipe::OnStageB() || !dma_read_arenas.empty()) {
-        return refuse(7);
-    }
-    const u32 threads = cs_program.num_thread_x.full;
-    if (cs_program.dim_x == 0 || cs_program.dim_x > 256 || cs_program.dim_y != 1 ||
-        cs_program.dim_z != 1 || threads == 0 || threads > 1024 ||
-        cs_program.num_thread_y.full != 1 || cs_program.num_thread_z.full != 1) {
-        return refuse(0);
-    }
-    std::array<u32, 6> slots{};
-    u32 found = 0;
-    for (u32 i = 0; i < cs.buffers.size(); ++i) {
-        if (cs.buffers[i].IsSpecial()) {
-            continue;
-        }
-        if (found == slots.size()) {
-            return refuse(1);
-        }
-        slots[found++] = i;
-    }
-    const auto flat = cs.FlatUserData();
-    if (found != slots.size() || buffer_infos.size() < cs.buffers.size() || flat.size() != 41) {
-        return refuse(1);
-    }
-    SkinBatchEntry entry{};
-    // The vertex count (dword 0 of the table at s[2:3]): the walker puts it last in the flat
-    // data (41 dwords; 10 Dec, checked against guest memory).
-    entry.count = flat[40];
-    entry.threads = threads;
-    static constexpr std::array<u32, 3> strides{8, 12, 12};
-    for (u32 k = 0; k < slots.size(); ++k) {
-        const u32 slot = slots[k];
-        const auto& desc = cs.buffers[slot];
-        if (bool(desc.is_written) != (k == 5)) {
-            return refuse(1);
-        }
-        const auto sharp = desc.GetSharp(cs);
-        if (sharp.swizzle_enable || sharp.add_tid_enable) {
-            return refuse(2);
-        }
-        if ((k == 1 || k == 2) &&
-            (sharp.GetDataFmt() != AmdGpu::DataFormat::Format32_32_32 ||
-             sharp.GetNumberFmt() != AmdGpu::NumberFormat::Float || sharp.dst_sel_x != 4 ||
-             sharp.dst_sel_y != 5 || sharp.dst_sel_z != 6)) {
-            return refuse(3);
-        }
-        if (k < 3) {
-            if (sharp.GetStride() != strides[k]) {
-                return refuse(4);
-            }
-            entry.strides[k] = strides[k];
-        }
-        const auto& info = buffer_infos[slot];
-        vk::DeviceAddress base = buffer_cache.DeviceAddressOf(info.buffer);
-        if (!base && constant_ring && info.buffer == constant_ring->Handle()) {
-            base = constant_ring->Storage().DeviceAddressOrZero();
-        }
-        if (!base) {
-            return refuse(5);
-        }
-        const u32 adjust = push_data.buf_offsets[slot];
-        const u64 address = base + info.offset + adjust;
-        if (address % 4 != 0 || info.range == VK_WHOLE_SIZE || info.range < adjust) {
-            return refuse(6);
-        }
-        entry.pointers[k] = address;
-        entry.sizes[k] = static_cast<u32>(std::min<u64>(info.range - adjust, 0xFFFFFFFCull));
-    }
-    // GOW3_SKIN_BATCH_STATS=1: the first entries in full.
-    if (SkinBatchStats::On()) {
-        static u32 described = 0;
-        if (described < 6) {
-            ++described;
-            const auto ud = cs.UserData();
-            u32 guest_count = ~0u;
-            if (ud.size() >= 4) {
-                const VAddr srt = ((u64(ud[3]) << 32) | ud[2]) & 0xFFFFFFFFFFFFull;
-                if (memory->IsValidGpuMapping(srt, 4)) {
-                    guest_count = *reinterpret_cast<const u32*>(srt);
-                }
-            }
-            std::string text = fmt::format("Skin batch entry: count {} (SRT {}), {} groups of {} "
-                                           "threads, flat size {}",
-                                           entry.count, guest_count, cs_program.dim_x, threads,
-                                           flat.size());
-            for (u32 k = 0; k < slots.size(); ++k) {
-                const auto sharp = cs.buffers[slots[k]].GetSharp(cs);
-                const auto& info = buffer_infos[slots[k]];
-                const char* kind = info.buffer == buffer_cache.GetStreamBuffer().Handle() ? "stream"
-                                   : constant_ring && info.buffer == constant_ring->Handle()
-                                       ? "ring"
-                                       : "arena";
-                text += fmt::format("; slot {} guest {:#x} size {} stride {} fmt {}/{} -> {} "
-                                    "+{:#x} range {} adjust {} ptr {:#x}",
-                                    slots[k], u64(sharp.base_address), sharp.GetSize(),
-                                    sharp.GetStride(), u32(sharp.GetDataFmt()),
-                                    u32(sharp.GetNumberFmt()), kind, info.offset, info.range,
-                                    push_data.buf_offsets[slots[k]], entry.pointers[k]);
-            }
-            text += "; flat";
-            for (const u32 word : flat) {
-                text += fmt::format(" {:x}", word);
-            }
-            std::printf("%s\n", text.c_str());
-            std::fflush(stdout);
-        }
-    }
-    // A held dispatch writing what this one touches, or reading what it writes, needs a barrier
-    // between them: the held ones are recorded first (none was seen in a run, 10 Dec).
-    const auto overlaps = [](const BoundBuffer& a, const BoundBuffer& b) {
-        return a.buffer == b.buffer && a.offset < b.offset + b.size && b.offset < a.offset + a.size;
-    };
-    bool conflict = false;
-    for (const auto& now : bound_buffers) {
-        const auto& held = now.is_written ? skin_accesses : skin_writes;
-        conflict = std::ranges::any_of(held, [&](const BoundBuffer& h) { return overlaps(now, h); });
-        if (conflict) {
-            break;
-        }
-    }
-    if (conflict) {
-        ++g_skin_stats.conflicts;
-        FlushSkinBatch(3);
-        runtime.FlushBarriers();
-    }
-    const u32 parts = (threads + 255) / 256;
-    if (skin_entries.size() >= 4096 || skin_groups.size() + cs_program.dim_x * parts > 65535) {
-        FlushSkinBatch(4);
-    }
-    if (skin_entries.empty()) {
-        skin_batch_tick = scheduler.CurrentTick();
-        t_skin_batch_owner = true;
-    }
-    const u32 index = static_cast<u32>(skin_entries.size());
-    skin_entries.push_back(entry);
-    for (u32 group = 0; group < cs_program.dim_x; ++group) {
-        for (u32 part = 0; part < parts; ++part) {
-            skin_groups.push_back(index << 12 | group << 4 | part);
-        }
-    }
-    for (const auto& access : bound_buffers) {
-        skin_accesses.push_back(access);
-        if (access.is_written) {
-            skin_writes.push_back(access);
-        }
-    }
-    bound_buffers.clear(); // tracked when the batch is recorded (FlushSkinBatch)
-    ++g_skin_stats.added;
-    return true;
-}
-
-void Rasterizer::FlushSkinBatch(u32 cause) {
-    if (skin_entries.empty() || skin_flushing) {
-        return;
-    }
-    ++g_skin_stats.causes[std::min<u32>(cause, 7)];
-    skin_flushing = true;
-    struct Pipeline {
-        vk::UniqueDescriptorSetLayout set_layout;
-        vk::UniquePipelineLayout layout;
-        vk::UniquePipeline pipeline;
-    };
-    static Pipeline pipe = [&] {
-        const auto device = instance.GetDevice();
-        Pipeline p;
-        std::array<vk::DescriptorSetLayoutBinding, 2> bindings{};
-        for (u32 i = 0; i < bindings.size(); ++i) {
-            bindings[i] = {.binding = i,
-                           .descriptorType = vk::DescriptorType::eStorageBuffer,
-                           .descriptorCount = 1,
-                           .stageFlags = vk::ShaderStageFlagBits::eCompute};
-        }
-        p.set_layout = Check(device.createDescriptorSetLayoutUnique({
-            .flags = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR,
-            .bindingCount = static_cast<u32>(bindings.size()),
-            .pBindings = bindings.data(),
-        }));
-        const vk::PushConstantRange range{.stageFlags = vk::ShaderStageFlagBits::eCompute,
-                                          .offset = 0,
-                                          .size = sizeof(u32)};
-        p.layout = Check(device.createPipelineLayoutUnique({
-            .setLayoutCount = 1,
-            .pSetLayouts = &*p.set_layout,
-            .pushConstantRangeCount = 1,
-            .pPushConstantRanges = &range,
-        }));
-        const auto module = CompileSPV(SKIN_BATCH_COMP, device);
-        p.pipeline = Check(device.createComputePipelineUnique(
-            {}, vk::ComputePipelineCreateInfo{
-                    .stage = {.stage = vk::ShaderStageFlagBits::eCompute,
-                              .module = module,
-                              .pName = "main"},
-                    .layout = *p.layout,
-                }));
-        device.destroyShaderModule(module);
-        return p;
-    }();
-    // The tables go into the stream buffer (host writes, visible at submission).
-    auto& stream = buffer_cache.GetStreamBuffer();
-    const u64 align = instance.StorageMinAlignment();
-    const u64 entries_size = skin_entries.size() * sizeof(SkinBatchEntry);
-    const u64 groups_size = skin_groups.size() * sizeof(u32);
-    const u64 entries_offset = stream.Copy(skin_entries.data(), entries_size, align);
-    const u64 groups_offset = stream.Copy(skin_groups.data(), groups_size, align);
-    if (scheduler.CurrentTick() != skin_batch_tick) {
-        ++g_skin_stats.late;
-    }
-    const u32 num_groups = static_cast<u32>(skin_groups.size());
-    scheduler.EndRendering();
-    if (auto* profiler = GpuProfiler::Get()) {
-        profiler->Mark(0x5B1BA7C4ull, [] { return std::string{"skin batch (skin_batch.comp)"}; });
-    }
-    scheduler.Record([table = stream.Handle(), entries_offset, entries_size, groups_offset,
-                      groups_size, num_groups](vk::CommandBuffer cmdbuf) {
-        const std::array<vk::DescriptorBufferInfo, 2> infos{{
-            {table, entries_offset, entries_size},
-            {table, groups_offset, groups_size},
-        }};
-        std::array<vk::WriteDescriptorSet, 2> writes{};
-        for (u32 i = 0; i < writes.size(); ++i) {
-            writes[i] = {.dstBinding = i,
-                         .descriptorCount = 1,
-                         .descriptorType = vk::DescriptorType::eStorageBuffer,
-                         .pBufferInfo = &infos[i]};
-        }
-        cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, *pipe.pipeline);
-        cmdbuf.pushDescriptorSetKHR(vk::PipelineBindPoint::eCompute, *pipe.layout, 0, writes);
-        cmdbuf.pushConstants(*pipe.layout, vk::ShaderStageFlagBits::eCompute, 0,
-                             sizeof(num_groups), &num_groups);
-        cmdbuf.dispatch(num_groups, 1, 1);
-    });
-    for (const auto& access : skin_accesses) {
-        runtime.AccessBuffer(access.buffer, access.offset, access.size,
-                             vk::PipelineStageFlagBits2::eComputeShader,
-                             vk::AccessFlagBits2::eShaderRead |
-                                 (access.is_written ? vk::AccessFlagBits2::eShaderWrite
-                                                    : vk::AccessFlagBits2::eNone));
-    }
-    bound_compute_pipeline = vk::Pipeline{};
-    ++g_skin_stats.batches;
-    g_skin_stats.Print();
-    skin_entries.clear();
-    skin_groups.clear();
-    skin_accesses.clear();
-    skin_writes.clear();
-    t_skin_batch_owner = false;
-    skin_flushing = false;
-}
-
-void Rasterizer::FlushSkinBatchHook(void* rasterizer) {
-    if (t_skin_batch_owner) {
-        static_cast<Rasterizer*>(rasterizer)->FlushSkinBatch(5);
-    }
 }
 
 void Rasterizer::DispatchIndirectRecord(const ComputePipeline* pipeline, VAddr address,
@@ -4919,6 +4705,29 @@ void Rasterizer::NoteLabelAfterDma(u32 kind) {
         g_label_after_dma[kind].fetch_add(1, std::memory_order_relaxed);
     }
     dma_since_label = false;
+}
+
+void Rasterizer::NoteShaderWrite(VAddr address, u64 size, u64 shader) {
+    VideoCore::NoteGpuWriter(address, size, shader);
+    VideoCore::NoteRecentGpuWrite(address, size, shader << 8);
+    if (sync_gpu_constants && small_gpu_writes.size() < 16384) {
+        if (size <= 4096) {
+            small_gpu_writes.emplace_back(address, size);
+            VideoCore::NoteReadbackKind(address, size, VideoCore::ReadbackSmallWrite);
+        } else if (buffer_cache.IsCpuWriteHot(address, size)) {
+            // Only the hot 1 MiB windows of a large write.
+            const VAddr end = address + size;
+            for (VAddr window = Common::AlignDown(address, 1_MB); window < end; window += 1_MB) {
+                if (buffer_cache.IsCpuWriteHot(window, 1_MB)) {
+                    const VAddr lo = std::max(window, address);
+                    const VAddr hi = std::min(VAddr(window + 1_MB), end);
+                    small_gpu_writes.emplace_back(lo, hi - lo);
+                    VideoCore::NoteReadbackKind(lo, hi - lo, VideoCore::ReadbackHotWindow);
+                }
+            }
+        }
+    }
+    texture_cache.InvalidateMemoryFromGPU(address, size);
 }
 
 void Rasterizer::SyncSmallGpuWrites() {
