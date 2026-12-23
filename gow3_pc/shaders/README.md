@@ -1,13 +1,16 @@
 # Shader preparation files
 
 With `GOW3_SHADER_PREP=1` (the launcher's *Prepare shaders at the first start*, off by default), at
-the first start (and after the shader cache is cleared or its format changes) the port translates
-the shader variants listed here from **the player's own game files** and builds the shader cache a
-play session would have left, so the first visit to an area does not stop to translate shaders. The
-loading screen says *Preparing shaders...* meanwhile (about 3 minutes for this list on a 12-thread
-CPU, of which 46 s translating; the rest writes the cache). The idea and the
-design come from the Uncharted port's shader preparation (Mevlock/uncharted_pc-dev,
+the first start (and after the shader cache is cleared, its format changes or this list does) the
+port translates the shader variants listed here from **the player's own game files** and builds the
+shader cache a play session would have left, so the first visit to an area does not stop to
+translate shaders. The loading screen says *Preparing shaders...* meanwhile (about 5 minutes for
+this list on a 12-thread CPU, of which 52 s translating; the rest writes the cache). The idea and
+the design come from the Uncharted port's shader preparation (Mevlock/uncharted_pc-dev,
 `docs/SHADER_PREPARATION.md`).
+
+A cache that already has shaders, from playing or from an earlier list, keeps them: only the
+variants and pipelines it lacks are added, numbered as that cache numbers its own.
 
 Neither file holds game code or translated shaders:
 
@@ -19,16 +22,14 @@ Neither file holds game code or translated shaders:
   offset, length, footer) and the bits the game changes in some pixel shaders when it loads them
   (`p=<dword>:<xor>`). For The Last of Us Remastered with update 1.11.
 
-The current list (22 Dec 2026) is the checkpoint walk's list (7 Dec 2026: the 536 tasks of the
-story's levels, `tools/tlou_checkpoint_walk.py`) prepared into an empty cache with
-`GOW3_VARIANT_RECORD=1`, plus the title screen, the university route and the walking route played
-on that cache: 21,304 variants of 16,605 shaders and 25,626 pipelines, all of them prepared into an
-empty cache. The walk's export had lost the input records of the title screen's 98 shaders (tonemap,
-FXAA and the menu's compute among them) and of 290 variants whose first permutation they were, so
-the game translated those at every first start; they are in the list now. With this list, both
-routes play without translating a shader (checked with `GOW3_LIBRARY_ONLY=1`, which skips what the
-cache lacks instead of translating it). The earlier list (main menu and three routes, 1,429
-variants) left 14 variants to translate on the university route instead of 684.
+The current list (23 Dec 2026) holds every material of the campaign and of Left Behind, read from
+the game's packages (`tools/tlou_static_list.py`): 31,582 variants of 29,788 shaders and 40,060
+pipelines. What the packages do not say (the state of each pass, the textures the engine binds, the
+screen effects and compute shaders) comes from the recorded list before it, whose shaders are all in
+this one: the checkpoint walk of 7 Dec 2026 (536 tasks, `tools/tlou_checkpoint_walk.py`), the title
+screen and three routes, 21,304 variants of 16,605 shaders, 25,626 pipelines (commit a84c142). The
+images each pass draws into come from the executable; they match all 14,050 recorded pixel shaders of
+those passes. Multiplayer's own packages are not covered.
 
 ## Switches
 
@@ -38,6 +39,18 @@ variants) left 14 variants to translate on the university route instead of 684.
 
 The list is tied to the build's record layouts (`RuntimeInfo`, bindings, pipeline keys): a list made
 by another layout is not read (the log says so), and must be made again.
+
+From the game's files:
+
+1. `python tools/tlou_pak_materials.py <package> --places --out <package>.json` for each campaign
+   package of `build/ps4/main` and for `patch` (the update's).
+2. `python tools/tlou_static_list.py *.json --list <recorded list> --locations <its locations>
+   --work <folder>` writes `static_list.bin` and `static_locations.txt` (about 3 minutes), copied
+   here under the names above. It learns from the recorded list, so give it one made by playing (the
+   last is in git, commit a84c142), not this one. `--check` generates the recorded shaders from the
+   files alone instead and compares the SPIR-V.
+
+By playing:
 
 1. Play or replay with an empty cache and `GOW3_VARIANT_RECORD=1 GOW3_GPU_CACHE_DIR=<folder>`: every
    translation's inputs are stored in its shader description (`GOW3_VARIANT_VERIFY=1` also translates

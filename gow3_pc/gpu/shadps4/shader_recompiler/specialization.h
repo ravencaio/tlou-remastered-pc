@@ -4,6 +4,7 @@
 #pragma once
 
 #include <bitset>
+#include <cstdlib>
 
 #include "common/types.h"
 #include "shader_recompiler/backend/bindings.h"
@@ -165,6 +166,7 @@ struct StageSpecialization {
                          spec.force_unnormalized = sharp.force_unnormalized;
                          spec.force_degamma = sharp.force_degamma;
                      });
+        IgnoreUnusedSrgb();
 
         // Initialize runtime_info fields that rely on analysis in tessellation passes
         if (info->sw_stage == SwStage::TessellationControl ||
@@ -230,6 +232,30 @@ struct StageSpecialization {
         }
         if (!uses_1) {
             runtime_info.sw.vs.step_rate_1 = 0;
+        }
+    }
+
+    /// gow3 22 Dec 2026 (native renderer plan, N1; GOW3_TRIM_SRGB=0: off): whether an image is
+    /// sRGB is left out of the specialization unless a sampler converts the colors itself
+    /// (force_degamma): the image view decodes sRGB, and nothing else in the translation asks
+    /// (resource_patching_pass.cpp). A material shader became a new variant, with the same
+    /// SPIR-V, for each mix of sRGB and plain textures bound to it (65 of the 77 pixel shaders of
+    /// the Pittsburgh level recorded with more than one set of images).
+    void IgnoreUnusedSrgb() {
+        static const bool on = [] {
+            const char* env = std::getenv("GOW3_TRIM_SRGB");
+            return !(env && env[0] == '0');
+        }();
+        if (!on) {
+            return;
+        }
+        for (const auto& sampler : samplers) {
+            if (sampler.force_degamma) {
+                return;
+            }
+        }
+        for (auto& image : images) {
+            image.is_srgb = false;
         }
     }
 

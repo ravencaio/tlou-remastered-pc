@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <vector>
+
 #include <boost/container/set.hpp>
 #include <boost/container/small_vector.hpp>
 #include "common/types.h"
@@ -28,6 +30,16 @@ public:
     ScratchWalkerScope(const ScratchWalkerScope&) = delete;
     ScratchWalkerScope& operator=(const ScratchWalkerScope&) = delete;
 };
+
+/// gow3 22 Dec 2026 (vk_shader_resources.h): where a flat buffer dword comes from.
+struct SrtPath {
+    static constexpr u32 Computed = ~0u;
+    u16 dst;    ///< the flat buffer dword
+    u16 parent; ///< the flat buffer dword holding the low half of the table's address
+    u32 offset; ///< the dword read in that table; Computed: known only when the shader runs
+};
+/// While set, every walker this thread generates lists the dwords it copies here.
+inline thread_local std::vector<SrtPath>* g_srt_paths = nullptr;
 
 struct PersistentSrtInfo {
     // Special case when fetch shader uses step rates.

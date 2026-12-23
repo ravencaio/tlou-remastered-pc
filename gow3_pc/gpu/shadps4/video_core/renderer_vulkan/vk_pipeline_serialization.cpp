@@ -34,6 +34,7 @@
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 #include "video_core/renderer_vulkan/vk_shader_list.h"
 #include "video_core/renderer_vulkan/vk_shader_locations.h"
+#include "video_core/renderer_vulkan/vk_shader_resources.h"
 #include "video_core/renderer_vulkan/vk_variant_record.h"
 #include "video_core/renderer_vulkan/vk_volumetric_light.h"
 #include "video_core/renderer_vulkan/vk_warmup_inbox.h"
@@ -2441,6 +2442,127 @@ bool KeyStages(const std::vector<u8>& blob, std::vector<u64>& stages) {
     }
     return !stages.empty();
 }
+
+/// gow3 23 Dec 2026: a listed pipeline key with its stages renumbered as this cache numbers them
+/// (`numbers`: listed permutation hash -> the cache's). False when a stage is not in the cache.
+/// The name is the key's hash, as RegisterPipelineData gives it.
+bool RenumberKey(std::string& name, std::vector<u8>& blob,
+                 const std::unordered_map<u64, u64>& numbers) {
+    constexpr size_t KeyAt = 2 * sizeof(u32); // after the version and the kind
+    static_assert(offsetof(GraphicsPipelineKey, stage_hashes) == 0);
+    static_assert(sizeof(ComputePipelineKey) == sizeof(u64));
+    u32 kind{};
+    if (blob.size() < KeyAt + sizeof(u64)) {
+        return false;
+    }
+    std::memcpy(&kind, blob.data() + sizeof(u32), sizeof(kind));
+    if (kind == 0 && blob.size() < KeyAt + sizeof(GraphicsPipelineKey)) {
+        return false;
+    }
+    bool changed = false;
+    for (size_t stage = 0; stage < (kind == 0 ? size_t(MaxShaderStages) : 1); ++stage) {
+        u8* const at = blob.data() + KeyAt + stage * sizeof(u64);
+        u64 hash{};
+        std::memcpy(&hash, at, sizeof(hash));
+        if (!hash) {
+            continue;
+        }
+        const auto number = numbers.find(hash);
+        if (number == numbers.end()) {
+            return false;
+        }
+        changed |= number->second != hash;
+        std::memcpy(at, &number->second, sizeof(u64));
+        if (kind != 0) {
+            name = fmt::format("c_{:#018x}", number->second);
+        }
+    }
+    if (kind == 0 && changed) {
+        name = fmt::format("g_{:#018x}",
+                           XXH3_64bits(blob.data() + KeyAt, sizeof(GraphicsPipelineKey)));
+    }
+    return true;
+}
+
+/// The variants a cache already holds of one shader, by permutation number.
+struct StoredVariants {
+    struct Slot {
+        std::optional<Shader::StageSpecialization> spec; ///< empty: could not be read
+        bool loads{}; ///< this build uses it (else it would be translated again)
+
+        bool Holds(const Shader::StageSpecialization& other) const { // as the game's own lookup
+            return spec && spec->buffers.size() == other.buffers.size() &&
+                   spec->images.size() == other.images.size() &&
+                   spec->samplers.size() == other.samplers.size() && *spec == other;
+        }
+    };
+    std::vector<Slot> slots;
+    std::vector<std::unique_ptr<Shader::Info>> infos; ///< the specializations point at these
+    Shader::Info* info{};                             ///< of the first variant that loads
+
+    std::optional<size_t> Find(const Shader::StageSpecialization& spec) const {
+        for (size_t i = 0; i < slots.size(); ++i) {
+            if (slots[i].loads && slots[i].Holds(spec)) {
+                return i;
+            }
+        }
+        return std::nullopt;
+    }
+    /// The slot a new variant goes to: one that held it and no longer loads, else the first one
+    /// that does not load, else a new one.
+    size_t Free(const Shader::StageSpecialization& spec) const {
+        size_t free = slots.size();
+        for (size_t i = slots.size(); i-- > 0;) {
+            if (!slots[i].loads) {
+                if (slots[i].Holds(spec)) {
+                    return i;
+                }
+                free = i;
+            }
+        }
+        return free;
+    }
+};
+
+StoredVariants ReadStoredVariants(u64 hash) {
+    auto& db = Storage::DataBase::Instance();
+    StoredVariants stored;
+    for (size_t perm = 0; perm < 1024; ++perm) {
+        const auto name = fmt::format("{:#018x}", HashCombine(hash, u64(perm)));
+        if (!db.Exists(Storage::BlobType::ShaderMeta, name)) {
+            break;
+        }
+        auto& slot = stored.slots.emplace_back();
+        std::vector<u8> blob;
+        db.Load(Storage::BlobType::ShaderMeta, name, blob);
+        if (blob.empty() ||
+            !db.Exists(Storage::BlobType::ShaderBinary, StoredBinaryName(hash, perm))) {
+            continue;
+        }
+        auto& info = *stored.infos.emplace_back(std::make_unique<Shader::Info>());
+        Shader::StageSpecialization spec{};
+        std::optional<Shader::Gcn::FetchShaderData> fetch;
+        size_t perm_idx{};
+        u64 binary_hash{};
+        try {
+            Serialization::Archive ar{std::move(blob)};
+            slot.loads = LoadShaderMeta(ar, info, fetch, spec, perm_idx, binary_hash);
+        } catch (...) {
+            slot.loads = false;
+            continue;
+        }
+        if (perm_idx != perm || info.pgm_hash != hash) {
+            slot.loads = false; // refused before it was read, or another shader's
+            continue;
+        }
+        if (slot.loads && !stored.info) {
+            stored.info = &info;
+        }
+        spec.info = &info;
+        slot.spec = std::move(spec);
+    }
+    return stored;
+}
 } // namespace
 
 void PipelineCache::ExportShaderList(const std::vector<VariantRecord::Inputs>& variants,
@@ -2521,7 +2643,16 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
     if (!ShaderList::Read(path, ShaderListLayout(), list, id, error)) {
         std::printf("Shader preparation: %s: %s\n", path.string().c_str(), error.c_str());
         std::fflush(stdout);
+        if (ShaderResources::OutputPath()) {
+            std::_Exit(1);
+        }
         return;
+    }
+    if (const char* output = ShaderResources::OutputPath()) {
+        // gow3 22 Dec 2026: a tool run (vk_shader_resources.h); nothing goes in the cache.
+        const bool written = ShaderResources::Dump(list, profile, output);
+        std::fflush(stdout);
+        std::_Exit(written ? 0 : 1);
     }
     const std::vector<u8> stamp(reinterpret_cast<const u8*>(&id),
                                 reinterpret_cast<const u8*>(&id) + sizeof(id));
@@ -2559,23 +2690,23 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
     for (const auto& entry : list.variants) {
         by_hash[entry.inputs.hash].push_back(&entry);
     }
+    // gow3 23 Dec 2026: a shader the cache already has (played, or prepared from an earlier list)
+    // keeps its permutations, numbered as they are: its pipelines name them by number. The listed
+    // variants it lacks are added after them (or in place of ones this build does not load), and
+    // the listed pipelines are renumbered. Until then such a shader was skipped whole, so a cache
+    // prepared from one list never got the next list's variants of the same shaders.
     std::vector<u64> hashes;
-    u32 total = 0, cached = 0;
+    u32 total = 0;
     for (auto& [hash, entries] : by_hash) {
         std::ranges::sort(entries, {}, [](const auto* e) { return e->inputs.permutation; });
-        // A shader the cache already has keeps its own permutations: the listed ones may be
-        // numbered otherwise, and its pipelines name them by number.
-        if (db.Exists(Storage::BlobType::ShaderMeta, fmt::format("{:#018x}", HashCombine(hash, 0)))) {
-            cached += u32(entries.size());
-            continue;
-        }
         hashes.push_back(hash);
         total += u32(entries.size());
     }
     std::atomic<size_t> next{0};
-    std::atomic<u32> done{0}, failed{0};
+    std::atomic<u32> done{0}, failed{0}, cached{0}, no_room{0};
     std::mutex written_mutex;
-    std::unordered_set<u64> written; // permutation hashes
+    std::unordered_map<u64, u64> numbers; // listed permutation hash -> the cache's
+    std::unordered_set<u64> replaced;     // permutation hashes whose old variant did not load
     std::atomic<u32> reported{0};
     const auto work = [&] {
         Common::SetCurrentThreadName("ShaderPrep");
@@ -2587,7 +2718,8 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
             Shader::ScratchWalkerScope scratch_walkers;
             const char* why = nullptr;
             const auto code = ShaderLocations::Code(hash, why);
-            std::optional<Shader::Info> program_info;
+            StoredVariants stored = ReadStoredVariants(hash);
+            const size_t stored_count = stored.slots.size();
             size_t perm = 0;
             for (; perm < entries.size(); ++perm) {
                 const auto& listed = *entries[perm];
@@ -2607,24 +2739,48 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
                     why = why ? why : "no translation";
                     break;
                 }
-                if (perm == 0) {
-                    program_info = std::move(*out.info);
-                } else if (out.info->sw_stage == Shader::SwStage::Compute) {
-                    program_info->cs_split_eligible = out.info->cs_split_eligible;
+                const u64 listed_hash = HashCombine(hash, u64(perm));
+                if (const auto same = stored.Find(*out.spec)) {
+                    std::scoped_lock lock{written_mutex};
+                    numbers.emplace(listed_hash, HashCombine(hash, u64(*same)));
+                    ++cached;
+                    ++done;
+                    continue;
                 }
-                program_info->user_data = {};
-                if (perm != 0) {
-                    program_info->flattened_ud_buf = inputs.flat;
+                const size_t slot = stored.Free(*out.spec);
+                if (stored_count != 0 && slot + 1 >= CrowdedShaderVersions) {
+                    ++no_room; // one more and the next start would drop them all
+                    ++done;
+                    continue;
                 }
+                if (!stored.info) {
+                    stored.info =
+                        stored.infos.emplace_back(std::make_unique<Shader::Info>(std::move(*out.info)))
+                            .get();
+                } else {
+                    if (out.info->sw_stage == Shader::SwStage::Compute) {
+                        stored.info->cs_split_eligible = out.info->cs_split_eligible;
+                    }
+                    stored.info->flattened_ud_buf = inputs.flat;
+                }
+                stored.info->user_data = {};
                 Shader::StageSpecialization spec = std::move(*out.spec);
-                spec.info = &*program_info;
-                const u64 perm_hash = HashCombine(hash, u64(perm));
-                RegisterShaderBinary(std::move(spv), hash, perm);
-                RegisterShaderMeta(*program_info, spec.fetch_shader_data, spec, perm_hash, perm,
+                spec.info = stored.info;
+                const u64 perm_hash = HashCombine(hash, u64(slot));
+                RegisterShaderBinary(std::move(spv), hash, slot);
+                RegisterShaderMeta(*stored.info, spec.fetch_shader_data, spec, perm_hash, slot,
                                    VariantRecord::RecordOn() ? &inputs : nullptr);
+                if (slot == stored.slots.size()) {
+                    stored.slots.emplace_back();
+                }
+                const bool another = slot < stored_count && !stored.slots[slot].Holds(spec);
+                stored.slots[slot] = {std::move(spec), true};
                 {
                     std::scoped_lock lock{written_mutex};
-                    written.insert(perm_hash);
+                    numbers.emplace(listed_hash, perm_hash);
+                    if (another) {
+                        replaced.insert(perm_hash);
+                    }
                 }
                 ++done;
             }
@@ -2657,16 +2813,55 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
     const double translate_seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
 
-    // The listed pipelines whose every stage was prepared now (a cache's own are kept).
-    u32 keys = 0;
+    // The cache's own pipelines of a variant that was replaced: their number means another one now.
+    std::unordered_set<std::string> removed;
     std::vector<u64> stages;
-    for (const auto& [name, blob] : list.keys) {
-        if (!KeyStages(blob, stages) ||
-            !std::ranges::all_of(stages, [&](u64 hash) { return written.contains(hash); }) ||
-            db.Exists(Storage::BlobType::PipelineKey, name)) {
+    if (!replaced.empty()) {
+        std::vector<std::string> names;
+        db.ForEachBlobName(Storage::BlobType::PipelineKey,
+                           [&](const std::string& name) { names.push_back(name); });
+        // Tens of thousands of small files: 4.5 ms each when read one at a time.
+        std::atomic<size_t> next_key{0}, read{0};
+        const auto check = [&] {
+            std::vector<u64> combined;
+            for (size_t i; (i = next_key.fetch_add(1)) < names.size(); ++read) {
+                std::vector<u8> blob;
+                db.Load(Storage::BlobType::PipelineKey, names[i], blob);
+                if (!blob.empty() && KeyStages(blob, combined) &&
+                    std::ranges::any_of(combined,
+                                        [&](u64 hash) { return replaced.contains(hash); })) {
+                    db.Remove(Storage::BlobType::PipelineKey, names[i]);
+                    std::scoped_lock lock{written_mutex};
+                    removed.insert(names[i]);
+                }
+            }
+        };
+        workers.clear();
+        for (u32 t = 0; t < threads; ++t) {
+            workers.emplace_back(check);
+        }
+        while (read.load() < names.size()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            progress(u32(read.load()), u32(names.size()));
+        }
+        for (auto& worker : workers) {
+            worker.join();
+        }
+    }
+
+    // The listed pipelines whose every stage the cache holds now (its own are kept).
+    u32 keys = 0, looked = 0;
+    for (const auto& [listed_name, listed_blob] : list.keys) {
+        if ((++looked & 255) == 0) {
+            progress(looked, u32(list.keys.size()));
+        }
+        std::string name = listed_name;
+        std::vector<u8> blob = listed_blob;
+        if (!KeyStages(blob, stages) || !RenumberKey(name, blob, numbers) ||
+            (!removed.contains(name) && db.Exists(Storage::BlobType::PipelineKey, name))) {
             continue;
         }
-        db.Save(Storage::BlobType::PipelineKey, name, std::vector<u8>{blob});
+        db.Save(Storage::BlobType::PipelineKey, name, std::move(blob));
         ++keys;
     }
     if (keys) {
@@ -2705,9 +2900,11 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
         cache_profile_checked = true; // the warm-up has a cache to load now
     }
     std::printf("Shader preparation: %u variants of %zu shaders translated from the game files "
-                "(%u failed, %u already cached) and %u pipeline keys stored from %s in %.1f s "
+                "(%u failed, %u of them already cached, %zu replaced, %u without room) and %u pipeline "
+                "keys stored (%zu old ones removed) from %s in %.1f s "
                 "(translation %.1f s, %u threads; waiting for the disk writes %.1f s)\n",
-                done.load() - failed.load(), hashes.size(), failed.load(), cached, keys,
+                done.load() - failed.load(), hashes.size(), failed.load(), cached.load(),
+                replaced.size(), no_room.load(), keys, removed.size(),
                 path.filename().string().c_str(),
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
                 translate_seconds, threads, write_seconds);
@@ -3196,6 +3393,7 @@ bool StageSpecialization::Deserialize(Serialization::Archive& ar) {
     spec.Read(images);
     spec.Read(fmasks);
     spec.Read(samplers);
+    IgnoreUnusedSrgb(); // metas stored before 22 Dec 2026 hold it
 
     return true;
 }

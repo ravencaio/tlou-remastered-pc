@@ -1825,17 +1825,17 @@ EXTRA_SHADOWS_TEXT = {
 for _code, _value in EXTRA_SHADOWS_TEXT.items():
     TEXTS[_code]["extra_shadows"] = _value
 # The whole-game shader list translated at a cache's first start (GOW3_SHADER_PREP,
-# gow3_pc/shaders/README.md). Off by default: about 3 minutes once.
+# gow3_pc/shaders/README.md). Off by default: about 5 minutes once.
 SHADER_PREP_TEXT = {
-    "pt": "Preparar shaders na primeira execução (cerca de 3 min)",
-    "en": "Prepare shaders at the first start (about 3 min)",
-    "es": "Preparar shaders al primer inicio (unos 3 min)",
-    "fr": "Préparer les shaders au premier lancement (environ 3 min)",
-    "de": "Shader beim ersten Start vorbereiten (ca. 3 Min.)",
-    "it": "Prepara gli shader al primo avvio (circa 3 min)",
-    "pl": "Przygotuj shadery przy pierwszym uruchomieniu (ok. 3 min)",
-    "ru": "Подготовить шейдеры при первом запуске (около 3 мин)",
-    "ja": "初回起動時にシェーダーを準備する（約3分）",
+    "pt": "Preparar shaders na primeira execução (cerca de 5 min)",
+    "en": "Prepare shaders at the first start (about 5 min)",
+    "es": "Preparar shaders al primer inicio (unos 5 min)",
+    "fr": "Préparer les shaders au premier lancement (environ 5 min)",
+    "de": "Shader beim ersten Start vorbereiten (ca. 5 Min.)",
+    "it": "Prepara gli shader al primo avvio (circa 5 min)",
+    "pl": "Przygotuj shadery przy pierwszym uruchomieniu (ok. 5 min)",
+    "ru": "Подготовить шейдеры при первом запуске (около 5 мин)",
+    "ja": "初回起動時にシェーダーを準備する（約5分）",
 }
 for _code, _value in SHADER_PREP_TEXT.items():
     TEXTS[_code]["shader_prep"] = _value

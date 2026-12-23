@@ -723,7 +723,7 @@ static inline void PopPtr(Xbyak::CodeGenerator& c) {
 }
 
 static void VisitPointer(const IR::Value& off_dw, IR::Inst* subtree, PassInfo& pass_info,
-                         Xbyak::CodeGenerator& c) {
+                         Xbyak::CodeGenerator& c, u32 parent) {
     if (subtree->GetOpcode() == IR::Opcode::ReadConst && subtree->Flags<u16>() == 0 ||
         subtree->GetOpcode() == IR::Opcode::ReadConstBuffer &&
             subtree->Flags<IR::BufferInstInfo>().flatbuf_off_dw == 0) {
@@ -756,6 +756,11 @@ static void VisitPointer(const IR::Value& off_dw, IR::Inst* subtree, PassInfo& p
         }
         c.mov(ptr[rsi + (pass_info.dst_off_dw << 2)], r10d);
 
+        if (g_srt_paths) [[unlikely]] {
+            g_srt_paths->push_back({pass_info.dst_off_dw, u16(parent),
+                                    src_off_dw.IsImmediate() ? src_off_dw.U32()
+                                                             : SrtPath::Computed});
+        }
         SetFlatbufOffset(use, pass_info.dst_off_dw);
         pass_info.dst_off_dw++;
     }
@@ -763,7 +768,7 @@ static void VisitPointer(const IR::Value& off_dw, IR::Inst* subtree, PassInfo& p
     // Then visit any children used as pointers
     for (const auto [src_off_dw, use] : *use_list) {
         if (pass_info.GetUsesAsPointer(use)) {
-            VisitPointer(src_off_dw, use, pass_info, c);
+            VisitPointer(src_off_dw, use, pass_info, c, GetFlatbufOffset(use));
         }
     }
 
@@ -788,7 +793,8 @@ static void GenerateSrtProgram(Info& info, PassInfo& pass_info) {
     ASSERT(pass_info.dst_off_dw == info.srt_info.flattened_bufsize_dw);
 
     for (const auto& [sgpr_base, root] : pass_info.srt_roots) {
-        VisitPointer(IR::Value(static_cast<u32>(sgpr_base)), root, pass_info, c);
+        VisitPointer(IR::Value(static_cast<u32>(sgpr_base)), root, pass_info, c,
+                     static_cast<u32>(sgpr_base));
     }
 
     c.ret();
