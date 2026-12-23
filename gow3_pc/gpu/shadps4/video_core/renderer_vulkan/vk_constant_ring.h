@@ -7,8 +7,10 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 
@@ -101,9 +103,38 @@ private:
         last_published = end;
     }
 
+    /// gow3 22 Dec 2026: the GPU tick is read from the driver at most once per
+    /// GOW3_RING_REFRESH_US (default 100; 0 = every call, as before). With the 32 MiB ring full
+    /// (the GPU a few frames behind), every allocation called Retire and Refresh: ~313,000
+    /// drm_syncobj_query ioctls a second, ~40% of the GPU command thread on an FX-6300, almost all
+    /// answering "still in use". The cached tick only lags by that interval; a region is still
+    /// reused only once the GPU is past it.
+    static u64 RefreshIntervalNs() {
+        static const u64 value = [] {
+            const char* env = std::getenv("GOW3_RING_REFRESH_US");
+            const long us = env && *env ? std::strtol(env, nullptr, 10) : 100;
+            const u64 ns = us > 0 ? u64(std::min(us, 100000L)) * 1000 : 0;
+            std::printf("Constant ring: GPU tick refreshed at most every %llu us (GOW3_RING_REFRESH_US)\n",
+                        static_cast<unsigned long long>(ns / 1000));
+            return ns;
+        }();
+        return value;
+    }
+
     void Retire() {
         auto* semaphore = scheduler.GetWorkSemaphore();
-        semaphore->Refresh();
+        const u64 interval = RefreshIntervalNs();
+        if (interval == 0) {
+            semaphore->Refresh();
+        } else {
+            const u64 now = static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                                  std::chrono::steady_clock::now().time_since_epoch())
+                                                  .count());
+            if (now - last_refresh_ns >= interval) {
+                semaphore->Refresh();
+                last_refresh_ns = now;
+            }
+        }
         u64 at = stamps_tail.load(std::memory_order_relaxed);
         const u64 head = stamps_head.load(std::memory_order_acquire);
         while (at < head && semaphore->IsFree(stamps[at % stamps.size()].tick)) {
@@ -122,6 +153,7 @@ private:
     VideoCore::Buffer buffer;
     u64 position = 0;     ///< stage A
     u64 retired = 0;      ///< stage A: the GPU is done with everything before this
+    u64 last_refresh_ns = 0; ///< stage A: when Retire last read the GPU tick
     u64 pending_end = 0, pending_tick = 0, last_published = 0; ///< stage B
     std::array<StampEntry, 1024> stamps{};
     alignas(64) std::atomic<u64> stamps_head{0}; ///< stage B writes
