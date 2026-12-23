@@ -348,6 +348,19 @@ public:
     /// Return true when a region is modified from the CPU
     [[nodiscard]] bool IsRegionCpuModified(VAddr addr, size_t size);
 
+    /// gow3 23 Dec 2026, any thread: whether the recording thread last served this read-only range
+    /// from the arena (UseArenaForStatic). Copying it per bind is wasted work then. A guess: a
+    /// range that has just been demoted is streamed by the recording thread, as when unknown.
+    [[nodiscard]] bool IsKnownStatic(VAddr device_addr, u64 size) const noexcept {
+        const u64 key = StaticRangeKey(device_addr, size);
+        return known_static[StaticRangeSlot(key)].load(std::memory_order_relaxed) == key;
+    }
+    /// The same for a range the CPU rewrote after it had been taken for a static one.
+    [[nodiscard]] bool IsKnownDynamic(VAddr device_addr, u64 size) const noexcept {
+        const u64 key = StaticRangeKey(device_addr, size);
+        return known_static[StaticRangeSlot(key)].load(std::memory_order_relaxed) == ~key;
+    }
+
     /// Return true when a region is modified from the GPU
     [[nodiscard]] bool IsRegionGpuModified(VAddr addr, size_t size);
 
@@ -477,6 +490,15 @@ private:
     // (a newcomer whose slot holds an active range streams instead).
     static constexpr u32 StaticRangeBits = 16;
     std::vector<StaticRange> static_ranges = std::vector<StaticRange>(1u << StaticRangeBits);
+    static constexpr u64 StaticRangeKey(VAddr device_addr, u64 size) noexcept {
+        return device_addr ^ (size << 44);
+    }
+    static constexpr u64 StaticRangeSlot(u64 key) noexcept {
+        return (key * 0x9E3779B97F4A7C15ull) >> (64 - StaticRangeBits);
+    }
+    /// What static_ranges says of each slot, for other threads: the key of a range in the arena,
+    /// the complement of a demoted one's, 0 for neither (IsKnownStatic, IsKnownDynamic).
+    std::unique_ptr<std::atomic<u64>[]> known_static{new std::atomic<u64>[1u << StaticRangeBits]{}};
     u64 static_binds = 0, static_bytes = 0, static_promoted = 0, static_demoted = 0;
     /// 0: stream it; 1: arena, synchronize (first use); 2: arena, already uploaded and clean.
     int UseArenaForStatic(VAddr device_addr, u32 size);

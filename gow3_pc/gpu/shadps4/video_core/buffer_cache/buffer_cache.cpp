@@ -5258,12 +5258,16 @@ int BufferCache::UseArenaForStatic(VAddr device_addr, u32 size) {
     }
     // Direct-mapped: a promoted range used in the last 256 submissions keeps its slot (others
     // stream); otherwise the newcomer takes it and starts over.
-    const u64 key = device_addr ^ (u64(size) << 44);
-    auto& range = static_ranges[(key * 0x9E3779B97F4A7C15ull) >> (64 - StaticRangeBits)];
+    const u64 key = StaticRangeKey(device_addr, size);
+    const u64 slot = StaticRangeSlot(key);
+    auto& range = static_ranges[slot];
     const u64 tick = scheduler.CurrentTick();
     if (range.key != key) {
         if (range.uploaded && !range.demoted && tick - range.last_tick < 256) {
             return 0;
+        }
+        if (range.uploaded || range.demoted) {
+            known_static[slot].store(0, std::memory_order_relaxed);
         }
         range = {.key = key};
     }
@@ -5282,6 +5286,7 @@ int BufferCache::UseArenaForStatic(VAddr device_addr, u32 size) {
         }
         if (Core::MemoryManager::KeptWritable(device_addr, size)) {
             range.demoted = true;
+            known_static[slot].store(~key, std::memory_order_relaxed);
             return 0;
         }
         ++static_promoted;
@@ -5296,14 +5301,19 @@ int BufferCache::UseArenaForStatic(VAddr device_addr, u32 size) {
     if (Core::MemoryManager::BackingWritten(device_addr, size) ||
         MayBeGpuWritten(page_lo, page_hi - page_lo)) {
         range.demoted = true;
+        known_static[slot].store(~key, std::memory_order_relaxed);
         ++static_demoted;
         return 0;
     }
     const bool clean = range.uploaded;
     if (range.uploaded && memory_tracker->IsRegionCpuModified(device_addr, size)) {
         range.demoted = true;
+        known_static[slot].store(~key, std::memory_order_relaxed);
         ++static_demoted;
         return 0;
+    }
+    if (!clean) {
+        known_static[slot].store(key, std::memory_order_relaxed);
     }
     range.uploaded = true;
     g_obtained_static = true;

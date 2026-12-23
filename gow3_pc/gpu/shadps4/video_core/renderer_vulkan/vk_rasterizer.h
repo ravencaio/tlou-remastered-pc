@@ -783,7 +783,11 @@ private:
     /// there, so PendingWriteOverlaps returns without walking the list.
     static constexpr u32 PendingGranuleBits = 16;
     static constexpr u32 PendingFilterBits = 4096;
-    u32 pending_hint = 0; ///< the pending write NotePendingGpuWrite found last
+    /// gow3 23 Dec 2026: where in pending_writes the last write at an address, and the last one in
+    /// a granule, went. Only hints: they may be stale (the entry itself is checked before use),
+    /// so trimming the list does not touch them.
+    std::array<u32, 1024> pending_by_address{};
+    std::array<u32, 1024> pending_by_granule{};
     std::array<u64, PendingFilterBits / 64> pending_filter{};
     void FilterPendingRange(VAddr begin, VAddr end);
     bool PendingFilterHit(VAddr begin, VAddr end) const;

@@ -1620,32 +1620,45 @@ void Rasterizer::NotePendingGpuWrite(VAddr address, u64 size) {
             pending_copy_writes.push_back({address, end, copy_position});
         }
     }
-    // gow3 31 Oct 2026: 9% of the GPU command thread in a heavy area was this walk. A range no
-    // pending write can touch skips it (one that only touches an entry across a granule stays a
-    // new entry, which is harmless), and the walk starts at the entry found last.
-    const u32 count = PendingFilterHit(address, end)
-                          ? static_cast<u32>(pending_writes.size())
-                          : 0;
-    const u32 first = pending_hint < count ? pending_hint : 0;
-    for (u32 step = 0; step < count; ++step) {
-        const u32 i = first + step < count ? first + step : first + step - count;
+    // gow3 23 Dec 2026: the entry to move on is looked for in two places, the one the last write at
+    // this address used and the one the last write in this granule used (a neighbour: the outputs
+    // of the skinning dispatches follow each other). Walking the list for it was 10% of the GPU
+    // command thread in the university, a walk per compute fence and per written buffer. A range
+    // found in neither gets an entry of its own, which is harmless.
+    u32& by_address = pending_by_address[(address >> 3) % pending_by_address.size()];
+    const auto by_granule = [&](VAddr at) -> u32& {
+        return pending_by_granule[(at >> PendingGranuleBits) % pending_by_granule.size()];
+    };
+    const u32 count = static_cast<u32>(pending_writes.size());
+    for (const u32 i : {by_address, by_granule(address)}) {
+        if (i >= count) {
+            continue;
+        }
         auto& write = pending_writes[i];
         if (address <= write.end && write.begin <= end) {
-            pending_hint = i;
-            write.begin = std::min(write.begin, address);
-            write.end = std::max(write.end, end);
+            by_address = by_granule(address) = by_granule(end - 1) = i;
             write.position = position;
-            pending_min = std::min(pending_min, address);
-            pending_max = std::max(pending_max, end);
-            FilterPendingRange(address, end);
+            if (address < write.begin || end > write.end) {
+                write.begin = std::min(write.begin, address);
+                write.end = std::max(write.end, end);
+                pending_min = std::min(pending_min, address);
+                pending_max = std::max(pending_max, end);
+                FilterPendingRange(address, end);
+            }
             if (uncommitted) {
                 uncommitted_indices.push_back(i);
             }
             return;
         }
     }
+    // The checks of read ranges trim the list, but a stretch of dispatches may make none.
+    if (count && (count & 63) == 0 && uncommitted_indices.empty()) {
+        TrimPendingWrites();
+    }
+    const u32 index = static_cast<u32>(pending_writes.size());
+    by_address = by_granule(address) = by_granule(end - 1) = index;
     if (uncommitted) {
-        uncommitted_indices.push_back(static_cast<u32>(pending_writes.size()));
+        uncommitted_indices.push_back(index);
     }
     pending_writes.push_back({address, end, position});
     pending_writes_max = std::max(pending_writes_max, pending_writes.size());
@@ -1724,7 +1737,6 @@ void Rasterizer::TrimPendingWrites() {
     std::erase_if(pending_writes, [&](const PendingWrite& write) {
         return draw_pipe->Reached(write.position);
     });
-    pending_hint = 0;
     pending_min = ~VAddr{0};
     pending_max = 0;
     pending_filter.fill(0);
@@ -1782,6 +1794,15 @@ void Rasterizer::CollectRingBindings(const Shader::Info& stage, const PreparedDr
     static std::unordered_map<u64, u64> ring_hash_bytes;
     // Copies refused because the ring was still in use by the GPU (left to stage B).
     static u64 ring_full_count = 0, ring_full_bytes = 0;
+    // gow3 23 Dec 2026 (GOW3_RING_SKIP_STATIC=0: off): ranges the recording thread already keeps
+    // in the arena are left to it. The university's ~1,500 skinning dispatches a frame read mesh
+    // data that never changes; copying it here was a fifth of this thread's time, and it filled
+    // the ring, which left constants that do change to the recording thread.
+    static const bool skip_static = [] {
+        const char* env = std::getenv("GOW3_RING_SKIP_STATIC");
+        return !(env && env[0] == '0');
+    }();
+    static u64 ring_static_count = 0, ring_static_bytes = 0;
     if (ring_stats) {
         static auto last = std::chrono::steady_clock::now();
         if (const auto now = std::chrono::steady_clock::now(); now - last >= std::chrono::seconds(5)) {
@@ -1804,6 +1825,10 @@ void Rasterizer::CollectRingBindings(const Shader::Info& stage, const PreparedDr
                         (unsigned long long)ring_full_count, ring_full_bytes / 1e6,
                         (unsigned long long)(ConstantRing::ConfiguredCapacity() >> 20));
             ring_full_count = ring_full_bytes = 0;
+            std::printf("  static ranges left to stage B: %llu, %.1f MB\n",
+                        (unsigned long long)ring_static_count, ring_static_bytes / 1e6);
+            constant_ring->PrintState();
+            ring_static_count = ring_static_bytes = 0;
             std::fflush(stdout);
             ring_copy_count = ring_copy_bytes = ring_repeat_count = ring_repeat_bytes = 0;
             ring_size_buckets = {};
@@ -1877,6 +1902,17 @@ void Rasterizer::CollectRingBindings(const Shader::Info& stage, const PreparedDr
         // written by the GPU (now or by work still queued for the recording thread).
         if (size == 0 || size > VideoCore::BufferCache::STREAM_THRESHOLD ||
             buffer_cache.IsRegionGpuModified(address, size) || PendingWriteOverlaps(address, size)) {
+            continue;
+        }
+        if (skip_static && buffer_cache.IsKnownStatic(address, size)) {
+            ++ring_static_count;
+            ring_static_bytes += size;
+            continue;
+        }
+        // It learns which ranges are static from the ones it binds itself: one in eight of the
+        // others that could be goes to it too (it needs a range in three submissions).
+        if (static u32 probe = 0; skip_static && size >= 1024 && (++probe & 7) == 0 &&
+                                  !buffer_cache.IsKnownDynamic(address, size)) {
             continue;
         }
         Gow3Phase0::NoteRange(address, size, Gow3Phase0::ConstantCopy);
