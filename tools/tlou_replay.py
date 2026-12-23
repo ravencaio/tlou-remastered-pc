@@ -83,6 +83,84 @@ def log_text():
         return ""
 
 
+class Front:
+    """Keeps the game's window in front and notes when it was not: Windows may give a window in the
+    background less CPU and GPU time, so such a run cannot be compared (23 Dec 2026). The window
+    is raised only when nobody has touched the keyboard or mouse for IDLE seconds, so it never
+    takes the focus from someone typing; a run left behind meanwhile says so in its result."""
+    IDLE = 6
+
+    def __init__(self, pid, enabled):
+        self.pid, self.samples = int(pid), []
+        self.enabled = enabled and sys.platform == "win32"
+        if self.enabled:
+            import ctypes
+            import ctypes.wintypes as types
+            self.ctypes, self.types = ctypes, types
+            self.user, self.kernel = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+            self.user.GetForegroundWindow.restype = types.HWND
+
+    def owner(self, window):
+        pid = self.types.DWORD()
+        thread = self.user.GetWindowThreadProcessId(self.types.HWND(window), self.ctypes.byref(pid))
+        return pid.value, thread
+
+    def window(self):
+        found = []
+
+        def visit(window, _):
+            if self.owner(window)[0] == self.pid and self.user.IsWindowVisible(self.types.HWND(window)):
+                rect = self.types.RECT()
+                self.user.GetWindowRect(self.types.HWND(window), self.ctypes.byref(rect))
+                found.append(((rect.right - rect.left) * (rect.bottom - rect.top), window))
+            return True
+
+        kind = self.ctypes.WINFUNCTYPE(self.types.BOOL, self.types.HWND, self.types.LPARAM)
+        self.user.EnumWindows(kind(visit), 0)
+        return max(found)[1] if found else None
+
+    def idle(self):
+        class LastInput(self.ctypes.Structure):
+            _fields_ = [("size", self.types.UINT), ("time", self.types.DWORD)]
+        last = LastInput(self.ctypes.sizeof(LastInput), 0)
+        self.user.GetLastInputInfo(self.ctypes.byref(last))
+        return ((self.kernel.GetTickCount() - last.time) & 0xFFFFFFFF) / 1000
+
+    def check(self):
+        """Raises the window if it may; returns whether it is in front now."""
+        if not self.enabled:
+            return True
+        front = self.user.GetForegroundWindow()
+        if front and self.owner(front)[0] == self.pid:
+            return True
+        window = self.window()
+        if window and self.idle() >= self.IDLE:
+            # A background process may raise a window only from the input queue of the one in front.
+            theirs, ours = self.owner(front)[1] if front else 0, self.kernel.GetCurrentThreadId()
+            attached = theirs and self.user.AttachThreadInput(ours, theirs, True)
+            self.user.BringWindowToTop(self.types.HWND(window))
+            self.user.SetForegroundWindow(self.types.HWND(window))
+            if attached:
+                self.user.AttachThreadInput(ours, theirs, False)
+        front = self.user.GetForegroundWindow()
+        return bool(front) and self.owner(front)[0] == self.pid
+
+    def wait(self, seconds):
+        end = time.monotonic() + seconds
+        while (left := end - time.monotonic()) > 0:
+            self.samples.append((time.monotonic(), self.check()))
+            time.sleep(min(left, 1))
+
+    def report(self, seconds=35):
+        """The share of the last seconds (what fps_summary-like tools average) spent in front."""
+        if not self.enabled or not self.samples:
+            return ""
+        last = [front for when, front in self.samples if when >= self.samples[-1][0] - seconds]
+        share = 100 * sum(last) / len(last)
+        return f"In front: {share:.0f}% of the last {seconds} s" + (
+            "" if share == 100 else " (NOT COMPARABLE: the game was in the background)")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -98,6 +176,8 @@ def main():
                         help="copy the player's saves into the pristine test profile and exit")
     parser.add_argument("--pristine", default="",
                         help="another pristine profile folder under analysis/ (default tlou-test-replay-pristine)")
+    parser.add_argument("--no-focus", action="store_true",
+                        help="never bring the game's window to the front")
     parser.add_argument("vars", nargs="*", help="NAME=value for the game's environment")
     args = parser.parse_args()
 
@@ -143,7 +223,8 @@ def main():
         if not game_pid:
             print(f"{args.label}: the game did not start")
             return 2
-        time.sleep(args.menu_wait)
+        front = Front(game_pid, not args.no_focus)
+        front.wait(args.menu_wait)
         if args.skip:
             SKIP.write_text(args.skip.replace(",", " "), encoding="ascii")
         PAD.write_text("replay", encoding="ascii")
@@ -167,9 +248,9 @@ def main():
                         taken.append(shots[0])
                     shots.pop(0)
                     continue
-                time.sleep(min(due, 2))
+                front.wait(min(due, 2))
             else:
-                time.sleep(2)
+                front.wait(2)
             text = log_text()
             if "Device lost" in text or "STOP:" in text:
                 result = "device lost" if "Device lost" in text else "stopped"
@@ -191,6 +272,7 @@ def main():
     worlds = re.findall(r"Switching world: from \S* to (\S+)", text)
     print(f"== {args.label}: {result}" + (f" {when:.0f} s into the replay" if when else "")
           + f" ({record.name}; worlds {worlds})")
+    print(front.report())
     print("FPS: " + " ".join(fps))
     for line in text.splitlines():
         if "GPU checkpoint:" in line:
