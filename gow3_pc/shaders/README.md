@@ -4,13 +4,13 @@ With `GOW3_SHADER_PREP=1` (the launcher's *Prepare shaders at the first start*, 
 the first start (and after the shader cache is cleared, its format changes or this list does) the
 port translates the shader variants listed here from **the player's own game files** and builds the
 shader cache a play session would have left, so the first visit to an area does not stop to
-translate shaders. The loading screen says *Preparing shaders...* meanwhile (about 5 minutes for
-this list on a 12-thread CPU, of which 52 s translating; the rest writes the cache). The idea and
-the design come from the Uncharted port's shader preparation (Mevlock/uncharted_pc-dev,
-`docs/SHADER_PREPARATION.md`).
+translate shaders. The loading screen says *Preparing shaders...* meanwhile (35 s for this list on
+a 12-thread CPU, longer with fewer threads). The idea and the design come from the Uncharted port's
+shader preparation (Mevlock/uncharted_pc-dev, `docs/SHADER_PREPARATION.md`).
 
 A cache that already has shaders, from playing or from an earlier list, keeps them: only the
-variants and pipelines it lacks are added, numbered as that cache numbers its own.
+variants and pipelines it lacks are added, numbered as that cache numbers its own. What the
+preparation adds is one file of the cache, `prepared.pack` (`video_core/prepared_pack.h`).
 
 Neither file holds game code or translated shaders:
 

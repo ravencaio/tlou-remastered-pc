@@ -12,6 +12,8 @@
 
 #include <xxhash.h>
 
+#include "video_core/mapped_file.h"
+
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -22,10 +24,7 @@
 #include <windows.h>
 #else
 #include <dirent.h>
-#include <fcntl.h>
-#include <sys/mman.h>
 #include <sys/stat.h>
-#include <unistd.h>
 #endif
 
 namespace Storage {
@@ -94,94 +93,13 @@ uint64_t NowStamp() {
 
 } // namespace
 
-struct BlobPack::Mapping {
+struct BlobPack::Mapping : MappedFile {
     std::unordered_map<std::string, uint32_t> index; ///< every entry of the pack file
     std::vector<Entry> entries;
     std::vector<FileStamp> stamps;
     std::unique_ptr<std::atomic<uint8_t>[]> valid;
     size_t valid_count = 0;
     uint64_t started = 0;
-    const uint8_t* base = nullptr;
-    uint64_t size = 0;
-#ifdef _WIN32
-    HANDLE file = INVALID_HANDLE_VALUE;
-    HANDLE section = nullptr;
-#else
-    int fd = -1;
-#endif
-
-    ~Mapping() {
-#ifdef _WIN32
-        if (base) {
-            UnmapViewOfFile(base);
-        }
-        if (section) {
-            CloseHandle(section);
-        }
-        if (file != INVALID_HANDLE_VALUE) {
-            CloseHandle(file);
-        }
-#else
-        if (base) {
-            munmap(const_cast<uint8_t*>(base), size);
-        }
-        if (fd >= 0) {
-            close(fd);
-        }
-#endif
-    }
-
-    bool Map(const std::filesystem::path& path) {
-#ifdef _WIN32
-        file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
-                           FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (file == INVALID_HANDLE_VALUE) {
-            return false;
-        }
-        LARGE_INTEGER length{};
-        if (!GetFileSizeEx(file, &length) || length.QuadPart <= LONGLONG(sizeof(Header)) ||
-            uint64_t(length.QuadPart) > MaxPackBytes) {
-            return false;
-        }
-        size = uint64_t(length.QuadPart);
-        section = CreateFileMappingW(file, nullptr, PAGE_READONLY, 0, 0, nullptr);
-        if (!section) {
-            return false;
-        }
-        base = static_cast<const uint8_t*>(MapViewOfFile(section, FILE_MAP_READ, 0, 0, 0));
-        if (!base) {
-            return false;
-        }
-        // The warm-up reads nearly all of it, in the order it was written: ask for the whole
-        // file in large reads now (Windows 8 and later; a hint, failures are harmless).
-        using PrefetchFn = BOOL(WINAPI*)(HANDLE, ULONG_PTR, PWIN32_MEMORY_RANGE_ENTRY, ULONG);
-        static const auto prefetch = reinterpret_cast<PrefetchFn>(reinterpret_cast<void*>(
-            GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "PrefetchVirtualMemory")));
-        if (prefetch) {
-            WIN32_MEMORY_RANGE_ENTRY range{const_cast<uint8_t*>(base), size_t(size)};
-            prefetch(GetCurrentProcess(), 1, &range, 0);
-        }
-        return true;
-#else
-        fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
-        if (fd < 0) {
-            return false;
-        }
-        struct stat st{};
-        if (fstat(fd, &st) != 0 || st.st_size <= off_t(sizeof(Header)) ||
-            uint64_t(st.st_size) > MaxPackBytes) {
-            return false;
-        }
-        size = uint64_t(st.st_size);
-        void* view = mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
-        if (view == MAP_FAILED) {
-            return false;
-        }
-        base = static_cast<const uint8_t*>(view);
-        madvise(view, size, MADV_WILLNEED);
-        return true;
-#endif
-    }
 
     /// The index, checked against the file's bounds and its hash.
     bool Parse() {
@@ -311,7 +229,8 @@ std::shared_ptr<BlobPack::Mapping> BlobPack::Acquire() {
     std::shared_ptr<Mapping> map;
     if (std::filesystem::exists(pack, error)) {
         map = std::make_shared<Mapping>();
-        if (!map->Map(pack) || !map->Parse()) {
+        // The warm-up reads nearly all of it, in the order it was written.
+        if (!map->Map(pack, sizeof(Header), MaxPackBytes, true) || !map->Parse()) {
             map.reset();
             std::filesystem::remove(pack, error); // damaged or of another version: written again
         }

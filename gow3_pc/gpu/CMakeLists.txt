@@ -399,10 +399,16 @@ add_executable(warmup-inbox-test EXCLUDE_FROM_ALL ../tests/test_warmup_inbox.cpp
 target_compile_options(warmup-inbox-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 target_include_directories(warmup-inbox-test PRIVATE shadps4)
 add_executable(blob-pack-test EXCLUDE_FROM_ALL ../tests/test_blob_pack.cpp
-    shadps4/video_core/blob_pack.cpp shadps4/video_core/renderer_vulkan/vk_driver_pipeline_cache.cpp)
+    shadps4/video_core/blob_pack.cpp shadps4/video_core/mapped_file.cpp
+    shadps4/video_core/renderer_vulkan/vk_driver_pipeline_cache.cpp)
 target_compile_options(blob-pack-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 target_include_directories(blob-pack-test PRIVATE shadps4)
 target_link_libraries(blob-pack-test PRIVATE PkgConfig::XXHASH)
+add_executable(prepared-pack-test EXCLUDE_FROM_ALL ../tests/test_prepared_pack.cpp
+    shadps4/video_core/prepared_pack.cpp shadps4/video_core/mapped_file.cpp)
+target_compile_options(prepared-pack-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+target_include_directories(prepared-pack-test PRIVATE shadps4)
+target_link_libraries(prepared-pack-test PRIVATE PkgConfig::XXHASH miniz::miniz)
 add_executable(async-pipeline-cache-test EXCLUDE_FROM_ALL ../tests/test_async_pipeline_cache.cpp)
 target_compile_options(async-pipeline-cache-test PRIVATE -UNDEBUG)
 target_include_directories(async-pipeline-cache-test PRIVATE shadps4)

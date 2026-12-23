@@ -924,6 +924,16 @@ void ListStoredShaders() {
     }
 }
 
+/// gow3 23 Dec 2026: the shader preparation has just added to a cache that was listed when it
+/// opened: the first lookups wait for a new list instead of using that one.
+void RelistStoredShaders() {
+    {
+        std::scoped_lock lock{StoredIndex::mutex};
+        StoredIndex::names.reset();
+    }
+    ListStoredShaders();
+}
+
 // gow3 22 Dec 2026 (native renderer plan, N1; GOW3_LIBRARY_ONLY=1, off by default): no shader is
 // translated while playing. A program or variant the shader cache does not hold is logged once
 // and its draws and dispatches are skipped, to see what the gap costs on screen. The shader

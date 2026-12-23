@@ -1572,6 +1572,7 @@ bool AttachSeedCache(const Shader::Profile& profile) {
 } // namespace
 
 void ListStoredShaders(); // vk_pipeline_cache.cpp
+void RelistStoredShaders();
 
 bool PipelineCache::CheckCacheProfile() {
     // gow3 6 Dec 2026: once per session (PrepareShaders opens the cache before the warm-up does).
@@ -2210,6 +2211,7 @@ void PipelineCache::PumpWarmUp() {
                 binary_handles_ns.load() / 1e9, binary_restore_ns.load() / 1e9,
                 binary_compile_ns.load() / 1e9);
     Storage::DataBase::Instance().ReportPacks();
+    Storage::DataBase::Instance().ReportPrepared();
     Storage::DataBase::Instance().ReportSeed();
     // gow3 13 Nov 2026: the packs written from the warm-up's reads, for the next start.
     Storage::DataBase::Instance().FinishPacks();
@@ -2654,12 +2656,22 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
         std::fflush(stdout);
         std::_Exit(written ? 0 : 1);
     }
-    const std::vector<u8> stamp(reinterpret_cast<const u8*>(&id),
-                                reinterpret_cast<const u8*>(&id) + sizeof(id));
+    // The list's id, then (gow3 23 Dec 2026) the prepared pack's, for a cache that has one: a
+    // pack that is gone or damaged means preparing again. A build that does not know the pack
+    // finds a longer stamp than its own and prepares too.
+    const auto stamp_of = [&] {
+        std::vector<u8> stamp(sizeof(u64));
+        std::memcpy(stamp.data(), &id, sizeof(id));
+        if (const u64 pack = db.PreparedId()) {
+            stamp.resize(2 * sizeof(u64));
+            std::memcpy(stamp.data() + sizeof(u64), &pack, sizeof(pack));
+        }
+        return stamp;
+    };
     if (db.Exists(Storage::BlobType::ShaderProfile, "shader-list")) {
         std::vector<u8> prepared;
         db.Load(Storage::BlobType::ShaderProfile, "shader-list", prepared);
-        if (prepared == stamp) {
+        if (prepared == stamp_of()) {
             // gow3 11 Dec 2026: a cache prepared before the full write wait below (release
             // 0.6.6) may hold a precompile stamp written over a store whose keys were still
             // queued: its prepared pipelines never got binaries. Precompile once more.
@@ -2697,6 +2709,7 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
     // prepared from one list never got the next list's variants of the same shaders.
     std::vector<u64> hashes;
     u32 total = 0;
+    const bool one_pack = db.BeginPrepared(); // prepared_pack.h; else a file per blob
     for (auto& [hash, entries] : by_hash) {
         std::ranges::sort(entries, {}, [](const auto* e) { return e->inputs.permutation; });
         hashes.push_back(hash);
@@ -2872,9 +2885,6 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
         db.Save(Storage::BlobType::ShaderProfile, "warmup-order",
                 std::vector<u8>{list.warmup_order});
     }
-    if (done.load() > failed.load() || hashes.empty()) {
-        db.Save(Storage::BlobType::ShaderProfile, "shader-list", std::vector<u8>{stamp});
-    }
     db.Save(Storage::BlobType::ShaderProfile, std::string{PreparedKeysWrittenName},
             std::vector<u8>{1});
     // gow3 11 Dec 2026: every write lands before the warm-up and the precompile list the store.
@@ -2885,19 +2895,41 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
     // wait after 15 minutes.
     const auto writes_started = std::chrono::steady_clock::now();
     const u32 writes_total = u32(std::max<size_t>(db.PendingWrites(), 1));
+    bool stored = true;
     while (!db.Flush(std::chrono::milliseconds(250))) {
         const u32 pending = u32(std::min<size_t>(db.PendingWrites(), writes_total));
         progress(writes_total - pending, writes_total);
         if (std::chrono::steady_clock::now() - writes_started > std::chrono::minutes(15)) {
             std::printf("Shader preparation: %u cache writes still pending after 15 minutes\n",
                         pending);
+            stored = false;
             break;
         }
+    }
+    Storage::PreparedPack::WriteResult pack;
+    if (one_pack) {
+        pack = db.FinishPrepared();
+        stored = pack.written;
+        if (pack.written) {
+            std::printf("Shader preparation: %zu files in prepared.pack (%.1f MiB; %.1f MiB of new "
+                        "ones before compression, %zu from the pack before)\n",
+                        pack.files, pack.bytes / 1048576.0, pack.raw_bytes / 1048576.0, pack.kept);
+        } else {
+            std::printf("Shader preparation: prepared.pack could not be written (is the disk full?): "
+                        "the shaders compile when the game first uses them\n");
+        }
+    }
+    // The stamp last, when everything it stands for is on the disk: a game closed before it
+    // prepares again.
+    if (stored && (done.load() > failed.load() || hashes.empty())) {
+        db.Save(Storage::BlobType::ShaderProfile, "shader-list", stamp_of());
+        db.Flush(std::chrono::seconds(10));
     }
     const double write_seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - writes_started).count();
     if (done.load() > failed.load() || keys) {
         cache_profile_checked = true; // the warm-up has a cache to load now
+        RelistStoredShaders();        // vk_pipeline_cache.cpp: the list made at the start is old
     }
     std::printf("Shader preparation: %u variants of %zu shaders translated from the game files "
                 "(%u failed, %u of them already cached, %zu replaced, %u without room) and %u pipeline "

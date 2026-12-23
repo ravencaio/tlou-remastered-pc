@@ -15,11 +15,15 @@ after the warm-up.
 Pack layout (little endian; DataBase::AttachSeed reads it): "GOW3SEED", u32 version 1,
 u32 profile size, the profile, u32 id size, the id (UTF-8), u32 count, then per file u16 name size,
 the name, u64 offset from the start of the file, u64 size; then the files' data.
+
+A cache the shader preparation filled keeps most of it in prepared.pack
+(video_core/prepared_pack.h); those files go into the seed as well.
 """
 import argparse
 import datetime
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,6 +31,33 @@ sys.path.insert(0, str(ROOT / "tools"))
 import gow3_data  # noqa: E402
 
 KINDS = (".meta", ".spv", ".key")
+
+
+def prepared_files(cache):
+    """{file name: bytes} of the cache's prepared.pack, without what later sessions took over."""
+    pack = cache / "prepared.pack"
+    if not pack.is_file():
+        return {}
+    data = pack.read_bytes()
+    magic, version, count, at, _, pack_id = struct.unpack_from("<IIQQQQ", data)
+    if magic != 0x45525047 or version != 1:
+        sys.exit(f"{pack}: not a prepared pack this tool knows")
+    hidden = set()
+    log = cache / "prepared.log"
+    if log.is_file():
+        for line in log.read_text(encoding="utf-8").splitlines():
+            owner, _, name = line.partition(" ")
+            if int(owner, 16) == pack_id:
+                hidden.add(name)
+    files = {}
+    for _ in range(count):
+        offset, stored, size, _, name_size = struct.unpack_from("<QQQQH", data, at)
+        name = data[at + 34:at + 34 + name_size].decode("utf-8")
+        at += 34 + name_size
+        if name not in hidden:
+            blob = data[offset:offset + stored]
+            files[name] = blob if stored == size else zlib.decompress(blob)
+    return files
 
 
 def main():
@@ -45,17 +76,19 @@ def main():
         sys.exit(f"No profile.bin in {cache}: not a shader cache")
     profile = profile_file.read_bytes()
 
-    files = sorted(f for f in cache.iterdir() if f.suffix in KINDS and f.is_file())
+    files = prepared_files(cache)
+    files.update((f.name, f) for f in cache.iterdir() if f.suffix in KINDS and f.is_file())
+    files = dict(sorted(files.items()))
     if (cache / "warmup-order.bin").is_file():
-        files.append(cache / "warmup-order.bin")
-    counts = {kind: sum(f.suffix == kind for f in files) for kind in KINDS}
+        files["warmup-order.bin"] = cache / "warmup-order.bin"
+    counts = {kind: sum(name.endswith(kind) for name in files) for kind in KINDS}
     stamp = datetime.datetime.now().isoformat(timespec="seconds")
     # The id tells the runtime a seed it has not seen (its pipelines are then precompiled).
     seed_id = (f"{args.name} {stamp}: {counts['.key']} pipelines, {counts['.meta']} shader "
                f"descriptions, {counts['.spv']} SPIR-V").encode("utf-8")
 
-    names = [f.name.encode("utf-8") for f in files]
-    sizes = [f.stat().st_size for f in files]
+    names = [name.encode("utf-8") for name in files]
+    sizes = [len(f) if isinstance(f, bytes) else f.stat().st_size for f in files.values()]
     header = (b"GOW3SEED" + struct.pack("<II", 1, len(profile)) + profile
               + struct.pack("<I", len(seed_id)) + seed_id + struct.pack("<I", len(files)))
     index_size = sum(2 + len(n) + 16 for n in names)
@@ -71,8 +104,8 @@ def main():
     with temp.open("wb") as out:
         out.write(header)
         out.write(index)
-        for file in files:
-            out.write(file.read_bytes())
+        for file in files.values():
+            out.write(file if isinstance(file, bytes) else file.read_bytes())
     temp.replace(target)
     print(f"Seed {target}: {counts['.key']} pipelines, {counts['.meta']} metas, {counts['.spv']} "
           f"SPIR-V, {target.stat().st_size / 2**20:.1f} MiB")

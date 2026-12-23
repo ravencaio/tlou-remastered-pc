@@ -14,11 +14,10 @@
 #include <miniz.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
-#include <algorithm>
-#include <array>
 #include <cstdio>
 #include <exception>
 #include <functional>
@@ -219,6 +218,9 @@ void DataBase::Open() {
                                                  [](std::string_view file) {
                                                      return file.ends_with(".bin");
                                                  });
+        // gow3 23 Dec 2026 (prepared_pack.h): the shader preparation's blobs.
+        prepared = std::make_unique<PreparedPack>(cache_path);
+        prepared->Open();
     }
 
     io_workers.clear();
@@ -248,6 +250,7 @@ void DataBase::Close() {
     opened = false;
     shader_pack.reset();
     binary_pack.reset();
+    prepared.reset();
     seed.reset();
     LOG_INFO(Render, "Cache dumped");
 }
@@ -271,12 +274,17 @@ size_t DataBase::PendingWrites() {
 }
 
 template <typename T>
-bool WriteVector(const BlobType type, std::filesystem::path&& path_, std::vector<T>&& v) {
+bool WriteVector(const BlobType type, std::filesystem::path&& path_, std::vector<T>&& v,
+                 std::function<void()>&& before = {}) {
     {
         // gow3: the payload moves into the queue instead of being copied on the GPU thread.
         const size_t shard =
             IoShardOf(std::filesystem::path{path_}.replace_extension(GetBlobFileExtension(type)));
-        std::function<void()> request = [type, path_ = std::move(path_), v = std::move(v)]() {
+        std::function<void()> request = [type, path_ = std::move(path_), v = std::move(v),
+                                         before = std::move(before)]() {
+            if (before) {
+                before();
+            }
             auto path{path_};
             path.replace_extension(GetBlobFileExtension(type));
             if (EmulatorSettings.IsPipelineCacheArchived()) {
@@ -360,88 +368,94 @@ void LoadVector(BlobType type, std::filesystem::path& path, std::vector<T>& v) {
     }
 }
 
-bool DataBase::Save(BlobType type, const std::string& name, std::vector<u8>&& data) {
+bool DataBase::PreparedServes(const std::string& file_name) const {
+    return prepared && prepared->Serves(file_name);
+}
+
+bool DataBase::SeedServes(const std::string& file_name) const {
+    return seed && seed->Serves(file_name) && !PreparedServes(file_name);
+}
+
+template <typename T>
+bool DataBase::SaveBlob(BlobType type, const std::string& name, std::vector<T>&& data) {
     if (!opened) {
         return false;
     }
+    const auto file_name = name + "." + GetBlobFileExtension(type);
+    std::function<void()> before;
+    if (prepared && type != BlobType::ShaderProfile) {
+        const std::span<const u8> bytes{reinterpret_cast<const u8*>(data.data()),
+                                        data.size() * sizeof(T)};
+        if (prepared->Same(file_name, bytes)) {
+            return true; // a pipeline built in play that the preparation listed
+        }
+        if (prepared->Writing()) {
+            // A loose file is read before the pack, so the blob that replaces one stays loose.
+            std::error_code error;
+            if (!std::filesystem::exists(cache_path / file_name, error) &&
+                prepared->Add(file_name, bytes)) {
+                if (seed) {
+                    seed->Shadow(file_name);
+                }
+                return true;
+            }
+        }
+        before = prepared->Hide(file_name);
+    }
     if (shader_pack && type != BlobType::ShaderProfile) {
-        shader_pack->Invalidate(name + "." + GetBlobFileExtension(type));
+        shader_pack->Invalidate(file_name);
     }
     if (seed) {
-        seed->Shadow(name + "." + GetBlobFileExtension(type));
+        seed->Shadow(file_name);
     }
 
     auto path = EmulatorSettings.IsPipelineCacheArchived() ? std::filesystem::path{name}
                                                            : cache_path / name;
-    return WriteVector(type, std::move(path), std::move(data));
+    return WriteVector(type, std::move(path), std::move(data), std::move(before));
+}
+
+bool DataBase::Save(BlobType type, const std::string& name, std::vector<u8>&& data) {
+    return SaveBlob(type, name, std::move(data));
 }
 
 bool DataBase::Save(BlobType type, const std::string& name, std::vector<u32>&& data) {
+    return SaveBlob(type, name, std::move(data));
+}
+
+template <typename T>
+void DataBase::LoadBlob(BlobType type, const std::string& name, std::vector<T>& data) {
     if (!opened) {
-        return false;
+        return;
     }
-    if (shader_pack && type != BlobType::ShaderProfile) {
-        shader_pack->Invalidate(name + "." + GetBlobFileExtension(type));
+    const bool packed = shader_pack && type != BlobType::ShaderProfile;
+    const auto file_name = name + "." + GetBlobFileExtension(type);
+    if (packed && PreparedServes(file_name)) {
+        prepared->Read(file_name, data); // a damaged copy is a miss, as an unreadable file
+        return;
     }
-    if (seed) {
-        seed->Shadow(name + "." + GetBlobFileExtension(type));
+    if (packed && shader_pack->Read(file_name, data)) {
+        return;
+    }
+    if (type != BlobType::ShaderProfile && SeedServes(file_name)) {
+        seed->Read(file_name, data);
+        return;
     }
 
     auto path = EmulatorSettings.IsPipelineCacheArchived() ? std::filesystem::path{name}
                                                            : cache_path / name;
-    return WriteVector(type, std::move(path), std::move(data));
+    LoadVector(type, path, data);
+    if (packed && !data.empty()) {
+        shader_pack->Keep(file_name, {reinterpret_cast<const u8*>(data.data()),
+                                      data.size() * sizeof(data[0])});
+    }
 }
 
 void DataBase::Load(BlobType type, const std::string& name, std::vector<u8>& data) {
-    if (!opened) {
-        return;
-    }
-    const bool packed = shader_pack && type != BlobType::ShaderProfile;
-    const auto file_name = packed ? name + "." + GetBlobFileExtension(type) : std::string{};
-    if (packed && shader_pack->Read(file_name, data)) {
-        return;
-    }
-    if (seed && type != BlobType::ShaderProfile) {
-        const auto seed_name = name + "." + GetBlobFileExtension(type);
-        if (seed->Serves(seed_name)) {
-            seed->Read(seed_name, data);
-            return;
-        }
-    }
-
-    auto path = EmulatorSettings.IsPipelineCacheArchived() ? std::filesystem::path{name}
-                                                           : cache_path / name;
-    LoadVector(type, path, data);
-    if (packed && !data.empty()) {
-        shader_pack->Keep(file_name, {reinterpret_cast<const u8*>(data.data()),
-                                      data.size() * sizeof(data[0])});
-    }
+    LoadBlob(type, name, data);
 }
 
 void DataBase::Load(BlobType type, const std::string& name, std::vector<u32>& data) {
-    if (!opened) {
-        return;
-    }
-    const bool packed = shader_pack && type != BlobType::ShaderProfile;
-    const auto file_name = packed ? name + "." + GetBlobFileExtension(type) : std::string{};
-    if (packed && shader_pack->Read(file_name, data)) {
-        return;
-    }
-    if (seed && type != BlobType::ShaderProfile) {
-        const auto seed_name = name + "." + GetBlobFileExtension(type);
-        if (seed->Serves(seed_name)) {
-            seed->Read(seed_name, data);
-            return;
-        }
-    }
-
-    auto path = EmulatorSettings.IsPipelineCacheArchived() ? std::filesystem::path{name}
-                                                           : cache_path / name;
-    LoadVector(type, path, data);
-    if (packed && !data.empty()) {
-        shader_pack->Keep(file_name, {reinterpret_cast<const u8*>(data.data()),
-                                      data.size() * sizeof(data[0])});
-    }
+    LoadBlob(type, name, data);
 }
 
 size_t DataBase::CountBlobs(BlobType type) {
@@ -460,9 +474,15 @@ size_t DataBase::CountBlobs(BlobType type) {
     for (const auto& entry : std::filesystem::directory_iterator{cache_path, error}) {
         count += entry.path().extension().string().ends_with(ext);
     }
+    if (prepared) {
+        prepared->ForEach("." + ext, [&](const std::string&) {
+            ++count;
+            return true;
+        });
+    }
     if (seed) {
         for (const auto& [file_name, place] : seed->entries) {
-            count += file_name.ends_with("." + ext) && seed->Serves(file_name);
+            count += file_name.ends_with("." + ext) && SeedServes(file_name);
         }
     }
     return count;
@@ -489,9 +509,15 @@ void DataBase::ForEachBlobName(BlobType type,
             func(entry.path().stem().string());
         }
     }
+    if (prepared) {
+        prepared->ForEach(ext, [&](const std::string& file_name) {
+            func(file_name.substr(0, file_name.size() - ext.size()));
+            return true;
+        });
+    }
     if (seed) {
         for (const auto& [file_name, place] : seed->entries) {
-            if (file_name.ends_with(ext) && seed->Serves(file_name)) {
+            if (file_name.ends_with(ext) && SeedServes(file_name)) {
                 func(file_name.substr(0, file_name.size() - ext.size()));
             }
         }
@@ -502,14 +528,17 @@ bool DataBase::Exists(BlobType type, const std::string& name) const {
     if (!opened || EmulatorSettings.IsPipelineCacheArchived()) {
         return false;
     }
+    const auto file_name = name + "." + GetBlobFileExtension(type);
+    if (type != BlobType::ShaderProfile && PreparedServes(file_name)) {
+        return true;
+    }
     auto path = cache_path / name;
     path.replace_extension(GetBlobFileExtension(type));
     std::error_code error;
     if (std::filesystem::exists(path, error)) {
         return true;
     }
-    return seed && type != BlobType::ShaderProfile &&
-           seed->Serves(name + "." + GetBlobFileExtension(type));
+    return type != BlobType::ShaderProfile && SeedServes(file_name);
 }
 
 std::filesystem::path DataBase::LooseFolder() const {
@@ -566,13 +595,29 @@ void DataBase::ForEachBlob(BlobType type, const std::function<void(std::vector<u
                 }
             }
         }
+        if (prepared && type != BlobType::ShaderProfile) {
+            std::vector<std::string> names;
+            prepared->ForEach("." + ext, [&](const std::string& file_name) {
+                names.push_back(file_name);
+                return true;
+            });
+            for (const auto& file_name : names) {
+                if (stop && stop()) {
+                    return;
+                }
+                std::vector<u8> data;
+                if (prepared->Read(file_name, data)) {
+                    func(std::move(data));
+                }
+            }
+        }
         if (seed && type != BlobType::ShaderProfile) {
             for (const auto& [file_name, place] : seed->entries) {
                 if (stop && stop()) {
                     return;
                 }
                 std::vector<u8> data;
-                if (file_name.ends_with("." + ext) && seed->Serves(file_name) &&
+                if (file_name.ends_with("." + ext) && SeedServes(file_name) &&
                     seed->Read(file_name, data)) {
                     func(std::move(data));
                 }
@@ -588,6 +633,7 @@ void DataBase::Clear() {
     // gow3 13 Nov 2026: a mapped pack can be neither deleted nor moved.
     shader_pack->Close();
     binary_pack->Close();
+    prepared->Close();
     std::error_code ec;
     u64 removed = 0;
     for (const auto& entry : std::filesystem::directory_iterator(cache_path, ec)) {
@@ -608,6 +654,7 @@ bool DataBase::SwapCache(const std::function<bool(const std::vector<u8>&)>& matc
     }
     shader_pack->Close();
     binary_pack->Close();
+    prepared->Close();
     namespace fs = std::filesystem;
     constexpr size_t MaxKept = 2;
     const fs::path parent = cache_path.parent_path();
@@ -691,6 +738,7 @@ bool DataBase::SwapCache(const std::function<bool(const std::vector<u8>&)>& matc
     LOG_WARNING(Render, "Pipeline cache: another GPU's cache put aside as {}; {}",
                 aside.filename().string(),
                 restored ? "this GPU's earlier cache restored" : "this GPU starts a new cache");
+    prepared->Open();
     return restored;
 }
 
@@ -704,9 +752,16 @@ void DataBase::Remove(BlobType type, const std::string& name) {
     if (seed) {
         seed->Shadow(name + "." + GetBlobFileExtension(type));
     }
+    std::function<void()> before;
+    if (prepared && type != BlobType::ShaderProfile) {
+        before = prepared->Hide(name + "." + GetBlobFileExtension(type));
+    }
     auto path = cache_path / (name + "." + GetBlobFileExtension(type));
     const size_t shard = IoShardOf(path);
-    QueueIo(shard, [path = std::move(path)] {
+    QueueIo(shard, [path = std::move(path), before = std::move(before)] {
+        if (before) {
+            before();
+        }
         std::error_code ignored;
         std::filesystem::remove(path, ignored);
         std::filesystem::remove(std::filesystem::path{path} += ".tmp", ignored);
@@ -717,6 +772,14 @@ bool DataBase::WrittenTogether(BlobType type_a, const std::string& name_a, BlobT
                                const std::string& name_b) const {
     if (!opened || EmulatorSettings.IsPipelineCacheArchived()) {
         return true;
+    }
+    {
+        // The preparation wrote its pairs together; one half replaced since then was not.
+        const bool pack_a = PreparedServes(name_a + "." + GetBlobFileExtension(type_a));
+        const bool pack_b = PreparedServes(name_b + "." + GetBlobFileExtension(type_b));
+        if (pack_a || pack_b) {
+            return pack_a && pack_b;
+        }
     }
     if (seed) {
         // A seed's pair was made together; a pair of a seed blob and a cache blob was not.
@@ -818,6 +881,41 @@ void DataBase::ReportSeed() const {
     std::printf("Seed cache: %llu reads from %s (%zu of its %zu files still served from it)\n",
                 static_cast<unsigned long long>(seed->reads.load()), seed->file.string().c_str(),
                 served, seed->entries.size());
+    std::fflush(stdout);
+}
+
+bool DataBase::BeginPrepared() {
+    if (!opened || !prepared) {
+        return false;
+    }
+    // A blob still on its way to a loose file would not be seen as one (SaveBlob).
+    Flush(std::chrono::seconds(10));
+    return prepared->Begin();
+}
+
+PreparedPack::WriteResult DataBase::FinishPrepared() {
+    if (!opened || !prepared || !prepared->Writing()) {
+        return {};
+    }
+    // The removals queued meanwhile end first: a loose file left with the name of a blob now in
+    // the pack would look like another build's (PreparedPack::Open).
+    if (!Flush(std::chrono::seconds(30))) {
+        prepared->Open(); // the new pack is given up, the old one stays
+        return {};
+    }
+    return prepared->Finish();
+}
+
+u64 DataBase::PreparedId() const {
+    return prepared ? prepared->Id() : 0;
+}
+
+void DataBase::ReportPrepared() const {
+    if (!prepared || prepared->Id() == 0) {
+        return;
+    }
+    std::printf("Prepared shaders: %llu reads from prepared.pack (GOW3_PREPARED_PACK=0: off)\n",
+                static_cast<unsigned long long>(prepared->Reads()));
     std::fflush(stdout);
 }
 
