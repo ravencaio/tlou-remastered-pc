@@ -134,6 +134,7 @@ struct PrepWorker {
         Shader::HwStage hw_stage;
         VAddr pgm_base;
         const std::vector<u32>* flat;
+        const u32* binary_info;
     };
     // Node-based: stages keep pointers to these Infos while later stages are inserted.
     std::unordered_map<const Program*, Shader::Info> infos;

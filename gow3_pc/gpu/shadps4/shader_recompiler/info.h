@@ -139,6 +139,10 @@ struct Info : InfoPersistent {
     std::span<const u32> user_data;
     std::vector<u32> flattened_ud_buf;
     PersistentSrtInfo srt_info;
+    /// gow3 23 Dec 2026: Rasterizer::SrtPlanFor(*this) and the walker it was made from (GPU
+    /// command thread only).
+    mutable const void* srt_plan = nullptr;
+    mutable const void* srt_plan_walker = nullptr;
 
     AttributeFlags loads{};
     AttributeFlags stores{};

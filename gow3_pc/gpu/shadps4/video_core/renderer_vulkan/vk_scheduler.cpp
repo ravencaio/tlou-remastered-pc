@@ -74,6 +74,7 @@ void Scheduler::BeginRendering(const RenderState& new_state) {
     }
     EndRendering();
     is_rendering = true;
+    ++pass_serial;
     render_state = new_state;
 
     std::array<vk::RenderingAttachmentInfo, 8> color_attachments;

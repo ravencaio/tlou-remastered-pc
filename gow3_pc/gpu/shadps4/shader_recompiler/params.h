@@ -17,6 +17,7 @@ struct ShaderParams {
     std::span<const u32, NumShaderUserData> user_data;
     std::span<const u32> code;
     u64 hash;
+    const u32* binary_info = nullptr; ///< gow3: where the shader keeps its name (BinaryInfo)
 
     VAddr Base() const noexcept {
         return reinterpret_cast<VAddr>(code.data());

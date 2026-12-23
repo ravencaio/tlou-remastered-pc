@@ -234,6 +234,11 @@ static constexpr const BinaryInfo& SearchBinaryInfo(const u32* code) {
     constexpr u32 search_limit = 0x4000;
     const u32* end = code + search_limit;
     for (const u32* it = code; it < end; ++it) {
+        // gow3 23 Dec 2026: "OrbS", a word at a time (The Last of Us's shaders do not start with
+        // the token above: each lookup reads the shader through).
+        if (*it != 0x5362724f) {
+            continue;
+        }
         if (const BinaryInfo* info = std::bit_cast<const BinaryInfo*>(it); info->Valid()) {
             return *info;
         }
@@ -249,7 +254,17 @@ static Shader::ShaderParams GetParams(const auto& sh) {
         .code = std::span{code, bininfo.length / sizeof(u32)},
         // gow3: movie shaders patched for the display size get their own key (gow3_movie.h).
         .hash = Gow3Movie::ShaderKey(bininfo.shader_hash, code, bininfo.length / sizeof(u32)),
+        .binary_info = reinterpret_cast<const u32*>(&bininfo),
     };
+}
+
+/// gow3 23 Dec 2026: whether the shader at `sh` is still the one GetParams found, without the
+/// search: its name is read where it was then.
+static bool IsSameShader(const auto& sh, VAddr base, const u32* binary_info, u64 hash) {
+    const auto* code = sh.template Address<u32*>();
+    const auto* bininfo = std::bit_cast<const BinaryInfo*>(binary_info);
+    return bininfo && std::bit_cast<VAddr>(code) == base && bininfo->Valid() &&
+           Gow3Movie::ShaderKey(bininfo->shader_hash, code, bininfo->length / sizeof(u32)) == hash;
 }
 
 } // namespace AmdGpu

@@ -22,6 +22,7 @@
 #include "common/slot_vector.h"
 #include "common/types.h"
 #include "common/unique_function.h"
+#include "video_core/gow3_label_queue.h"
 #include "video_core/amdgpu/cb_db_extent.h"
 #include "video_core/amdgpu/regs.h"
 
@@ -81,13 +82,11 @@ struct Liverpool {
     RegDirty pipe_dirty;
     /// gow3: fence writes handed to the draw recording thread and not yet done there: a
     /// WaitRegMem on one of them is met in stream order without waiting for that thread.
-    struct PendingFence {
-        VAddr address;
-        u64 data;
-        u32 num_bytes;
-        u64 position;
-    };
-    std::deque<PendingFence> pending_fences;
+    /// (`at`: DrawPipe's position.)
+    VideoCore::LabelQueue pending_fences;
+    /// Drops the ones done.
+    void TrimPendingFences();
+    const VideoCore::LabelQueue::Entry* FindPendingFence(VAddr address) const;
     void NotePendingFences(const auto& event);
     bool PendingFenceValue(VAddr address, u32& value);
     void NotePendingRelease(const struct PM4CmdReleaseMem& release);
@@ -333,6 +332,7 @@ private:
         std::vector<u32> dcb_buffer;
         std::vector<u32> ccb_buffer;
         std::queue<Task::Handle> submits{};
+        std::atomic<u32> num_queued{}; ///< submits.size(), read without the lock
         ComputeProgram cs_state{};
     };
     std::array<GpuQueue, NumTotalQueues> mapped_queues{};

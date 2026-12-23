@@ -1656,10 +1656,36 @@ vk::Sampler TextureCache::GetSampler(const AmdGpu::Sampler& sampler,
     // menu's anisotropic filtering (a change makes new samplers; the old ones age out).
     const u32 forced_aniso =
         is_depth ? 0u : u32(Gow3Settings::Get().anisotropic_filter.load(std::memory_order_relaxed));
+    const u64 compare =
+        is_depth ? u64(sampler_compare_override.load(std::memory_order_relaxed)) : 0;
+    // gow3 23 Dec 2026: the samplers this thread asked for since the last collection. Those are
+    // never collected (their LRU tick is the current one), and the hash, the lock and the map
+    // were ~1.5% of the draw recording thread.
+    struct Recent {
+        std::array<u64, 2> raw;
+        u64 compare;
+        u64 tick;
+        const TextureCache* owner;
+        vk::Sampler handle;
+        u32 lod_bias;
+        u32 aniso;
+        bool is_depth;
+    };
+    static_assert(sizeof(sampler) == sizeof(Recent::raw));
+    static thread_local std::array<Recent, 64> recents{};
+    const auto raw = std::bit_cast<std::array<u64, 2>>(sampler);
+    const u32 lod_bias = std::bit_cast<u32>(extra_lod_bias);
+    const u64 mix = (raw[0] ^ raw[1] * 0x9E3779B97F4A7C15ull ^ u64(is_depth)) * 0xFF51AFD7ED558CCDull;
+    Recent& recent = recents[mix >> 58];
+    if (recent.owner == this && recent.tick == gc_tick && recent.raw == raw &&
+        recent.is_depth == is_depth && recent.lod_bias == lod_bias && recent.aniso == forced_aniso &&
+        recent.compare == compare) {
+        return recent.handle;
+    }
     const u64 hash = HashCombine(
         HashCombine(HashCombine(HashCombine(XXH3_64bits(&sampler, sizeof(sampler)), is_depth),
-                                u64(std::bit_cast<u32>(extra_lod_bias))),
-                    u64(is_depth ? sampler_compare_override.load(std::memory_order_relaxed) : 0)),
+                                u64(lod_bias)),
+                    compare),
         u64(forced_aniso));
     if (!is_depth) {
         static std::atomic<u32> reported{~0u};
@@ -1683,7 +1709,9 @@ vk::Sampler TextureCache::GetSampler(const AmdGpu::Sampler& sampler,
         sampler_lru_cache.Touch(it->second.lru_id, gc_tick);
     }
 
-    return it->second.Handle();
+    const vk::Sampler handle = it->second.Handle();
+    recent = {raw, compare, gc_tick, this, handle, lod_bias, forced_aniso, is_depth};
+    return handle;
 }
 
 void TextureCache::RegisterImage(ImageId image_id) {

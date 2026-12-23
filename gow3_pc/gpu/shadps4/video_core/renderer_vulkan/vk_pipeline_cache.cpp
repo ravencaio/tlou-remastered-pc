@@ -1947,15 +1947,16 @@ const GraphicsPipeline* PipelineCache::TryPreparedPipeline(const PreparedDraw& p
         if (!pgm || !pgm->Address<u32*>()) {
             return nullptr;
         }
-        const auto params = AmdGpu::GetParams(*pgm);
-        if (params.hash != stage.hash) {
+        // (Not GetParams: its search for the shader's name reads the code from the start, for
+        // every stage of every draw 6.5% of this thread. The worker says where the name is.)
+        if (!AmdGpu::IsSameShader(*pgm, stage.pgm_base, stage.binary_info, stage.hash)) {
             return nullptr;
         }
         auto& info = const_cast<Program*>(stage.program)->info;
-        info.pgm_base = params.Base();
-        info.user_data = params.user_data;
+        info.pgm_base = stage.pgm_base;
+        info.user_data = pgm->user_data;
         info.RefreshFlatBuf();
-        if (info.pgm_base != stage.pgm_base || info.flattened_ud_buf.size() != stage.flat_size ||
+        if (info.flattened_ud_buf.size() != stage.flat_size ||
             std::memcmp(info.flattened_ud_buf.data(), stage.flat,
                         stage.flat_size * sizeof(u32)) != 0) {
             return nullptr;
@@ -2892,8 +2893,8 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
         }
         info.AddBindings(binding);
         const size_t perm_idx = std::distance(program->modules.begin(), it);
-        worker.stages.push_back(
-            {program, params.hash, hw_stage, info.pgm_base, &info.flattened_ud_buf});
+        worker.stages.push_back({program, params.hash, hw_stage, info.pgm_base,
+                                 &info.flattened_ud_buf, params.binary_info});
         // (copied while the programs lock is held: the GPU thread may add permutations)
         return std::make_tuple(&info, it->module, AssignFetch(fetch, it->spec.fetch_shader_data),
                                HashCombine(params.hash, perm_idx));

@@ -511,6 +511,11 @@ void Liverpool::ProcessLoop(std::stop_token stoken) {
 
             auto& queue = mapped_queues[curr_qid];
 
+            // gow3 23 Dec 2026: most compute queues are empty most of the time, and this loop goes
+            // round them at every yield: their locks were 2% of this thread.
+            if (queue.num_queued.load(std::memory_order_acquire) == 0) {
+                continue;
+            }
             Task::Handle task{};
             {
                 std::scoped_lock lock{queue.m_access};
@@ -536,6 +541,7 @@ void Liverpool::ProcessLoop(std::stop_token stoken) {
 
                 std::scoped_lock lock{queue.m_access};
                 queue.submits.pop();
+                queue.num_queued.fetch_sub(1, std::memory_order_release);
 
                 --num_submits;
                 std::scoped_lock lock2{submit_mutex};
@@ -1400,14 +1406,12 @@ void RunEventWriteEos(Vulkan::Rasterizer& rasterizer, const u8* data) {
 
 void Liverpool::NotePendingFences(const auto& event) {
     const u64 position = rasterizer->DrawPipeHead();
-    while (!pending_fences.empty() && rasterizer->DrawPipeReached(pending_fences.front().position)) {
-        pending_fences.pop_front();
-    }
+    TrimPendingFences();
     constexpr bool is_eop = requires { event.SignalFence([](void*, u64, u32) {}, [] {}); };
     const auto note = [&](void* address, u64 data, u32 num_bytes) {
         Gow3WriteLog::NoteIntent(reinterpret_cast<u64>(address), &data, num_bytes,
                                is_eop ? Gow3WriteLog::FenceIntent : Gow3WriteLog::EosIntent);
-        pending_fences.push_back({reinterpret_cast<VAddr>(address), data, num_bytes, position});
+        pending_fences.Add(reinterpret_cast<VAddr>(address), data, num_bytes, position);
         rasterizer->NotePendingGpuWrite(reinterpret_cast<VAddr>(address), num_bytes);
     };
     if constexpr (requires { event.SignalFence(note, [] {}); }) {
@@ -1423,8 +1427,7 @@ void Liverpool::NotePendingWrite(const PM4CmdWriteData& write_data, u32 num_byte
     }
     u64 data = 0;
     std::memcpy(&data, write_data.data, num_bytes);
-    pending_fences.push_back(
-        {write_data.Address<VAddr>(), data, num_bytes, rasterizer->DrawPipeHead()});
+    pending_fences.Add(write_data.Address<VAddr>(), data, num_bytes, rasterizer->DrawPipeHead());
 }
 
 // gow3: a GPU wait on a fence deferred until its ray-cast readback lands (RunEventWriteEop): the
@@ -1492,13 +1495,11 @@ bool Liverpool::LandDeferredFenceFor(const PM4CmdWaitRegMem& wait, const Regs& s
 // end-of-pipe fences (NotePendingFences): a compute wait on its label counts it as written.
 void Liverpool::NotePendingRelease(const PM4CmdReleaseMem& release) {
     const u64 position = rasterizer->DrawPipeHead();
-    while (!pending_fences.empty() && rasterizer->DrawPipeReached(pending_fences.front().position)) {
-        pending_fences.pop_front();
-    }
+    TrimPendingFences();
     release.SignalFence([] {}, [](VAddr, u16, u16) {},
                         [&](void* address, u64 data, u32 num_bytes) {
-                            pending_fences.push_back(
-                                {reinterpret_cast<VAddr>(address), data, num_bytes, position});
+                            pending_fences.Add(reinterpret_cast<VAddr>(address), data, num_bytes,
+                                               position);
                             rasterizer->NotePendingGpuWrite(reinterpret_cast<VAddr>(address),
                                                             num_bytes);
                         });
@@ -1510,30 +1511,29 @@ void Liverpool::CommitSkinning() {
     }
 }
 
-bool Liverpool::HasPendingWrite(VAddr address) {
-    for (auto it = pending_fences.rbegin(); it != pending_fences.rend(); ++it) {
-        if (rasterizer->DrawPipeReached(it->position)) {
-            break;
-        }
-        if (address >= it->address && address + sizeof(u32) <= it->address + it->num_bytes) {
-            return true;
-        }
+void Liverpool::TrimPendingFences() {
+    while (!pending_fences.Empty() && rasterizer->DrawPipeReached(pending_fences.Front().at)) {
+        pending_fences.PopFront();
     }
-    return false;
+}
+
+/// The newest fence the draw recording thread has yet to write over the 4 bytes at `address`.
+const VideoCore::LabelQueue::Entry* Liverpool::FindPendingFence(VAddr address) const {
+    const auto* fence = pending_fences.Find(address);
+    return fence && !rasterizer->DrawPipeReached(fence->at) ? fence : nullptr;
+}
+
+bool Liverpool::HasPendingWrite(VAddr address) {
+    return FindPendingFence(address) != nullptr;
 }
 
 bool Liverpool::PendingFenceValue(VAddr address, u32& value) {
-    for (auto it = pending_fences.rbegin(); it != pending_fences.rend(); ++it) {
-        if (rasterizer->DrawPipeReached(it->position)) {
-            break; // written already: memory holds it (or a later write)
-        }
-        if (address >= it->address && address + sizeof(u32) <= it->address + it->num_bytes) {
-            u64 data = it->data;
-            value = static_cast<u32>(data >> ((address - it->address) * 8));
-            return true;
-        }
+    const auto* fence = FindPendingFence(address);
+    if (!fence) {
+        return false;
     }
-    return false;
+    value = static_cast<u32>(fence->value >> ((address - fence->address) * 8));
+    return true;
 }
 
 Liverpool::Task Liverpool::ProcessCeUpdate(std::span<const u32> ccb) {
@@ -3361,6 +3361,7 @@ void Liverpool::SubmitGfx(std::span<const u32> dcb, std::span<const u32> ccb) {
         }
         auto task = ProcessGraphics(dcb, ccb, seq);
         queue.submits.emplace(task.handle);
+        queue.num_queued.fetch_add(1, std::memory_order_release);
     }
 
     const u64 my_submit = gfx_submits_queued.fetch_add(1, std::memory_order_relaxed) + 1;
@@ -3397,6 +3398,7 @@ void Liverpool::SubmitAsc(u32 gnm_vqid, std::span<const u32> acb) {
     {
         std::scoped_lock lock{queue.m_access};
         queue.submits.emplace(task.handle);
+        queue.num_queued.fetch_add(1, std::memory_order_release);
     }
 
     std::scoped_lock lk{submit_mutex};
@@ -3405,6 +3407,35 @@ void Liverpool::SubmitAsc(u32 gnm_vqid, std::span<const u32> acb) {
     work_retired = false;
     submit_cv.notify_one();
 }
+
+namespace {
+/// Writes the labels of releases in a row, in order, then interrupts once per run of releases of
+/// a pipe: the game's event queue only marks an event as pending, so the interrupts of labels
+/// written together are one to it.
+void WriteReleases(std::span<const ComputeRelease> releases) {
+    const ComputeRelease* interrupt = nullptr;
+    const auto deliver = [&] {
+        if (const auto* release = std::exchange(interrupt, nullptr)) {
+            Platform::IrqC::Instance()->SignalAsync(
+                static_cast<Platform::InterruptId>(release->pipe_id));
+        }
+    };
+    for (const auto& release : releases) {
+        if (interrupt && interrupt->pipe_id != release.pipe_id) {
+            deliver();
+        }
+        release.packet.SignalFence(
+            [&] { interrupt = &release; }, [](VAddr, u16, u16) {},
+            [](void* address, u64 value, u32 num_bytes) {
+                // Through the backing view (GitHub #51, RunComputeRelease).
+                if (!Core::Memory::Instance()->TryWriteBacking(address, &value, num_bytes)) {
+                    std::memcpy(address, &value, num_bytes);
+                }
+            });
+    }
+    deliver();
+}
+} // namespace
 
 void RunComputeReleases(Vulkan::Rasterizer& rasterizer, std::span<const ComputeRelease> releases) {
     if (releases.empty()) {
@@ -3427,21 +3458,57 @@ void RunComputeReleases(Vulkan::Rasterizer& rasterizer, std::span<const ComputeR
         }
         rasterizer.SignalAfterHostCopies(
             [list = std::vector<ComputeRelease>(releases.begin(), releases.end())] {
-                for (const auto& release : list) {
-                    release.packet.SignalFence(
-                        [&release] {
-                            Platform::IrqC::Instance()->SignalAsync(
-                                static_cast<Platform::InterruptId>(release.pipe_id));
-                        },
-                        [](VAddr, u16, u16) {},
-                        [](void* address, u64 value, u32 num_bytes) {
-                            // Through the backing view (GitHub #51, RunComputeRelease).
-                            if (!Core::Memory::Instance()->TryWriteBacking(address, &value, num_bytes)) {
-                                std::memcpy(address, &value, num_bytes);
-                            }
-                        });
-                }
+                WriteReleases(list);
             });
+        return;
+    }
+    // gow3 23 Dec 2026 (GOW3_GROUP_RELEASES=0: one at a time): behind an earlier deferred fence, as
+    // RunComputeRelease defers one, but once for all of them. A skinned mesh has a label of its
+    // own, ~1,500 a frame in the university, and one at a time noting them, landing them and
+    // interrupting the game for each took as long as the skinning, ~12% of this thread.
+    static const bool group = [] {
+        const auto off = [](const char* name) {
+            const char* env = std::getenv(name);
+            return env && env[0] == '0';
+        };
+        return !off("GOW3_GROUP_RELEASES") && !off("GOW3_DEFER_RAYCAST_FENCES");
+    }();
+    if (group && (results_pending || cache.HasDeferredSignals())) {
+        auto& scheduler = rasterizer.GetRuntime().GetScheduler();
+        const auto order = scheduler.GuestOrderNow();
+        rasterizer.ProcessDownloadImages();
+        boost::container::small_vector<VideoCore::BufferCache::DeferredLabel, 64> labels;
+        for (const auto& release : releases) {
+            const auto sel = release.packet.data_sel.Value();
+            const VAddr label = release.packet.Address<VAddr>();
+            if (sel == DataSelect::None || !label) {
+                continue;
+            }
+            const bool qword = sel != DataSelect::Data32Low;
+            if (cache.MayBeGpuWritten(label & ~VAddr{4095}, 4096)) {
+                rasterizer.NoteLabelWrite(label, qword ? 8 : 4);
+            }
+            labels.push_back({label, qword ? release.packet.DataQWord() : release.packet.DataDWord(),
+                              qword ? 8u : 4u});
+        }
+        if (cache.DeferUntilLastReadback(
+                [list = std::vector<ComputeRelease>(releases.begin(), releases.end()),
+                 order, &scheduler, results_pending] {
+                    if (!results_pending) {
+                        scheduler.WaitGuestOrder(order);
+                    }
+                    WriteReleases(list);
+                },
+                labels)) {
+            if (results_pending) {
+                rasterizer.Flush(); // the GPU starts on them now (RunEventWriteEop)
+            }
+            return;
+        }
+        // Not deferred after all: written now, in order.
+        rasterizer.WaitHostCopies();
+        rasterizer.WaitDeferredSignals();
+        WriteReleases(releases);
         return;
     }
     bool pending = results_pending;

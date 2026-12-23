@@ -259,7 +259,10 @@ public:
 
 private:
     void PrepareRenderState(const GraphicsPipeline* pipeline);
-    RenderState BeginRendering(const GraphicsPipeline* pipeline);
+    /// The render pass of the draw: valid until the next call.
+    const RenderState& BeginRendering(const GraphicsPipeline* pipeline);
+    /// Opens it on the scheduler, unless it is open.
+    void BeginPass(const RenderState& state);
     RenderState BeginRenderingFull(const GraphicsPipeline* pipeline);
     /// gow3: a draw continuing the open render pass with the same inputs gets the same render
     /// state (RenderStateMemo); nothing can have broken the pass in between (barriers, copies and
@@ -281,13 +284,17 @@ private:
         bool operator==(const BeginSignature&) const = default;
     };
     BeginSignature MakeBeginSignature(const GraphicsPipeline* pipeline) const;
+    /// Whether MakeBeginSignature would give begin_memo.signature.
+    bool MatchesBeginMemo(const GraphicsPipeline* pipeline) const;
     struct BeginMemo {
         bool valid = false;
         BeginSignature signature;
         RenderState state;
         u32 scene_size = 0;
         std::array<float, 2> target_scale{};
+        u64 pass = 0; ///< Scheduler::PassSerial of the pass begun with `state`
     } begin_memo;
+    RenderState unmemoized_state; ///< BeginRendering's, when begin_memo does not hold it
     u64 begin_memo_hits = 0, begin_memo_misses = 0;
     void Resolve();
     void DepthStencilCopy(bool is_depth, bool is_stencil);

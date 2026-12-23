@@ -635,6 +635,7 @@ void DrawPreparation::WorkerLoop(std::stop_token stop, u32 index) {
                             .pgm_base = stage.pgm_base,
                             .flat = arena.Append(*stage.flat),
                             .flat_size = static_cast<u32>(stage.flat->size()),
+                            .binary_info = stage.binary_info,
                         };
                         PrepareResources(prep_worker.infos.at(stage.program), draw.stages[i],
                                          arena);

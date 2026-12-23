@@ -913,9 +913,10 @@ public:
                            free_chunks.size(), recorder_queue.size());
     }
 
-    /// Whether a render pass with exactly this state is open.
-    [[nodiscard]] bool IsRenderingWith(const RenderState& state) const {
-        return is_rendering && render_state == state;
+    /// gow3 23 Dec 2026: names the open render pass (0: none), so that a caller that began it
+    /// knows it is still open without comparing the state.
+    [[nodiscard]] u64 PassSerial() const noexcept {
+        return is_rendering ? pass_serial : 0;
     }
 
     /// Whether BeginRendering(state) would start a new render pass.
@@ -1025,6 +1026,7 @@ private:
     std::jthread priority_pending_ops_thread;
     RenderState render_state;
     bool is_rendering = false;
+    u64 pass_serial = 0;
     /// Occlusion queries (BeginOcclusionQuery): the pool, the next slot, and the active query's
     /// slots (the last one open in the command buffer being recorded).
     static constexpr u32 OcclusionPoolSize = 1024;

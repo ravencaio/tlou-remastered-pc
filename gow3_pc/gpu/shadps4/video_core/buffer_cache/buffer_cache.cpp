@@ -4468,21 +4468,48 @@ void BufferCache::CompleteReadbacks(bool wait, u64 wait_until) {
         pending_readbacks.pop_front();
         for (auto& signal : landed) {
             --deferred_signals;
-            if (signal.label) {
-                ReleaseDeferredLabel(signal.label, signal.label_bytes);
+            if (signal.labels) {
+                ReleaseDeferredLabels(signal.labels);
             }
             signal.fn();
         }
     }
 }
 
-bool BufferCache::DeferUntilLastReadback(std::function<void()> fn, VAddr label, u64 value, u32 bytes) {
+BufferCache::PendingReadback* BufferCache::FenceReadback() {
     // Readbacks land oldest first: a fence waits for the newest one that gates fences, or that
     // earlier fences wait for (they are written in order).
     const auto newest = std::find_if(pending_readbacks.rbegin(), pending_readbacks.rend(), [](const auto& r) {
         return r.gates_fences || !r.on_landed.empty();
     });
-    if (newest == pending_readbacks.rend()) {
+    return newest == pending_readbacks.rend() ? nullptr : &*newest;
+}
+
+bool BufferCache::DeferUntilLastReadback(std::function<void()> fn,
+                                         std::span<const DeferredLabel> labels) {
+    auto* readback = FenceReadback();
+    if (!readback) {
+        return false;
+    }
+    ++deferred_signals;
+    g_deferred_fences += static_cast<u32>(labels.size());
+    {
+        // Read by the GPU command thread's waits (DeferredFenceTick) while this runs.
+        std::scoped_lock lock{deferred_mutex};
+        for (const auto& label : labels) {
+            deferred_labels.Add(label.label, label.value, label.bytes, readback->tick);
+        }
+    }
+    for (const auto& label : labels) {
+        CountDeferredLabel(label.label, label.bytes, 1);
+    }
+    readback->on_landed.push_back({std::move(fn), static_cast<u32>(labels.size())});
+    return true;
+}
+
+bool BufferCache::DeferUntilLastReadback(std::function<void()> fn, VAddr label, u64 value, u32 bytes) {
+    auto* newest = FenceReadback();
+    if (!newest) {
         return false;
     }
     PendingReadback& readback = *newest;
@@ -4520,91 +4547,48 @@ bool BufferCache::DeferUntilLastReadback(std::function<void()> fn, VAddr label, 
     if (label) {
         const u32 label_bytes = bytes ? bytes : 4u;
         {
-            // Read by the GPU command thread's waits (DeferredFenceTick) while this runs.
             std::scoped_lock lock{deferred_mutex};
-            auto& deferred = deferred_values[label];
-            deferred.value = value;
-            deferred.bytes = label_bytes;
-            deferred_long_label |= label_bytes > 8;
-            deferred.tick = readback.tick;
-            ++deferred.count;
+            deferred_labels.Add(label, value, label_bytes, readback.tick);
         }
-        for (VAddr dword = label; dword < label + label_bytes; dword += 4) {
-            deferred_label_filter[LabelSlot(dword)].fetch_add(1, std::memory_order_acq_rel);
-        }
+        CountDeferredLabel(label, label_bytes, 1);
         // The label is released by CompleteReadbacks just before fn runs (no wrapper: a
         // std::function around this one was another allocation per fence).
-        readback.on_landed.push_back({std::move(fn), label, label_bytes});
+        readback.on_landed.push_back({std::move(fn), 1});
     } else {
         readback.on_landed.push_back({std::move(fn)});
     }
     return true;
 }
 
-void BufferCache::ReleaseDeferredLabel(VAddr label, u32 label_bytes) {
-    {
-        std::scoped_lock lock{deferred_mutex};
-        // Dropped once no fence waits on it: the game uses hundreds of labels (a sweep for
-        // zero counts past 256 entries ran on every release, ~10% of the thread).
-        if (const auto it = deferred_values.find(label);
-            it != deferred_values.end() && (it->second.count <= 1)) {
-            deferred_values.erase(it);
-        } else if (it != deferred_values.end()) {
-            --it->second.count;
-        }
+void BufferCache::CountDeferredLabel(VAddr label, u32 bytes, u32 change) {
+    const size_t first = LabelSlot(label);
+    const size_t last = LabelSlot(label + std::clamp(bytes, 1u, 8u) - 1); // (as in LabelQueue)
+    deferred_label_filter[first].fetch_add(change, std::memory_order_acq_rel);
+    if (last != first) {
+        deferred_label_filter[last].fetch_add(change, std::memory_order_acq_rel);
     }
-    for (VAddr dword = label; dword < label + label_bytes; dword += 4) {
-        deferred_label_filter[LabelSlot(dword)].fetch_sub(1, std::memory_order_acq_rel);
+}
+
+void BufferCache::ReleaseDeferredLabels(u32 count) {
+    std::scoped_lock lock{deferred_mutex};
+    for (; count; --count) {
+        const auto& oldest = deferred_labels.Front();
+        CountDeferredLabel(oldest.address, oldest.bytes, ~0u);
+        deferred_labels.PopFront();
     }
 }
 
 bool BufferCache::DeferredFenceTick(VAddr address, u64& tick, u32* value) const {
     std::scoped_lock lock{deferred_mutex};
-    // gow3 19 Nov 2026: 6.5% of the GPU command thread walking on a suburbs route was the scan
-    // below, run for every memory wait on a possibly deferred label. A wait reads the label
-    // itself or the high dword of an 8-byte one: both are looked up directly first; the scan
-    // stays for any other dword of a longer label. GOW3_FENCE_LOOKUP=0: the scan only.
-    static const bool direct = [] {
-        const char* env = std::getenv("GOW3_FENCE_LOOKUP");
-        return !(env && env[0] == '0');
-    }();
-    const auto take = [&](VAddr label, const DeferredValue& deferred) {
-        if (deferred.count == 0 || address < label ||
-            address + sizeof(u32) > label + deferred.bytes) {
-            return false;
-        }
-        tick = deferred.tick;
-        if (value) {
-            *value = static_cast<u32>(deferred.value >> ((address - label) * 8));
-        }
-        return true;
-    };
-    if (direct) {
-        for (const VAddr label : {address, address - sizeof(u32)}) {
-            if (const auto it = deferred_values.find(label);
-                it != deferred_values.end() && take(it->first, it->second)) {
-                return true;
-            }
-        }
-        // Labels are 4 or 8 bytes (RELEASE_MEM / EVENT_WRITE_EOP); a longer one, never seen,
-        // would fall through to the scan.
-        if (!deferred_long_label) {
-            return false;
-        }
+    const auto* fence = deferred_labels.Find(address);
+    if (!fence) {
+        return false;
     }
-    for (const auto& [label, deferred] : deferred_values) {
-        if (deferred.count == 0) {
-            continue;
-        }
-        if (address >= label && address + sizeof(u32) <= label + deferred.bytes) {
-            tick = deferred.tick;
-            if (value) {
-                *value = static_cast<u32>(deferred.value >> ((address - label) * 8));
-            }
-            return true;
-        }
+    tick = fence->at;
+    if (value) {
+        *value = static_cast<u32>(fence->value >> ((address - fence->address) * 8));
     }
-    return false;
+    return true;
 }
 
 void BufferCache::LandReadbacks(u64 tick) {

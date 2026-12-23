@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <span>
 #include <shared_mutex>
 
 #include <chrono>
@@ -27,6 +28,7 @@
 
 #include "common/interval_set.h"
 #include "common/types.h"
+#include "video_core/gow3_label_queue.h"
 #include "video_core/buffer_cache/buffer.h"
 #include "video_core/buffer_cache/fault_manager.h"
 #include "video_core/buffer_cache/range_set.h"
@@ -120,6 +122,13 @@ public:
     /// Read-only bindings up to this size are copied into a stream buffer (gow3: public for
     /// the draw pipeline's constant ring).
     static constexpr u64 STREAM_THRESHOLD = 16_KB;
+
+    /// A fence deferred to a readback (DeferUntilLastReadback).
+    struct DeferredLabel {
+        VAddr label;
+        u64 value;
+        u32 bytes;
+    };
 
     explicit BufferCache(const Vulkan::Instance& instance, Vulkan::Scheduler& scheduler,
                          Vulkan::Runtime& runtime, AmdGpu::Liverpool* liverpool,
@@ -860,11 +869,10 @@ private:
         bool open = false; ///< gow3: never protected (fence-gated results), in open_readback_ranges
         bool gates_fences = true; ///< gow3: fences wait for it (DeferUntilLastReadback)
         /// gow3: run once the data is in guest memory (fence labels of ray-cast batches). A
-        /// signal with a label releases it (deferred_values) just before running.
+        /// signal with labels releases them (deferred_labels) just before running.
         struct LandedSignal {
             std::function<void()> fn;
-            VAddr label = 0;
-            u32 label_bytes = 0;
+            u32 labels = 0; ///< how many of deferred_labels are its
         };
         std::vector<LandedSignal> on_landed;
         /// gow3 tests (GOW3_TEST_READBACK_LAG): when it was queued.
@@ -930,6 +938,8 @@ public:
     /// the results once it sees the fence, so the fence is written after them (as on the console,
     /// where the GPU writes both in order), not when the command is recorded.
     bool DeferUntilLastReadback(std::function<void()> fn, VAddr label, u64 value = 0, u32 bytes = 0);
+    /// gow3 23 Dec 2026: the same for fences that follow each other, all written by `fn`.
+    bool DeferUntilLastReadback(std::function<void()> fn, std::span<const DeferredLabel> labels);
     /// The readback a deferred fence at `address` (4 bytes) waits for. A GPU wait (WAIT_REG_MEM)
     /// on such a fence lands that readback first (LandReadbacks), as the GPU would execute the
     /// fence before the wait. Counting the value as written instead let the GPU thread run past
@@ -955,23 +965,17 @@ public:
     }
     /// Waits for the readbacks up to `tick` and lands them (their deferred fences are written).
     void LandReadbacks(u64 tick);
-    /// A fence label still waiting for a readback: later fences to it wait behind it.
     /// gow3 25 Oct 2026: a memory wait's label (AmdGpu::g_read_wait_label). On a page a readback
     /// read-protects, a label holding no GPU data (fences, WRITE_DATA: the runtime writes them
     /// into guest memory) is read through the backing view: the compute queues' labels share
     /// pages with the physics results, and each read faulted and drained the draw recording
     /// thread (225 per 5 s, ~0.9 s). GPU data still takes the read fault (its download).
     [[nodiscard]] u32 ReadWaitLabel(VAddr address) const;
-    [[nodiscard]] bool IsLabelDeferred(VAddr label) const {
-        std::scoped_lock lock{deferred_mutex};
-        const auto it = deferred_values.find(label);
-        return it != deferred_values.end() && it->second.count != 0;
-    }
     [[nodiscard]] bool HasDeferredSignals() const {
         return deferred_signals.load(std::memory_order_acquire) != 0;
     }
     /// gow3 25 Oct 2026: whether a deferred fence may cover the dword at `address` (a counting
-    /// filter kept with deferred_values, read without draining the draw recording thread; false
+    /// filter kept with deferred_labels, read without draining the draw recording thread; false
     /// means none does).
     [[nodiscard]] bool MayBeLabelDeferred(VAddr address) const {
         return deferred_label_filter[LabelSlot(address)].load(std::memory_order_acquire) != 0;
@@ -984,25 +988,20 @@ public:
 
 private:
     static size_t LabelSlot(VAddr address) {
-        return static_cast<size_t>(((address >> 2) * 0x9E3779B97F4A7C15ull) >> 56);
+        return static_cast<size_t>(((address >> 3) * 0x9E3779B97F4A7C15ull) >> 53);
     }
-    std::array<std::atomic<u32>, 256> deferred_label_filter{};
-    /// gow3 25 Oct 2026: guards deferred_values (looked up by the GPU command thread's waits
+    /// (Per 8 bytes. 23 Dec 2026: 2048 counters; with a label per skinned mesh, 256 were never 0.)
+    std::array<std::atomic<u32>, 2048> deferred_label_filter{};
+    /// gow3 25 Oct 2026: guards deferred_labels (looked up by the GPU command thread's waits
     /// without draining the draw recording thread).
     mutable std::mutex deferred_mutex;
-    /// gow3 15 Nov 2026: the fences deferred per label are counted here (they were a multiset
-    /// next to this map: a node allocated and freed per fence, ~2.6% of the draw recording
-    /// thread with ~1,800 compute releases a frame). An entry is erased when its count reaches
-    /// 0 (readers still skip a zero count).
-    struct DeferredValue {
-        u64 value = 0;
-        u32 bytes = 0;
-        u64 tick = 0;
-        u32 count = 0; ///< fences deferred on this label and not landed yet
-    };
-    std::unordered_map<VAddr, DeferredValue> deferred_values; ///< newest value per label
-    bool deferred_long_label = false; ///< a label over 8 bytes was deferred (DeferredFenceTick scans)
-    void ReleaseDeferredLabel(VAddr label, u32 label_bytes);
+    /// The labels of the fences deferred, in order (they land in it; `at`: the readback's tick).
+    LabelQueue deferred_labels;
+    /// The readback fences deferred now wait for, or null.
+    PendingReadback* FenceReadback();
+    /// The oldest `count` labels are about to be written.
+    void ReleaseDeferredLabels(u32 count);
+    void CountDeferredLabel(VAddr label, u32 bytes, u32 change);
     /// Atomic: with multithreaded rendering the draw recording thread defers fences while the GPU
     /// command thread checks for them (it drains that thread before touching the rest).
     std::atomic<u32> deferred_signals{0};

@@ -3173,7 +3173,7 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
                                  u64(bound.size) | u64(bound.is_written) << 63);
         }
     }
-    const auto state = BeginRendering(pipeline);
+    const auto& state = BeginRendering(pipeline);
 
     if (!inputs_resolved) {
         ResolveVertexBuffers(pipeline, draw_prepared);
@@ -3337,7 +3337,7 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
     }
     UpdateDynamicState(pipeline, is_indexed);
     MarkPass(pipeline, state);
-    scheduler.BeginRendering(state);
+    BeginPass(state);
 
     const auto& vs_info = pipeline->GetStage(Shader::SwStage::Vertex);
     const auto& fetch_shader = pipeline->GetFetchShader();
@@ -3549,7 +3549,7 @@ void Rasterizer::DrawIndirectRecord(const GraphicsPipeline* pipeline, bool is_in
     if (!BindResources(pipeline)) {
         return;
     }
-    const auto state = BeginRendering(pipeline);
+    const auto& state = BeginRendering(pipeline);
 
     BindVertexBuffers(pipeline);
     if (is_indexed) {
@@ -3644,7 +3644,7 @@ void Rasterizer::DrawIndirectRecord(const GraphicsPipeline* pipeline, bool is_in
                       u32(dc.disable_color_writes_on_depth_pass));
         FrameCapture::Note(state_note);
     }
-    scheduler.BeginRendering(state);
+    BeginPass(state);
 
     ASSERT(stride == (is_indexed ? sizeof(VkDrawIndexedIndirectCommand)
                                  : sizeof(VkDrawIndirectCommand)));
@@ -4874,15 +4874,25 @@ const Rasterizer::SrtPlan& Rasterizer::SrtPlanFor(const Shader::Info& info) {
     // thread on a Ryzen 7840HS (NVIDIA GPU and 780M). Plans are never erased and the
     // map's nodes do not move, so a small cache of plan addresses by walker is safe.
     const void* walker = reinterpret_cast<const void*>(srt.walker_func);
+    // gow3 23 Dec 2026: and kept with the program (32 addresses are too few for the shaders of a
+    // scene: the map was still 1% of this thread).
+    if (info.srt_plan && info.srt_plan_walker == walker) {
+        return *static_cast<const SrtPlan*>(info.srt_plan);
+    }
+    const auto keep = [&](const SrtPlan& found) -> const SrtPlan& {
+        info.srt_plan = &found;
+        info.srt_plan_walker = walker;
+        return found;
+    };
     auto& memo = srt_plan_memo[(reinterpret_cast<uintptr_t>(walker) >> 4) & (SrtPlanMemoSize - 1)];
     if (memo.first == walker && memo.second) {
-        return *memo.second;
+        return keep(*memo.second);
     }
     auto [it, inserted] = srt_plans.try_emplace(walker);
     auto& plan = it->second;
     if (!inserted) {
         memo = {walker, &plan};
-        return plan;
+        return keep(plan);
     }
     // Straight-line code: rdi is the current table (the user data at the start), rsi the
     // flattened buffer; values pass through r10.
@@ -7669,6 +7679,46 @@ Rasterizer::BeginSignature Rasterizer::MakeBeginSignature(const GraphicsPipeline
     return sig;
 }
 
+bool Rasterizer::MatchesBeginMemo(const GraphicsPipeline* pipeline) const {
+    const auto& sig = begin_memo.signature;
+    const auto& key = pipeline->GetGraphicsKey();
+    const auto& regs = Regs();
+    u32 depth_control;
+    std::memcpy(&depth_control, &regs.depth_control, sizeof(u32));
+    if (sig.mrt_mask != key.mrt_mask || sig.num_samples != key.num_samples ||
+        sig.motion != key.motion_vectors || sig.scene_started != scene_started ||
+        sig.depth_control != depth_control ||
+        sig.generation != texture_cache.RegistryGeneration() ||
+        sig.upscaler_state != upscaler->RedirectState() ||
+        sig.raster_scaling != upscaler->RasterScaling() ||
+        sig.depth_valid != regs.depth_buffer.DepthValid() ||
+        sig.stencil_valid != regs.depth_buffer.StencilValid()) {
+        return false;
+    }
+    const auto same = [&sig](u32 slot, const auto& target) {
+        return sig.ids[slot] == target.first &&
+               (!target.first || sig.views[slot] == target.second.view_info);
+    };
+    const u32 num_color = std::bit_width(key.mrt_mask);
+    for (u32 cb = 0; cb < num_color && cb < AmdGpu::NUM_COLOR_BUFFERS; ++cb) {
+        if (!same(cb, cb_descs[cb]) || sig.color_samples[cb] != key.color_samples[cb]) {
+            return false;
+        }
+    }
+    return same(AmdGpu::NUM_COLOR_BUFFERS, db_desc);
+}
+
+void Rasterizer::BeginPass(const RenderState& state) {
+    if (&state != &begin_memo.state) {
+        scheduler.BeginRendering(state);
+        return;
+    }
+    if (begin_memo.pass == 0 || scheduler.PassSerial() != begin_memo.pass) {
+        scheduler.BeginRendering(state);
+        begin_memo.pass = scheduler.PassSerial();
+    }
+}
+
 bool Rasterizer::BindTexturesFromSet(const Shader::Info& stage, const PreparedStage* prepared,
                                      u32 first_image_idx, bool& barrier, TextureSet*& slot) {
     if (stage.pgm_hash == Gow3Prompts::PromptShaderHash && Gow3Prompts::FloatingPromptsActive()) {
@@ -7769,7 +7819,7 @@ bool Rasterizer::BindTexturesFromSet(const Shader::Info& stage, const PreparedSt
     return true;
 }
 
-RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
+const RenderState& Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
     // gow3: RenderStateMemo (see BeginMemo).
     const bool memo_on = !Gow3Toggle::Disabled(Gow3Toggle::RenderStateMemo) && !FrameCapture::Active();
     if (Gow3Stats::enabled && ((begin_memo_hits + begin_memo_misses) & 0x3FFFF) == 0x3FFFF) {
@@ -7789,15 +7839,17 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
         texture_set_why = {};
         begin_memo_hits = begin_memo_misses = texture_set_hits = texture_set_misses = 0;
     }
-    BeginSignature signature;
     if (memo_on) {
-        signature = MakeBeginSignature(pipeline);
+        // gow3 23 Dec 2026: compared in place, and the open pass by its number. Building the
+        // signature (~600 bytes), comparing the state twice and copying it, for every draw, was
+        // ~6% of this thread.
         const auto& regs = Regs();
-        bool usable = begin_memo.valid && scheduler.IsRenderingWith(begin_memo.state) &&
+        bool usable = begin_memo.valid && begin_memo.pass != 0 &&
+                      scheduler.PassSerial() == begin_memo.pass &&
                       !regs.depth_render_control.depth_clear_enable &&
                       !regs.depth_render_control.stencil_clear_enable &&
-                      signature == begin_memo.signature;
-        for (const auto id : signature.ids) {
+                      MatchesBeginMemo(pipeline);
+        for (const auto id : begin_memo.signature.ids) {
             if (usable && id) {
                 const auto& image = texture_cache.GetImage(id);
                 usable = !image.binding.is_bound && !image.binding.needs_rebind;
@@ -7813,7 +7865,8 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
         ++begin_memo_misses;
     }
     begin_memo.valid = false;
-    RenderState state = BeginRenderingFull(pipeline);
+    RenderState& state = unmemoized_state;
+    state = BeginRenderingFull(pipeline);
     if (memo_on && !attachment_feedback_loop) {
         // (is_clear of the depth attachment shares its bytes with has_depth.)
         bool clears = state.depth_stencil_attachment.depth_clear ||
@@ -7825,6 +7878,7 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
             // Recomputed after the full path: it may have started the scene (scene_started).
             begin_memo = {true, MakeBeginSignature(pipeline), state, push_data.scene_size,
                           target_scale};
+            return begin_memo.state;
         }
     }
     return state;
