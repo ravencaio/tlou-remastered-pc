@@ -1677,8 +1677,29 @@ static int install_player_volumetric_gate(unsigned char *stub, Segment *segments
  * --low-image; a page anywhere may be out of range). */
 static unsigned char *allocate_near_image_bytes(uint64_t size, size_t bytes);
 static unsigned char *allocate_near_image(uint64_t size) { return allocate_near_image_bytes(size, page_size); }
+static unsigned char *find_near_image(uint64_t size, size_t bytes);
+/* gow3 23 Dec 2026: taken together with the image, before the GPU starts. Without high-entropy
+ * ASLR (gpu/CMakeLists.txt) Windows gives every heap and buffer the lowest free addresses, and the
+ * shader cache loads in the background: when it was quick, hundreds of MiB of it had filled the
+ * space around the image before the hooks asked for their pages (4 of 200 test runs: no QUIT, no
+ * PC SETTINGS, the save list in the old window, no mouse look). */
+static unsigned char *near_reserve;
+static size_t near_reserve_size, near_reserve_used;
+static void reserve_near_image(uint64_t size) {
+    near_reserve = find_near_image(size, UINT64_C(0x100000));
+    near_reserve_size = near_reserve ? UINT64_C(0x100000) : 0;
+    if (!near_reserve) puts("Hook pages: not reserved next to the image");
+}
 /* bytes: a multiple of the page size, all of it within jump range of the image. */
 static unsigned char *allocate_near_image_bytes(uint64_t size, size_t bytes) {
+    if (bytes <= near_reserve_size - near_reserve_used) {
+        unsigned char *p = near_reserve + near_reserve_used;
+        near_reserve_used += bytes;
+        return p;
+    }
+    return find_near_image(size, bytes);
+}
+static unsigned char *find_near_image(uint64_t size, size_t bytes) {
 #ifdef _WIN32
     /* Free regions within +-1.5 GiB of the image (below it too: the linked modules and runtime
      * reservations can fill the space right above it). */
@@ -2767,6 +2788,7 @@ int main(int argc, char **argv) {
     const size_t image_area = round_page(size) + red_zone_area;
     image = low_image ? allocate_low_image(image_area) : allocate(image_area);
     printf("Guest image base: %p (%s)\n",image,low_image ? "below 2 GiB" : "default range");
+    reserve_near_image(size);
     if (fread(image, 1, size, f) != size || fgetc(f) != EOF) fail("incorrect memory image size");
     fclose(f);
     if (red_zone && !red_zone_matches(red_zone, image, size)) {

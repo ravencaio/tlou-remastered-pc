@@ -273,6 +273,8 @@ def main():
     print(f"== {args.label}: {result}" + (f" {when:.0f} s into the replay" if when else "")
           + f" ({record.name}; worlds {worlds})")
     print(front.report())
+    if "no memory in range" in text or "no stub page in range" in text:
+        print("Hooks: NOT COMPARABLE: hooks of the game's menu are missing (no memory near its image)")
     print("FPS: " + " ".join(fps))
     for line in text.splitlines():
         if "GPU checkpoint:" in line:
