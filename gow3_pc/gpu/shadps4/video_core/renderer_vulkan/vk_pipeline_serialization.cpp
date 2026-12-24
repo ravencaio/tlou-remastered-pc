@@ -29,6 +29,7 @@
 #include "shader_recompiler/info.h"
 #include "shader_recompiler/render_size_literals.h"
 #include "video_core/cache_storage.h"
+#include "video_core/renderer_vulkan/vk_draw_pipe.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
@@ -434,6 +435,15 @@ thread_local u32 t_probe_had_binary = 0, t_probe_compiled = 0;
 /// The blob that says the precompile checked every stored pipeline for this driver: the
 /// driver's global pipeline binary key.
 constexpr std::string_view PrecompileStampName = "precompile-stamp";
+/// gow3 24 Dec 2026: the pipelines an unfinished precompile checked, for the next session: the
+/// same driver key, then a 64-bit hash of each one's name.
+constexpr std::string_view PrecompileProgressName = "precompile-progress";
+/// The store changed: every stored pipeline is checked again.
+void ForgetPrecompile() {
+    auto& db = Storage::DataBase::Instance();
+    db.Remove(Storage::BlobType::ShaderProfile, std::string{PrecompileStampName});
+    db.Remove(Storage::BlobType::ShaderProfile, std::string{PrecompileProgressName});
+}
 // gow3 11 Dec 2026: marks a prepared cache whose keys were all on disk before a precompile.
 constexpr std::string_view PreparedKeysWrittenName = "prepared-keys-written";
 u64 ElapsedNs(std::chrono::steady_clock::time_point started) {
@@ -1574,7 +1584,7 @@ bool AttachSeedCache(const Shader::Profile& profile) {
         db.Save(Storage::BlobType::ShaderProfile, "seed-imported",
                 std::vector<u8>{id.begin(), id.end()});
         // Its pipeline keys have no binaries for this driver yet.
-        db.Remove(Storage::BlobType::ShaderProfile, std::string{PrecompileStampName});
+        ForgetPrecompile();
     }
     // The seed's order of use, for a cache without one: the background warm-up then starts with
     // the pipelines a session needs first (it warms up none without an order).
@@ -1837,8 +1847,13 @@ struct PipelineCache::BackgroundWarmup {
     std::atomic<u32> precompile_running{0};
     std::atomic<u32> precompile_checked{0}, precompile_compiled{0}, precompile_had{0};
     std::atomic<u32> precompile_compute{0}, precompile_unusable{0};
-    std::atomic<u64> precompile_wait_ns{0};
+    std::atomic<u64> precompile_wait_ns{0}, precompile_pause_ns{0};
     std::chrono::steady_clock::time_point precompile_started{};
+    /// PrecompileProgressName: checked in earlier sessions and in this one (progress_mutex).
+    std::unordered_set<u64> precompile_done;
+    std::chrono::steady_clock::time_point precompile_saved{};
+    size_t precompile_saved_count = 0;
+    std::mutex progress_mutex;
     std::unique_ptr<WarmupPool> pool; ///< last: its jobs use the members above
 };
 
@@ -2700,7 +2715,7 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
             // 0.6.6) may hold a precompile stamp written over a store whose keys were still
             // queued: its prepared pipelines never got binaries. Precompile once more.
             if (!db.Exists(Storage::BlobType::ShaderProfile, std::string{PreparedKeysWrittenName})) {
-                db.Remove(Storage::BlobType::ShaderProfile, std::string{PrecompileStampName});
+                ForgetPrecompile();
                 db.Save(Storage::BlobType::ShaderProfile, std::string{PreparedKeysWrittenName},
                         std::vector<u8>{1});
                 db.Flush(std::chrono::seconds(10)); // before StartPrecompile reads the stamp
@@ -2903,7 +2918,7 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
     }
     if (keys) {
         // Their pipeline binaries are made by the precompile (StartPrecompile).
-        db.Remove(Storage::BlobType::ShaderProfile, std::string{PrecompileStampName});
+        ForgetPrecompile();
     }
     if (!list.warmup_order.empty() && !db.Exists(Storage::BlobType::ShaderProfile, "warmup-order")) {
         db.Save(Storage::BlobType::ShaderProfile, "warmup-order",
@@ -2972,6 +2987,78 @@ std::vector<u8> PrecompileStamp(const vk::PipelineBinaryKeyKHR& global) {
     return {global.key.begin(), global.key.begin() + global.keySize};
 }
 
+u64 PrecompileNameHash(std::string_view name) { // FNV-1a
+    u64 hash = 0xcbf29ce484222325ull;
+    for (const char c : name) {
+        hash = (hash ^ u8(c)) * 0x100000001b3ull;
+    }
+    return hash;
+}
+
+std::unordered_set<u64> ReadPrecompileProgress(const std::vector<u8>& stamp) {
+    auto& db = Storage::DataBase::Instance();
+    const std::string name{PrecompileProgressName};
+    std::vector<u8> data;
+    if (db.Exists(Storage::BlobType::ShaderProfile, name)) {
+        db.Load(Storage::BlobType::ShaderProfile, name, data);
+    }
+    std::unordered_set<u64> done;
+    if (data.size() < stamp.size() || (data.size() - stamp.size()) % sizeof(u64) != 0 ||
+        !std::equal(stamp.begin(), stamp.end(), data.begin())) {
+        return done; // none, or another driver's
+    }
+    for (size_t at = stamp.size(); at < data.size(); at += sizeof(u64)) {
+        u64 hash;
+        std::memcpy(&hash, data.data() + at, sizeof(hash));
+        done.insert(hash);
+    }
+    return done;
+}
+
+void SavePrecompileProgress(const std::vector<u8>& stamp, const std::unordered_set<u64>& done) {
+    std::vector<u8> data = stamp;
+    data.reserve(stamp.size() + done.size() * sizeof(u64));
+    for (const u64 hash : done) {
+        const auto* bytes = reinterpret_cast<const u8*>(&hash);
+        data.insert(data.end(), bytes, bytes + sizeof(hash));
+    }
+    Storage::DataBase::Instance().Save(Storage::BlobType::ShaderProfile,
+                                       std::string{PrecompileProgressName}, std::move(data));
+}
+
+// gow3 24 Dec 2026: true while the game waits for the processor, measured twice a second: the
+// draw recording thread was busy for GOW3_PRECOMPILE_LOAD percent of the time or more (86; 0: the
+// precompile never pauses). A driver compile next to the game's threads costs them time wherever
+// it runs (The Last of Us Remastered, university, 720p, i7-8750H at 2.2 GHz: 69.5 instead of
+// 73.4 FPS, and 69.0 with the compiling thread kept off the GPU threads' cores), and a prepared
+// cache has ~39,000 pipelines, about an hour of play. There the recording thread was busy for
+// 90-91% of the time; at 1080p, where the GTX 1050 Ti is the limit and the precompile costs
+// nothing, for 77-83%.
+class ProcessorLimited {
+public:
+    bool operator()() {
+        static const u64 limit = [] {
+            const char* env = std::getenv("GOW3_PRECOMPILE_LOAD");
+            return env && *env ? u64(std::strtoull(env, nullptr, 10)) : 86ull;
+        }();
+        const auto now = std::chrono::steady_clock::now();
+        if (limit && now - sampled >= std::chrono::milliseconds(500)) {
+            const u64 busy = DrawPipe::busy_cycles.load(std::memory_order_relaxed);
+            const u64 tsc = __rdtsc();
+            limited = last_tsc && (busy - last_busy) * 100 >= (tsc - last_tsc) * limit;
+            last_busy = busy;
+            last_tsc = tsc;
+            sampled = now;
+        }
+        return limited;
+    }
+
+private:
+    std::chrono::steady_clock::time_point sampled{};
+    u64 last_busy = 0, last_tsc = 0;
+    bool limited = false;
+};
+
 // One shader stage read for the precompile: its own Program and module, never put in
 // program_cache (the GPU thread's).
 struct PrecompileStage {
@@ -3015,13 +3102,23 @@ void PipelineCache::StartPrecompile(BackgroundWarmup& warm) {
     }();
     warm.precompile_started = std::chrono::steady_clock::now();
     warm.precompile_running = threads;
+    warm.precompile_saved = warm.precompile_started;
     // The first job lists the store (a directory walk) before the others start checking.
     warm.pool->Push([this, &warm] {
         std::unordered_set<std::string> warmed{warm.order.begin(), warm.order.end()};
         std::unordered_set<std::string> listed;
+        warm.precompile_done =
+            ReadPrecompileProgress(PrecompileStamp(instance.GetPipelineBinaryGlobalKey()));
+        warm.precompile_saved_count = warm.precompile_done.size();
+        u32 earlier = 0;
         Storage::DataBase::Instance().ForEachBlobName(
             Storage::BlobType::PipelineKey, [&](const std::string& name) {
-                if (!warmed.contains(name)) {
+                if (warmed.contains(name)) {
+                    return;
+                }
+                if (warm.precompile_done.contains(PrecompileNameHash(name))) {
+                    ++earlier;
+                } else {
                     listed.insert(name);
                 }
             });
@@ -3037,10 +3134,11 @@ void PipelineCache::StartPrecompile(BackgroundWarmup& warm) {
             names.push_back(name);
         }
         warm.precompile_names = std::move(names);
-        std::printf("Pipeline precompile: %zu stored pipelines to check for binaries (%u "
-                    "low-priority thread(s), after the game's own compiles; GOW3_PRECOMPILE=0: "
-                    "off, GOW3_PRECOMPILE_THREADS=<n>)\n",
-                    warm.precompile_names.size(), warm.precompile_running.load());
+        std::printf("Pipeline precompile: %zu stored pipelines to check for binaries, %u checked "
+                    "in earlier sessions (%u low-priority thread(s), after the game's own compiles "
+                    "and while the processor has time; GOW3_PRECOMPILE=0: off, "
+                    "GOW3_PRECOMPILE_THREADS=<n>, GOW3_PRECOMPILE_LOAD=0: no pauses)\n",
+                    warm.precompile_names.size(), earlier, warm.precompile_running.load());
         std::fflush(stdout);
         for (u32 i = 1; i < warm.precompile_running; ++i) {
             warm.pool->Push([this, &warm] {
@@ -3092,6 +3190,23 @@ void PipelineCache::RunPrecompilePass(BackgroundWarmup& warm) {
         }
         stage.module = CompileSPV(VolumetricLight::ModuleCode(stage.program->info, spv), device);
     };
+    const auto stamp = PrecompileStamp(instance.GetPipelineBinaryGlobalKey());
+    const auto checked = [&](const std::string& name) {
+        std::scoped_lock lock{warm.progress_mutex};
+        warm.precompile_done.insert(PrecompileNameHash(name));
+    };
+    // Also called during a pause: the session may end in it, and without StopWarmUp.
+    const auto save_progress = [&] {
+        std::scoped_lock lock{warm.progress_mutex};
+        const auto now = std::chrono::steady_clock::now();
+        if (warm.precompile_done.size() != warm.precompile_saved_count &&
+            now - warm.precompile_saved >= 15s) {
+            warm.precompile_saved = now;
+            warm.precompile_saved_count = warm.precompile_done.size();
+            SavePrecompileProgress(stamp, warm.precompile_done);
+        }
+    };
+    ProcessorLimited processor_limited;
     auto last_report = std::chrono::steady_clock::now();
     bool stopped = false;
     for (size_t i = warm.precompile_next.fetch_add(1, std::memory_order_relaxed);
@@ -3103,6 +3218,13 @@ void PipelineCache::RunPrecompilePass(BackgroundWarmup& warm) {
             std::this_thread::sleep_for(10ms);
         }
         warm.precompile_wait_ns += ElapsedNs(wait_started);
+        const auto pause_started = std::chrono::steady_clock::now();
+        save_progress();
+        while (processor_limited() && !warm.stopping) {
+            std::this_thread::sleep_for(100ms);
+            save_progress();
+        }
+        warm.precompile_pause_ns += ElapsedNs(pause_started);
         if (warm.stopping) {
             stopped = true;
             break;
@@ -3126,6 +3248,7 @@ void PipelineCache::RunPrecompilePass(BackgroundWarmup& warm) {
             pldata.Read(is_compute);
             if (is_compute) {
                 ++warm.precompile_compute; // compute pipelines have no binaries
+                checked(warm.precompile_names[i]);
                 continue;
             }
             GraphicsPipelineKey key{};
@@ -3167,6 +3290,9 @@ void PipelineCache::RunPrecompilePass(BackgroundWarmup& warm) {
                                           *pipeline_cache, infos, no_runtime_infos, fetch,
                                           modules, sdata, true);
             }
+            if (t_probe_compiled || t_probe_had_binary) {
+                checked(warm.precompile_names[i]);
+            }
             if (t_probe_compiled) {
                 ++warm.precompile_compiled;
             } else if (t_probe_had_binary) {
@@ -3181,11 +3307,12 @@ void PipelineCache::RunPrecompilePass(BackgroundWarmup& warm) {
         if (now - last_report >= 10s) {
             last_report = now;
             std::printf("Pipeline precompile: %u of %zu checked, %u compiled, %u had binaries, "
-                        "%u unusable (%.1f s)\n",
+                        "%u unusable (%.1f s, %.1f s of them paused)\n",
                         warm.precompile_checked.load(), warm.precompile_names.size(),
                         warm.precompile_compiled.load(), warm.precompile_had.load(),
                         warm.precompile_unusable.load(),
-                        std::chrono::duration<double>(now - warm.precompile_started).count());
+                        std::chrono::duration<double>(now - warm.precompile_started).count(),
+                        warm.precompile_pause_ns.load() / 1e9);
             std::fflush(stdout);
         }
     }
@@ -3201,16 +3328,20 @@ void PipelineCache::RunPrecompilePass(BackgroundWarmup& warm) {
     if (complete) {
         db.Save(Storage::BlobType::ShaderProfile, std::string{PrecompileStampName},
                 PrecompileStamp(instance.GetPipelineBinaryGlobalKey()));
+        db.Remove(Storage::BlobType::ShaderProfile, std::string{PrecompileProgressName});
+    } else {
+        SavePrecompileProgress(stamp, warm.precompile_done);
     }
     std::printf("Pipeline precompile: %s; %u compiled, %u had binaries, %u compute (no binaries), "
-                "%u unusable, %.1f s (%.1f s waiting for the game's compiles)\n",
+                "%u unusable, %.1f s (%.1f s waiting for the game's compiles, %.1f s paused while "
+                "the game needed the processor)\n",
                 complete ? "done" : "stopped at exit", warm.precompile_compiled.load(),
                 warm.precompile_had.load(), warm.precompile_compute.load(),
                 warm.precompile_unusable.load(),
                 std::chrono::duration<double>(std::chrono::steady_clock::now() -
                                               warm.precompile_started)
                     .count(),
-                warm.precompile_wait_ns.load() / 1e9);
+                warm.precompile_wait_ns.load() / 1e9, warm.precompile_pause_ns.load() / 1e9);
     std::fflush(stdout);
 }
 

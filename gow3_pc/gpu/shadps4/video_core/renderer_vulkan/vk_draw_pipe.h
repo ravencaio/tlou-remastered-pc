@@ -161,9 +161,10 @@ public:
     /// spent running packets.
     u64 packets = 0, drains = 0, drain_cycles = 0;
     /// gow3 26 Nov 2026 (the Driveclub port's 5eb14cf): stage B adds to it after every packet;
-    /// a cache line of its own, apart from stage A's counters around it.
-    alignas(64) std::atomic<u64> busy_cycles{0};
-    char busy_cycles_line[56]{};
+    /// a cache line of its own, apart from stage A's counters around it. Static (there is one
+    /// pipe): the background precompile reads it at any time (vk_pipeline_serialization.cpp).
+    struct alignas(64) BusyCycles : std::atomic<u64> {};
+    static inline BusyCycles busy_cycles{};
 
 private:
     struct Header {
