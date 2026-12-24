@@ -166,9 +166,12 @@ void Pipeline::PushResources(std::span<const vk::DescriptorBufferInfo> buffers,
                                                               images.size_bytes());
         std::memcpy(infos.data(), buffers.data(), buffers.size_bytes());
         std::memcpy(infos.data() + buffers.size_bytes(), images.data(), images.size_bytes());
+        // As const void*: any other pointer type picks Vulkan-Hpp's overload that takes the data
+        // by reference, and the driver would read the pointer itself as descriptors.
+        const void* data = infos.data();
         scheduler.Record([&](vk::CommandBuffer cmdbuf) {
             cmdbuf.pushConstants(layout, stage_flags, 0u, sizeof(push_data), &push_data);
-            cmdbuf.pushDescriptorSetWithTemplateKHR(update, layout, 0, infos.data());
+            cmdbuf.pushDescriptorSetWithTemplateKHR(update, layout, 0, data);
         });
         return;
     }
