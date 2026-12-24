@@ -151,6 +151,8 @@ std::string ShortcutText() {
 std::atomic<bool> loading{false};
 std::atomic<u32> loading_done{0}, loading_total{0};
 std::atomic<const char*> loading_title{nullptr};
+std::string loading_note;                 ///< present thread
+std::atomic<bool> loading_skippable{false}, loading_skipped{false};
 std::atomic<u32> background_done{0}, background_total{0};
 bool dirty = false; // settings changed while open: saved on close
 int requested_tab = -1; // switch on the next frame (L1/R1, Q/E, menu opened)
@@ -1574,7 +1576,13 @@ void LoadingScreen() {
                       u32(u64(done) * 100 / total));
         ImGui::ProgressBar(float(done) / float(total), ImVec2(-1.0f, 0.0f), count);
     }
-    ImGui::TextDisabled("The first start after an update takes longer.");
+    if (loading_note.empty()) {
+        ImGui::TextDisabled("The first start after an update takes longer.");
+    } else {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(loading_note.c_str());
+        ImGui::PopTextWrapPos();
+    }
     ImGui::End();
 }
 
@@ -1965,6 +1973,10 @@ bool HandleEvent(const SDL_Event& event) {
             Vulkan::FrameCapture::Request();
             return true;
         }
+        if (down && loading_skippable && event.key.key == SDLK_ESCAPE) {
+            loading_skipped = true;
+            return true;
+        }
         const SDL_Keycode menu_key = MenuKey();
         if (down && !event.key.repeat &&
             (event.key.key == menu_key || (is_open && event.key.key == SDLK_ESCAPE))) {
@@ -2079,6 +2091,34 @@ void SetBackgroundLoading(u32 done, u32 total) {
 
 void SetLoadingTitle(const char* title) {
     loading_title = title;
+}
+
+void SetLoadingNote(std::string note) {
+    if (!loading_skippable && !note.empty()) {
+        loading_skipped = false;
+    }
+    loading_skippable = !note.empty();
+    loading_note = std::move(note);
+}
+
+bool LoadingSkipped() {
+    // The game opens the controller later (runtime_pad.c), so it is read here, once a second at
+    // first; SDL counts the opens. The window thread pumps SDL's events.
+    static SDL_Gamepad* pad = nullptr;
+    static std::chrono::steady_clock::time_point looked{};
+    const auto now = std::chrono::steady_clock::now();
+    if (loading_skippable && !pad && now - looked >= std::chrono::seconds(1)) {
+        looked = now;
+        int count = 0;
+        if (SDL_JoystickID* ids = SDL_GetGamepads(&count)) {
+            pad = count > 0 ? SDL_OpenGamepad(ids[0]) : nullptr;
+            SDL_free(ids);
+        }
+    }
+    if (pad && loading_skippable && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST)) {
+        loading_skipped = true;
+    }
+    return loading_skipped;
 }
 
 void SetLoading(bool active, u32 done, u32 total) {

@@ -1846,13 +1846,17 @@ struct PipelineCache::BackgroundWarmup {
     std::atomic<size_t> precompile_next{0};
     std::atomic<u32> precompile_running{0};
     std::atomic<u32> precompile_checked{0}, precompile_compiled{0}, precompile_had{0};
-    std::atomic<u32> precompile_compute{0}, precompile_unusable{0};
+    std::atomic<u32> precompile_compute{0}, precompile_unusable{0}, precompile_failed{0};
     std::atomic<u64> precompile_wait_ns{0}, precompile_pause_ns{0};
     std::chrono::steady_clock::time_point precompile_started{};
     /// PrecompileProgressName: checked in earlier sessions and in this one (progress_mutex).
     std::unordered_set<u64> precompile_done;
     std::chrono::steady_clock::time_point precompile_saved{};
     size_t precompile_saved_count = 0;
+    /// CompilePrepared: nothing else runs, so no pauses, and it reports by itself.
+    bool foreground = false;
+    std::atomic<u32> precompile_loads{0};
+    std::atomic<u64> precompile_load_ns{0}, precompile_build_ns{0};
     std::mutex progress_mutex;
     std::unique_ptr<WarmupPool> pool; ///< last: its jobs use the members above
 };
@@ -2649,7 +2653,7 @@ void PipelineCache::ExportShaderList(const std::vector<VariantRecord::Inputs>& v
 
 void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress) {
     // Opt-in since 7 Dec 2026 (GOW3_SHADER_PREP=1, a launcher option): the whole-game list takes
-    // about 3 minutes at the first start.
+    // minutes at the first start (most of them in CompilePrepared).
     const char* env = std::getenv("GOW3_SHADER_PREP");
     if (!env || env[0] != '1' || env[1] || !EmulatorSettings.IsPipelineCacheEnabled()) {
         return;
@@ -3102,38 +3106,9 @@ void PipelineCache::StartPrecompile(BackgroundWarmup& warm) {
     }();
     warm.precompile_started = std::chrono::steady_clock::now();
     warm.precompile_running = threads;
-    warm.precompile_saved = warm.precompile_started;
     // The first job lists the store (a directory walk) before the others start checking.
     warm.pool->Push([this, &warm] {
-        std::unordered_set<std::string> warmed{warm.order.begin(), warm.order.end()};
-        std::unordered_set<std::string> listed;
-        warm.precompile_done =
-            ReadPrecompileProgress(PrecompileStamp(instance.GetPipelineBinaryGlobalKey()));
-        warm.precompile_saved_count = warm.precompile_done.size();
-        u32 earlier = 0;
-        Storage::DataBase::Instance().ForEachBlobName(
-            Storage::BlobType::PipelineKey, [&](const std::string& name) {
-                if (warmed.contains(name)) {
-                    return;
-                }
-                if (warm.precompile_done.contains(PrecompileNameHash(name))) {
-                    ++earlier;
-                } else {
-                    listed.insert(name);
-                }
-            });
-        // The pipelines used before come first (most recent first), then the rest.
-        std::vector<std::string> names;
-        names.reserve(listed.size());
-        for (const auto& name : previous_warm_order) {
-            if (listed.erase(name)) {
-                names.push_back(name);
-            }
-        }
-        for (auto& name : listed) {
-            names.push_back(name);
-        }
-        warm.precompile_names = std::move(names);
+        const u32 earlier = ListPrecompileNames(warm);
         std::printf("Pipeline precompile: %zu stored pipelines to check for binaries, %u checked "
                     "in earlier sessions (%u low-priority thread(s), after the game's own compiles "
                     "and while the processor has time; GOW3_PRECOMPILE=0: off, "
@@ -3149,6 +3124,110 @@ void PipelineCache::StartPrecompile(BackgroundWarmup& warm) {
         RunPrecompilePass(warm);
         return true;
     });
+}
+
+u32 PipelineCache::ListPrecompileNames(BackgroundWarmup& warm) {
+    warm.precompile_saved = std::chrono::steady_clock::now();
+    std::unordered_set<std::string> warmed{warm.order.begin(), warm.order.end()};
+    std::unordered_set<std::string> listed;
+    warm.precompile_done =
+        ReadPrecompileProgress(PrecompileStamp(instance.GetPipelineBinaryGlobalKey()));
+    warm.precompile_saved_count = warm.precompile_done.size();
+    u32 earlier = 0;
+    Storage::DataBase::Instance().ForEachBlobName(
+        Storage::BlobType::PipelineKey, [&](const std::string& name) {
+            if (warmed.contains(name)) {
+                return;
+            }
+            if (warm.precompile_done.contains(PrecompileNameHash(name))) {
+                ++earlier;
+            } else {
+                listed.insert(name);
+            }
+        });
+    // The pipelines used before come first (most recent first), then the rest.
+    warm.precompile_names.clear();
+    warm.precompile_names.reserve(listed.size());
+    for (const auto& name : previous_warm_order) {
+        if (listed.erase(name)) {
+            warm.precompile_names.push_back(name);
+        }
+    }
+    for (auto& name : listed) {
+        warm.precompile_names.push_back(name);
+    }
+    return earlier;
+}
+
+void PipelineCache::CompilePrepared(const std::function<bool(u32, u32)>& progress) {
+    using namespace std::chrono_literals;
+    const auto off = [](const char* name) {
+        const char* env = std::getenv(name);
+        return env && env[0] == '0' && !env[1];
+    };
+    const char* prepared = std::getenv("GOW3_SHADER_PREP");
+    const auto& global = instance.GetPipelineBinaryGlobalKey();
+    auto& db = Storage::DataBase::Instance();
+    if (!prepared || prepared[0] != '1' || prepared[1] || off("GOW3_PREP_COMPILE") ||
+        off("GOW3_PRECOMPILE") || !global.keySize || !EmulatorSettings.IsPipelineCacheEnabled() ||
+        !db.IsOpened() || !db.Exists(Storage::BlobType::ShaderProfile, "shader-list")) {
+        return;
+    }
+    if (db.Exists(Storage::BlobType::ShaderProfile, std::string{PrecompileStampName})) {
+        std::vector<u8> stamp;
+        db.Load(Storage::BlobType::ShaderProfile, std::string{PrecompileStampName}, stamp);
+        if (stamp == PrecompileStamp(global)) {
+            return; // done for this driver
+        }
+    }
+    const char* count = std::getenv("GOW3_PREP_COMPILE_THREADS");
+    const u32 cores = std::max(1u, std::thread::hardware_concurrency());
+    const u32 threads =
+        std::clamp(count && *count ? u32(std::strtoul(count, nullptr, 10)) : cores, 1u, 32u);
+    BackgroundWarmup warm;
+    warm.foreground = true;
+    warm.threads = threads;
+    warm.precompile_running = threads;
+    warm.precompile_started = std::chrono::steady_clock::now();
+    previous_warm_order = ReadWarmupOrder();
+    const u32 earlier = ListPrecompileNames(warm);
+    const u32 total = earlier + u32(warm.precompile_names.size());
+    std::printf("Pipeline precompile: %zu prepared pipelines before the game starts, %u checked "
+                "earlier (%u threads; GOW3_PREP_COMPILE=0: in the background instead, "
+                "GOW3_PREP_COMPILE_THREADS=<n>)\n",
+                warm.precompile_names.size(), earlier, threads);
+    std::fflush(stdout);
+    std::vector<std::thread> workers;
+    for (u32 i = 0; i < threads; ++i) {
+        workers.emplace_back([this, &warm] {
+            Common::SetCurrentThreadName("ShaderPrep");
+            RunPrecompilePass(warm);
+        });
+    }
+    auto last_report = warm.precompile_started;
+    while (warm.precompile_running.load(std::memory_order_acquire)) {
+        std::this_thread::sleep_for(50ms);
+        if (!progress(std::min(earlier + warm.precompile_checked.load(), total), total)) {
+            warm.stopping = true;
+        }
+        if (const auto now = std::chrono::steady_clock::now(); now - last_report >= 30s) {
+            last_report = now;
+            std::printf("Pipeline precompile: %u of %zu checked, %u compiled (%.0f s)\n",
+                        warm.precompile_checked.load(), warm.precompile_names.size(),
+                        warm.precompile_compiled.load(),
+                        std::chrono::duration<double>(now - warm.precompile_started).count());
+            std::fflush(stdout);
+        }
+    }
+    for (auto& worker : workers) {
+        worker.join();
+    }
+    std::printf("Pipeline precompile: %u stages read in %.1f thread-s, pipelines built in %.1f "
+                "thread-s, %.1f of them in the driver's compiler\n",
+                warm.precompile_loads.load(), warm.precompile_load_ns.load() / 1e9,
+                warm.precompile_build_ns.load() / 1e9, binary_compile_ns.load() / 1e9);
+    std::fflush(stdout);
+    db.Flush(10s); // the stamp, before StartPrecompile reads it
 }
 
 void PipelineCache::RunPrecompilePass(BackgroundWarmup& warm) {
@@ -3224,7 +3303,7 @@ void PipelineCache::RunPrecompilePass(BackgroundWarmup& warm) {
         warm.precompile_wait_ns += ElapsedNs(wait_started);
         const auto pause_started = std::chrono::steady_clock::now();
         save_progress();
-        while (processor_limited() && !warm.stopping) {
+        while (!warm.foreground && processor_limited() && !warm.stopping) {
             std::this_thread::sleep_for(100ms);
             save_progress();
         }
@@ -3260,7 +3339,7 @@ void PipelineCache::RunPrecompilePass(BackgroundWarmup& warm) {
             GraphicsPipeline::SerializationSupport sdata{};
             sdata.Deserialize(ar);
             // Modules of earlier entries are kept for the ones that share them, up to a bound.
-            if (stages.size() >= 2048) {
+            if (stages.size() >= std::max(2048u / std::max(warm.threads, 1u), 256u)) {
                 stages.clear();
             }
             std::array<const Shader::Info*, MaxShaderStages> infos{};
@@ -3274,8 +3353,11 @@ void PipelineCache::RunPrecompilePass(BackgroundWarmup& warm) {
                 }
                 auto& slot = stages[hash];
                 if (!slot) {
+                    const auto load_started = std::chrono::steady_clock::now();
                     slot = std::make_unique<PrecompileStage>();
                     load_stage(*slot, hash);
+                    warm.precompile_load_ns += ElapsedNs(load_started);
+                    ++warm.precompile_loads;
                 }
                 usable = slot->module != vk::ShaderModule{};
                 infos[s] = &slot->program->info;
@@ -3290,9 +3372,11 @@ void PipelineCache::RunPrecompilePass(BackgroundWarmup& warm) {
             t_precompile_probe = true;
             SCOPE_EXIT { t_precompile_probe = false; };
             {
+                const auto build_started = std::chrono::steady_clock::now();
                 GraphicsPipeline pipeline(instance, scheduler, desc_heap, profile, key,
                                           *pipeline_cache, infos, no_runtime_infos, fetch,
                                           modules, sdata, true);
+                warm.precompile_build_ns += ElapsedNs(build_started);
             }
             if (t_probe_compiled || t_probe_had_binary) {
                 checked(warm.precompile_names[i]);
@@ -3304,11 +3388,14 @@ void PipelineCache::RunPrecompilePass(BackgroundWarmup& warm) {
             } else {
                 ++warm.precompile_unusable;
             }
-        } catch (const std::exception&) {
-            ++warm.precompile_unusable;
+        } catch (const std::exception& e) {
+            if (warm.precompile_failed.fetch_add(1) == 0) {
+                std::printf("Pipeline precompile: %s failed: %s\n",
+                            warm.precompile_names[i].c_str(), e.what());
+            }
         }
         const auto now = std::chrono::steady_clock::now();
-        if (now - last_report >= 10s) {
+        if (!warm.foreground && now - last_report >= 10s) {
             last_report = now;
             std::printf("Pipeline precompile: %u of %zu checked, %u compiled, %u had binaries, "
                         "%u unusable (%.1f s, %.1f s of them paused)\n",
@@ -3328,7 +3415,10 @@ void PipelineCache::RunPrecompilePass(BackgroundWarmup& warm) {
     if (warm.precompile_running.fetch_sub(1, std::memory_order_acq_rel) != 1) {
         return;
     }
-    const bool complete = warm.precompile_checked >= warm.precompile_names.size();
+    // Those that failed are tried once more in the next session, unless nothing else was left.
+    const bool all = warm.precompile_checked >= warm.precompile_names.size();
+    const bool complete = all && (!warm.precompile_failed ||
+                                  !(warm.precompile_compiled + warm.precompile_had));
     if (complete) {
         db.Save(Storage::BlobType::ShaderProfile, std::string{PrecompileStampName},
                 PrecompileStamp(instance.GetPipelineBinaryGlobalKey()));
@@ -3337,11 +3427,14 @@ void PipelineCache::RunPrecompilePass(BackgroundWarmup& warm) {
         SavePrecompileProgress(stamp, warm.precompile_done);
     }
     std::printf("Pipeline precompile: %s; %u compiled, %u had binaries, %u compute (no binaries), "
-                "%u unusable, %.1f s (%.1f s waiting for the game's compiles, %.1f s paused while "
-                "the game needed the processor)\n",
-                complete ? "done" : "stopped at exit", warm.precompile_compiled.load(),
+                "%u unusable, %u failed, %.1f s (%.1f s waiting for the game's compiles, %.1f s "
+                "paused while the game needed the processor)\n",
+                all               ? "done"
+                : warm.foreground ? "skipped by the player"
+                                  : "stopped at exit",
+                warm.precompile_compiled.load(),
                 warm.precompile_had.load(), warm.precompile_compute.load(),
-                warm.precompile_unusable.load(),
+                warm.precompile_unusable.load(), warm.precompile_failed.load(),
                 std::chrono::duration<double>(std::chrono::steady_clock::now() -
                                               warm.precompile_started)
                     .count(),

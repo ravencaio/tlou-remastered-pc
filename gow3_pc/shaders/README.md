@@ -5,7 +5,9 @@ the first start (and after the shader cache is cleared, its format changes or th
 port translates the shader variants listed here from **the player's own game files** and builds the
 shader cache a play session would have left, so the first visit to an area does not stop to
 translate shaders. The loading screen says *Preparing shaders...* meanwhile (35 s for this list on
-a 12-thread CPU, longer with fewer threads). The idea and the design come from the Uncharted port's
+a 12-thread CPU, longer with fewer threads). Then the graphics driver compiles the pipelines, once
+per driver version (*Compiling shaders for this graphics driver...*, 268 s on that CPU; Esc or
+Circle / B skips it, and it goes on at the next start). The idea and the design come from the Uncharted port's
 shader preparation (Mevlock/uncharted_pc-dev, `docs/SHADER_PREPARATION.md`).
 
 A cache that already has shaders, from playing or from an earlier list, keeps them: only the
@@ -33,7 +35,8 @@ those passes. Multiplayer's own packages are not covered.
 
 ## Switches
 
-`GOW3_SHADER_PREP=1` (preparation on; off by default), `GOW3_SHADER_LIST=<file>`, `GOW3_SHADER_LOCATIONS=<file>`.
+`GOW3_SHADER_PREP=1` (preparation on; off by default), `GOW3_PREP_COMPILE=0` (the pipelines are only
+compiled in the background), `GOW3_SHADER_LIST=<file>`, `GOW3_SHADER_LOCATIONS=<file>`.
 
 ## Making a new list
 

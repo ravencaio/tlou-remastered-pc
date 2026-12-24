@@ -199,9 +199,42 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
             Gow3Overlay::SetLoading(true, done, total);
             PresentLoadingFrame();
         });
+        // gow3 24 Dec 2026: then the driver compiles them (CompilePrepared), which takes minutes:
+        // the note says how many are left and how to skip it.
+        const auto started = std::chrono::steady_clock::now();
+        u32 first = 0;
+        bool compiling = false;
+        rasterizer->GetPipelineCache().CompilePrepared([&](u32 done, u32 total) {
+            const auto now = std::chrono::steady_clock::now();
+            const bool skip = Gow3Overlay::LoadingSkipped();
+            if (compiling && !skip && now - last < std::chrono::milliseconds(250)) {
+                return true;
+            }
+            if (!compiling) {
+                Gow3Overlay::SetLoadingTitle("Compiling shaders for this graphics driver...");
+                first = done;
+                compiling = shown = true;
+            }
+            last = now;
+            std::string note = "Esc (or Circle / B on the controller): play now, the rest is "
+                               "compiled later.";
+            const double seconds = std::chrono::duration<double>(now - started).count();
+            if (skip) {
+                note = "Skipping...";
+            } else if (seconds > 15 && done > first) {
+                const double left = seconds * (total - done) / (done - first);
+                note = fmt::format("About {} left. ", left < 90 ? std::string{"a minute"}
+                                       : fmt::format("{:.0f} minutes", left / 60)) + note;
+            }
+            Gow3Overlay::SetLoadingNote(std::move(note));
+            Gow3Overlay::SetLoading(true, done, total);
+            PresentLoadingFrame();
+            return !skip;
+        });
         if (shown) {
             Gow3Overlay::SetLoading(false, 0, 0);
             Gow3Overlay::SetLoadingTitle(nullptr);
+            Gow3Overlay::SetLoadingNote({});
         }
     }
     const bool on_demand_default = LowVram::Enabled();

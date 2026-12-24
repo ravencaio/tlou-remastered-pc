@@ -32,6 +32,10 @@ void UpdateTextInput(SDL_Window* window);
 void SetLoading(bool active, u32 done, u32 total);
 /// The loading screen's title (null: the shader cache's).
 void SetLoadingTitle(const char* title);
+/// The line under its bar (present thread; empty: the usual one). While one is set, the loading
+/// can be skipped: LoadingSkipped tells whether Esc or the controller's Circle / B was pressed.
+void SetLoadingNote(std::string note);
+bool LoadingSkipped();
 /// Background cache warm-up: a small corner note while the game runs; `total` 0 hides it.
 void SetBackgroundLoading(u32 done, u32 total);
 

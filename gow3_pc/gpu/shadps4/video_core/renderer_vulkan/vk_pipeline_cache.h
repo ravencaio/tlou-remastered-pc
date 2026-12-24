@@ -258,6 +258,10 @@ public:
     /// files into the cache and stores its pipeline keys. `progress(done, total)` is called
     /// from this thread while it works. Nothing to do: returns at once.
     void PrepareShaders(const std::function<void(u32, u32)>& progress);
+    /// gow3 24 Dec 2026 (GOW3_PREP_COMPILE): after it, the driver compiles the prepared pipelines
+    /// that have no pipeline binary yet, on several threads. `progress(done, total)` runs on this
+    /// thread; false stops it, and the next start (or the background precompile) goes on.
+    void CompilePrepared(const std::function<bool(u32, u32)>& progress);
 
 private:
     struct PrecompiledCompute;
@@ -313,6 +317,8 @@ private:
     /// translated again from them alone and compared with its stored binary (background thread).
     void CheckVariantRecords();
     void RunPrecompilePass(BackgroundWarmup& warm);
+    /// Fills warm.precompile_names; returns how many earlier sessions checked.
+    u32 ListPrecompileNames(BackgroundWarmup& warm);
     /// gow3 25 Oct 2026: the cached pipelines in order of their last use, most recent first, for
     /// the next background warm-up (vk_pipeline_serialization.cpp).
     void NoteWarmupOrder();
