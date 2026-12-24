@@ -290,7 +290,8 @@ public:
 private:
     void PrepareRenderState(const GraphicsPipeline* pipeline);
     /// The render pass of the draw: valid until the next call.
-    const RenderState& BeginRendering(const GraphicsPipeline* pipeline);
+    /// `same_state`: RepeatsState() before the draw's resources were bound.
+    const RenderState& BeginRendering(const GraphicsPipeline* pipeline, bool same_state = false);
     /// Opens it on the scheduler, unless it is open.
     void BeginPass(const RenderState& state);
     RenderState BeginRenderingFull(const GraphicsPipeline* pipeline);
@@ -325,6 +326,23 @@ private:
         u64 pass = 0; ///< Scheduler::PassSerial of the pass begun with `state`
     } begin_memo;
     RenderState unmemoized_state; ///< BeginRendering's, when begin_memo does not hold it
+    /// gow3 24 Dec 2026 (GOW3_REPEAT_STATE=0: off): the draw before this one. 72% of The Last of
+    /// Us's draws have the same targets, depth, stencil, blend, viewport and scissor registers as
+    /// the one before: with them, and the pass still open, its targets, render state and dynamic
+    /// state are this draw's too.
+    struct RepeatState {
+        const GraphicsPipeline* pipeline = nullptr; ///< null: the packet before was no such draw
+        bool changed = true; ///< a register of that state changed since
+        bool feedback_loop = false;
+        u32 dynamic_serial = 0; ///< DynamicState::serial once its state was committed
+        std::array<float, 2> jitter{};
+        std::array<float, 2> scale{};
+        u64 hits = 0, misses = 0;
+    } repeat;
+    [[nodiscard]] bool RepeatsState(const GraphicsPipeline* pipeline) const;
+    void RepeatRenderTargets(const GraphicsPipeline* pipeline);
+    /// PrepareRenderState's last part: tells the camera motion and the upscaler.
+    void NoteRenderTargets(const GraphicsPipeline* pipeline);
     u64 begin_memo_hits = 0, begin_memo_misses = 0;
     void Resolve();
     void DepthStencilCopy(bool is_depth, bool is_stencil);
@@ -543,6 +561,8 @@ private:
 
     u32 set_write_index{};
     Pipeline::DescriptorWrites set_writes;
+    bool push_template = false; ///< the pipeline being bound needs no set_writes
+    void EmitResources(const Pipeline* pipeline);
     Shader::PushData push_data;
 
     // gow3: bindings point at their description instead of copying it (a hot spot): into
@@ -617,6 +637,7 @@ private:
         VertexInputs<vk::DeviceSize> host_sizes;
         VertexInputs<vk::DeviceSize> host_strides;
         u32 num_buffers = 0;
+        u32 none_serial = ~0u; ///< DynamicState::serial when "no inputs" was set last
     } vertex_binds;
     struct IndexBind {
         vk::Buffer handle;

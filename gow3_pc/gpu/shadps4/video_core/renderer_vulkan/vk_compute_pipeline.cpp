@@ -103,6 +103,7 @@ ComputePipeline::ComputePipeline(const Instance& instance, Scheduler& scheduler,
                "Failed to create compute pipeline layout: {}", vk::to_string(layout_result));
     pipeline_layout = std::move(layout);
     SetObjectName(device, *pipeline_layout, "Compute PipelineLayout {}", debug_str);
+    BuildPushTemplate(bindings);
 
     // gow3 10 Nov 2026 diagnostics (GOW3_PIPELINE_STATS=1): workgroups above 256 threads.
     const bool statistics = instance.HasPipelineStatistics() && HostWorkgroupThreads() > 256;

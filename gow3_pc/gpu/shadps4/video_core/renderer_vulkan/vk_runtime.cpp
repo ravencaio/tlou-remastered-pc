@@ -1128,9 +1128,41 @@ bool Runtime::IsBufferAccessed(const VideoCore::Buffer* handle, u64 offset, u64 
     }
     bool has_access = barrier_tracker.FindRange(range, Access::Write);
     if (check_read_access && !has_access) {
-        has_access |= barrier_tracker.FindRange(range, Access::Read);
+        has_access |= barrier_tracker.FindRange(range, Access::Read) || ArePagesRead(range);
     }
     return has_access;
+}
+
+bool Runtime::ArePagesRead(const AddressRange& range) const {
+    for (u64 block = range.range_start >> 18; block <= range.range_end >> 18; ++block) {
+        const auto& entry = read_pages[ReadPagesIndex(range.resource, block)];
+        if (entry.epoch == access_epoch && entry.resource == range.resource &&
+            entry.block == block &&
+            (entry.pages & PagesOf(block, range.range_start, range.range_end)) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Runtime::MarkPagesRead(const AddressRange& range) {
+    for (u64 block = range.range_start >> 18; block <= range.range_end >> 18; ++block) {
+        const u64 pages = PagesOf(block, range.range_start, range.range_end);
+        auto& entry = read_pages[ReadPagesIndex(range.resource, block)];
+        if (entry.epoch != access_epoch) {
+            entry = {range.resource, static_cast<u32>(block), access_epoch, pages};
+        } else if (entry.resource == range.resource && entry.block == block) {
+            entry.pages |= pages;
+        } else {
+            barrier_tracker.InsertRange(
+                {
+                    .resource = range.resource,
+                    .range_start = std::max(range.range_start, block << 18),
+                    .range_end = std::min(range.range_end, (block << 18) + 0x3FFFF),
+                },
+                Access::Read);
+        }
+    }
 }
 
 bool Runtime::AheadEnabled() {
@@ -1450,6 +1482,16 @@ void Runtime::AccessBuffer(const VideoCore::Buffer* handle, u64 offset, u64 size
     if (!(src_access & WRITE_MASK) && !Gow3Toggle::Disabled(Gow3Toggle::CoarseReadTracking)) {
         range.range_start &= ~u64{0xFFF};
         range.range_end |= 0xFFF;
+        static const bool pages = [] {
+            const char* env = std::getenv("GOW3_READ_PAGES");
+            return !(env && env[0] == '0');
+        }();
+        if (pages && (src_access & READ_MASK) &&
+            range.range_end - range.range_start < MaxReadPagesSize) {
+            MarkPagesRead(range);
+            memory_barrier.srcStageMask |= src_stage;
+            return;
+        }
     }
     const auto insert = [&](Access access) {
         if (Gow3Toggle::Disabled(Gow3Toggle::AccessMemo)) {

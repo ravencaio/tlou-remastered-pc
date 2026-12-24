@@ -383,8 +383,12 @@ struct DynamicState {
         return std::memcmp(&pending, &clean, sizeof(pending)) != 0;
     }
 
+    /// Counts Invalidate(): the same number, and what was committed is still set.
+    u32 serial = 0;
+
     /// Invalidates all dynamic state to be flushed into the next command buffer.
     void Invalidate() {
+        ++serial;
         // gow3: named flags only; padding bits set by a memset made AnyDirty() always true.
         dirty_state.viewports = true;
         dirty_state.scissors = true;

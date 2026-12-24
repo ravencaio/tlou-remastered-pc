@@ -217,6 +217,31 @@ private:
     };
     std::array<AccessMemo, 512> access_memo{};
     u32 access_epoch = 1;
+    /// gow3 24 Dec 2026 (GOW3_READ_PAGES=0: off, all in barrier_tracker): the 4 KiB pages read
+    /// since the last barrier, 64 to an entry; what barrier_tracker has of reads, as precise, for
+    /// one table access instead of a tree insertion. An entry of an older epoch is free, one of
+    /// other pages sends the new ones to barrier_tracker.
+    struct ReadPages {
+        u64 resource;
+        u32 block; ///< offset / 256 KiB
+        u32 epoch;
+        u64 pages;
+    };
+    static constexpr u32 ReadPagesBits = 12;
+    static constexpr u64 MaxReadPagesSize = 1024 * 1024;
+    std::array<ReadPages, 1u << ReadPagesBits> read_pages{};
+    static u32 ReadPagesIndex(u64 resource, u64 block) {
+        return static_cast<u32>(((resource >> 4) + block) * 0x9E3779B97F4A7C15ull >>
+                                (64 - ReadPagesBits));
+    }
+    /// The pages of `block` in the byte range [first, last].
+    static u64 PagesOf(u64 block, u64 first, u64 last) {
+        const u64 lo = first >> 18 == block ? first >> 12 & 63 : 0;
+        const u64 hi = last >> 18 == block ? last >> 12 & 63 : 63;
+        return ~u64{0} << lo & ~u64{0} >> (63 - hi);
+    }
+    bool ArePagesRead(const AddressRange& range) const;
+    void MarkPagesRead(const AddressRange& range);
 };
 
 } // namespace Vulkan

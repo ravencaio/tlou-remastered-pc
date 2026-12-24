@@ -71,7 +71,22 @@ public:
     using DescriptorWrites = std::vector<vk::WriteDescriptorSet>;
     void BindResources(DescriptorWrites& set_writes, const Shader::PushData& push_data) const;
 
+    /// gow3 24 Dec 2026: whether PushResources() binds its descriptors (then no DescriptorWrites
+    /// are needed): push descriptors, one of each, their template made with the layout.
+    [[nodiscard]] bool HasPushTemplate() const noexcept {
+        return bool(push_template);
+    }
+    /// The infos of every buffer and of every image and sampler, each in the order of the binding
+    /// numbers, as the driver reads them (vkCmdPushDescriptorSetWithTemplate): one copy per draw,
+    /// not a VkWriteDescriptorSet each.
+    void PushResources(std::span<const vk::DescriptorBufferInfo> buffers,
+                       std::span<const vk::DescriptorImageInfo> images,
+                       const Shader::PushData& push_data) const;
+
 protected:
+    /// After the pipeline layout: `bindings` as given to the descriptor set layout.
+    void BuildPushTemplate(std::span<const vk::DescriptorSetLayoutBinding> bindings);
+
     [[nodiscard]] std::string GetDebugString() const;
 
     const Instance& instance;
@@ -83,6 +98,8 @@ protected:
     vk::UniqueDescriptorSetLayout desc_layout;
     std::array<const Shader::Info*, Shader::MaxStageTypes> stages{};
     bool uses_push_descriptors{};
+    vk::UniqueDescriptorUpdateTemplate push_template;
+    u32 push_buffers = 0, push_images = 0; ///< infos push_template reads
     bool is_compute;
 };
 

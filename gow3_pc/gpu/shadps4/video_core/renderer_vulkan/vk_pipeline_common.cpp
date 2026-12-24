@@ -101,6 +101,89 @@ void Pipeline::BindResources(DescriptorWrites& set_writes,
     });
 }
 
+void Pipeline::BuildPushTemplate(std::span<const vk::DescriptorSetLayoutBinding> bindings) {
+    static const bool enabled = [] {
+        const char* env = std::getenv("GOW3_PUSH_TEMPLATES");
+        return !(env && env[0] == '0');
+    }();
+    if (!enabled || !uses_push_descriptors || bindings.empty()) {
+        return;
+    }
+    static_assert(sizeof(vk::DescriptorBufferInfo) == sizeof(vk::DescriptorImageInfo) &&
+                  alignof(vk::DescriptorBufferInfo) == alignof(vk::DescriptorImageInfo));
+    constexpr size_t InfoSize = sizeof(vk::DescriptorBufferInfo);
+    const auto is_buffer = [](vk::DescriptorType type) {
+        return type == vk::DescriptorType::eUniformBuffer ||
+               type == vk::DescriptorType::eStorageBuffer;
+    };
+    u32 num_buffers = 0;
+    for (const auto& binding : bindings) {
+        if (binding.descriptorCount != 1) {
+            return; // (mip levels as an array: their number is the image's)
+        }
+        num_buffers += is_buffer(binding.descriptorType);
+    }
+    boost::container::small_vector<vk::DescriptorUpdateTemplateEntry, 64> entries;
+    u32 buffer = 0, image = num_buffers;
+    for (const auto& binding : bindings) {
+        entries.push_back({
+            .dstBinding = binding.binding,
+            .dstArrayElement = 0,
+            .descriptorCount = 1,
+            .descriptorType = binding.descriptorType,
+            .offset = (is_buffer(binding.descriptorType) ? buffer++ : image++) * InfoSize,
+            .stride = InfoSize,
+        });
+    }
+    auto [result, made] = instance.GetDevice().createDescriptorUpdateTemplateUnique({
+        .descriptorUpdateEntryCount = static_cast<u32>(entries.size()),
+        .pDescriptorUpdateEntries = entries.data(),
+        .templateType = vk::DescriptorUpdateTemplateType::ePushDescriptorsKHR,
+        .pipelineBindPoint =
+            IsCompute() ? vk::PipelineBindPoint::eCompute : vk::PipelineBindPoint::eGraphics,
+        .pipelineLayout = *pipeline_layout,
+        .set = 0,
+    });
+    if (result != vk::Result::eSuccess) {
+        return;
+    }
+    push_template = std::move(made);
+    push_buffers = num_buffers;
+    push_images = image - num_buffers;
+}
+
+void Pipeline::PushResources(std::span<const vk::DescriptorBufferInfo> buffers,
+                             std::span<const vk::DescriptorImageInfo> images,
+                             const Shader::PushData& push_data) const {
+    ASSERT_MSG(buffers.size() == push_buffers && images.size() == push_images,
+               "{} buffers and {} images bound, the pipeline has {} and {}", buffers.size(),
+               images.size(), push_buffers, push_images);
+    const auto stage_flags = IsCompute() ? vk::ShaderStageFlagBits::eCompute : AllGraphicsStageBits;
+    const vk::PipelineLayout layout = *pipeline_layout;
+    const vk::DescriptorUpdateTemplate update = *push_template;
+    if (!scheduler.IsRecordingDeferred()) {
+        boost::container::small_vector<std::byte, 2048> infos(buffers.size_bytes() +
+                                                              images.size_bytes());
+        std::memcpy(infos.data(), buffers.data(), buffers.size_bytes());
+        std::memcpy(infos.data() + buffers.size_bytes(), images.data(), images.size_bytes());
+        scheduler.Record([&](vk::CommandBuffer cmdbuf) {
+            cmdbuf.pushConstants(layout, stage_flags, 0u, sizeof(push_data), &push_data);
+            cmdbuf.pushDescriptorSetWithTemplateKHR(update, layout, 0, infos.data());
+        });
+        return;
+    }
+    scheduler.ReserveRecordData(buffers.size_bytes() + images.size_bytes() + 16);
+    auto* infos = scheduler.AllocateRecordArray<vk::DescriptorBufferInfo>(buffers.size() +
+                                                                          images.size());
+    std::memcpy(static_cast<void*>(infos), buffers.data(), buffers.size_bytes());
+    std::memcpy(static_cast<void*>(infos + buffers.size()), images.data(), images.size_bytes());
+    scheduler.Record([layout, stage_flags, update, push_data,
+                      data = static_cast<const void*>(infos)](vk::CommandBuffer cmdbuf) {
+        cmdbuf.pushConstants(layout, stage_flags, 0u, sizeof(push_data), &push_data);
+        cmdbuf.pushDescriptorSetWithTemplateKHR(update, layout, 0, data);
+    });
+}
+
 std::string Pipeline::GetDebugString() const {
     std::string stage_desc;
     for (const auto& stage : stages) {
