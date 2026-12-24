@@ -66,6 +66,8 @@ public:
     /// Hands the batch to the draw recording thread. Returns its labels if they are still to be
     /// written (valid until the next Add).
     std::span<const AmdGpu::ComputeRelease> Commit();
+    /// Records a batch and writes its fences (Rasterizer::RunInOrder).
+    static void RunTask(Rasterizer& rasterizer, const u8* data);
 
 private:
     static constexpr u32 NumSlots = 9;
@@ -113,9 +115,8 @@ private:
     bool Refuse(Refusal reason);
     int KindOf(const AmdGpu::ComputeProgram& cs);
     bool Overlaps(const Mesh& mesh) const;
-    static void RunTask(Rasterizer& rasterizer, const u8* data);
     void Run(const Batch& batch);
-    u64 Resolve(const Range& range, u32& size);
+    u64 Resolve(const Range& range, u32& size, bool every_frame);
     vk::Pipeline PipelineFor(u32 kind);
     void PrintStats();
 
@@ -143,10 +144,13 @@ private:
     std::array<std::vector<u32>, NumKinds> groups;
     std::vector<u32> all_groups;
     std::vector<Access> reads, writes;
+    std::vector<vk::BufferCopy> input_copies; ///< BufferCache::StageInput
     std::array<Resolved, 1024> resolved{};
     u64 resolve_serial = 0;
+    std::array<u8, 4096> written_again{}; ///< by range: times the CPU had written it, or near it
 
-    std::atomic<u64> num_batches{0}, num_meshes{0}, num_groups{0}, num_ranges{0}, num_resolves{0};
+    std::atomic<u64> num_batches{0}, num_meshes{0}, num_groups{0}, num_ranges{0}, num_resolves{0},
+        num_input_bytes{0};
     std::array<std::atomic<u64>, NumRefusals> refused{};
 };
 

@@ -99,7 +99,8 @@ public:
     void DrawIndirect(bool is_indexed, VAddr arg_address, u32 offset, u32 size, u32 max_count,
                       VAddr count_address, u16 vertex_sgpr_offset, u16 instance_sgpr_offset);
 
-    void DispatchDirect();
+    /// `async_queue`: from an asynchronous compute queue (it may run ahead: Runtime::BeginAhead).
+    void DispatchDirect(bool async_queue = false);
     void DispatchIndirect(VAddr address, u32 offset, u32 size);
 
     void ScopeMarker(fmt::string_view fmt, fmt::format_args args, auto&& func) {
@@ -147,16 +148,23 @@ public:
     bool RunInOrder(OrderedTask task, const void* data, u32 size,
                     u64 toggle = Gow3Toggle::PipelinedTasks);
     /// gow3: GOW3_EARLY_SUBMIT: the frame's work goes to the GPU in parts while it is recorded,
-    /// so the GPU starts drawing before the frame is complete (GPU command thread). Default
-    /// (=idle, not on AMD): only when the GPU has run out of work; =1: every 1 ms and 48 draws.
-    void MaybeSubmitEarly();
+    /// so the GPU starts drawing before the frame is complete.
+    enum class EarlySubmit {
+        Off,
+        Timed, ///< =1: every 1 ms and 48 draws
+        Ahead, ///< default, not on AMD: the next part when the GPU is at the last one it has
+    };
+    EarlySubmit EarlySubmitMode() const;
+    void MaybeSubmitEarly();     ///< Timed: the GPU command thread
+    void SubmitWhileRecording(); ///< Ahead: the thread that records the draws
     void NoteDispatchOrigin(u64 pgm_hash, bool asc); ///< GOW3_ASC_STATS diagnostics
     u32 draws_since_submit = 0;
     std::chrono::steady_clock::time_point last_early_submit{};
-    /// GOW3_EARLY_SUBMIT=idle: the submission tick the draw count belongs to, and the last look
-    /// at the GPU's progress.
-    u64 early_counted_tick = 0;
-    std::chrono::steady_clock::time_point early_last_check{};
+    struct {
+        u32 draws = 0;
+        u64 tick = 0; ///< the submission they are counted in
+        std::chrono::steady_clock::time_point submitted{}, checked{};
+    } recorded; ///< SubmitWhileRecording
     std::atomic<u64> early_submits{0};
     /// Stage A: the draw pipe position after the last handed-over packet, and whether the
     /// recording thread has run everything before a position.
@@ -233,6 +241,25 @@ public:
     void UnmapMemory(VAddr addr, u64 size);
 
     u64 Flush();
+    /// gow3 23 Dec 2026: the GPU starts now on results just queued for readback. When they were
+    /// recorded ahead of the main command buffer, more such jobs usually follow at once (the
+    /// cloth of a frame: ~8 solvers, one submission each, each alone on the GPU): then the
+    /// submission waits for the next draw, or for PostResultsFlush.
+    void FlushResults();
+    /// Submits what FlushResults left (the thread that records).
+    void FlushPendingResults() {
+        if (results_flush_tick && std::exchange(results_flush_tick, 0) == scheduler.CurrentTick()) {
+            Flush();
+        }
+    }
+    /// The GPU command thread queues asynchronous compute, or the fences after it.
+    void NoteAsyncWork() {
+        async_work_posted = true;
+        async_work_time = std::chrono::steady_clock::now();
+    }
+    /// The GPU command thread, between packets: queues FlushPendingResults when asynchronous
+    /// compute was recorded and no more came for 50 us (`now`: at once).
+    void PostResultsFlush(bool now);
     void Finish();
     void OnSubmit();
     /// gow3: OnSubmit and Flush at the end of a guest submission, in order on the draw
@@ -359,6 +386,15 @@ private:
                   const IndirectDraw* indirect = nullptr, const void* pending = nullptr);
     /// Everything of a direct dispatch after the pipeline selection (GPU thread or stage B).
     void DispatchRecord(const ComputePipeline* pipeline);
+    /// Starts recording a dispatch ahead (Runtime::BeginAhead) when it only uses buffers, and
+    /// none that the submission's main command buffer uses in a conflicting way.
+    void BeginDispatchAhead(const Shader::Info& cs);
+    bool dispatch_async = false;  ///< the dispatch being recorded is from a compute queue
+    u64 results_flush_tick = 0;   ///< the submission FlushResults left to do
+    // The GPU command thread's:
+    bool posting_async = false;     ///< the dispatch being posted is from a compute queue
+    bool async_work_posted = false; ///< NoteAsyncWork since the last PostResultsFlush
+    std::chrono::steady_clock::time_point async_work_time{};
     /// The compute registers of the dispatch being recorded.
     const AmdGpu::ComputeProgram& CsRegs() const;
     static void RunDrawPacket(void* rasterizer, const u8* packet, u32 size);

@@ -101,8 +101,40 @@ public:
 
     void SetBackingSamples(VideoCore::Image* image, u32 num_samples, bool copy_backing = true);
 
+    /// `whole` (a shader reading an arena through the page table): only for the barriers, the
+    /// caller notes what it can read (NoteRead).
     void AccessBuffer(const VideoCore::Buffer* handle, u64 offset, u64 size,
-                      vk::PipelineStageFlags2 src_stage, vk::AccessFlags2 src_access);
+                      vk::PipelineStageFlags2 src_stage, vk::AccessFlags2 src_access,
+                      bool whole = false);
+
+    /// gow3 23 Dec 2026: compute recorded ahead of the submission's other commands
+    /// (GOW3_COMPUTE_AHEAD=0: in order, as before). The Last of Us skins and simulates cloth for
+    /// the next frame on the PS4's asynchronous compute queue, in parallel with this frame's
+    /// draws. In order on the one graphics queue, ~70 of those jobs a frame each ended the render
+    /// pass and waited for the GPU to go idle, twice, and ran alone: ~7 of 34 ms at 1440p on a
+    /// GTX 1050 Ti. Between BeginAhead and EndAhead commands go to the submission's command
+    /// buffers that run before the main one (Lane), where such jobs run together. Only what no
+    /// command recorded in the main one touches may move: the caller names every guest range it
+    /// reads or writes before using it (AddAhead), and one that conflicts brings the rest of the
+    /// job back to the main command buffer.
+    struct GuestRange {
+        VAddr lo, hi;
+    };
+    bool BeginAhead();
+    /// `uploads`: the guest bytes a use of [address, address + size) uploads first. False: the job
+    /// is recorded in order from here on.
+    bool AddAhead(VAddr address, u64 size, bool written, std::span<const GuestRange> uploads);
+    [[nodiscard]] bool IsAhead() const;
+    void EndAhead();
+    /// Whether [address, address + size) was last written ahead, in this submission.
+    [[nodiscard]] bool WrittenAhead(VAddr address, u64 size);
+    /// A read by the main command buffer that AccessBuffer is not told about (vertices, indices).
+    void NoteRead(const VideoCore::Buffer* buffer, u64 offset, u64 size) {
+        if (ahead_enabled && buffer->is_guest_memory) {
+            NoteMainRead(buffer->CpuAddr() + offset, size);
+        }
+    }
+    static bool AheadEnabled();
 
     bool IsBufferAccessed(const VideoCore::Buffer* handle, u64 offset, u64 size,
                           bool check_read_access = false);
@@ -136,6 +168,41 @@ private:
     Scheduler& scheduler;
     std::unique_ptr<VideoCore::BlitHelper> blit_helper;
     StagingBufferPool staging_pool;
+    void SyncAheadTick();
+    void NoteMainRead(VAddr address, u64 size);
+    void AccessAhead(const AddressRange& range, vk::PipelineStageFlags2 stage, bool read, bool write,
+                     vk::AccessFlags2 write_access);
+    void PrintAheadStats();
+    const bool ahead_enabled = AheadEnabled();
+    u64 ahead_tick = 0; ///< the submission the lists below are about
+    std::vector<GuestRange> main_reads, main_writes;   ///< by the main command buffer
+    std::vector<GuestRange> ahead_reads, ahead_writes; ///< by the jobs ahead of it
+    std::vector<GuestRange> ahead_results; ///< copied by the results lane, after all of the jobs
+    std::vector<GuestRange> late_pages;    ///< marked in ahead_pages after a read of them
+    std::vector<GuestRange> job_reads, job_writes;     ///< by the job being recorded
+    /// 16 KiB pages of guest memory a job ahead ever used: main_reads has the reads of these.
+    std::vector<u64> ahead_pages;
+    /// The pages the main command buffer read, modulo 2 GiB of addresses: what is known of the
+    /// others.
+    std::array<u64, 2048> main_pages{};
+    /// The same, hashed, of what the main command buffer writes, of what the lanes write or
+    /// upload and of all they use: the lists above are only searched where these are set.
+    std::array<u64, 2048> main_write_pages{}, ahead_write_pages{}, ahead_used_pages{};
+    u64 ahead_start = 0;        ///< the submission in which noting reads began
+    bool upload_in_order = false; ///< the job's uploads go between the jobs, not before them
+    std::vector<GuestRange> ahead_uploads; ///< before the jobs or between them
+    bool main_uses_ahead = false; ///< Scheduler::MainUsesAhead for this submission
+    void NoteMainUse(VAddr lo, VAddr hi, bool written);
+    std::array<GuestRange, 256> main_read_memo{};
+    struct AheadBarriers {
+        BarrierTracker tracker;
+        vk::MemoryBarrier2 barrier{};
+    };
+    std::array<AheadBarriers, 3> ahead_barriers; ///< by lane, but the main one
+    enum AheadCount : u32 {
+        Moved, LatePages, ReadsMainWrite, WritesMainRead, WritesResult, UploadConflict, NumAheadCounts
+    };
+    std::array<u64, NumAheadCounts> ahead_counts{};
     BarrierTracker barrier_tracker;
     VideoCore::Image::Barriers image_barriers;
     vk::MemoryBarrier2 memory_barrier{};

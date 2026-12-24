@@ -109,9 +109,18 @@ public:
     /// The queue families buffers are shared between (concurrent sharing): the graphics family
     /// and the copy queue's, when they differ; empty otherwise (exclusive).
     std::span<const u32> BufferQueueFamilies() const {
-        return copy_queue_family_index != queue_family_index
-                   ? std::span<const u32>{buffer_queue_families}
-                   : std::span<const u32>{};
+        return buffer_queue_families.size() > 1 ? std::span<const u32>{buffer_queue_families}
+                                                : std::span<const u32>{};
+    }
+
+    /// gow3 23 Dec 2026: a queue of a family with compute and no graphics (GOW3_ASYNC_COMPUTE), or
+    /// null.
+    vk::Queue GetComputeQueue() const {
+        return compute_queue;
+    }
+
+    u32 GetComputeQueueFamilyIndex() const {
+        return compute_queue_family_index;
     }
 
     vk::Queue GetGraphicsQueue() const {
@@ -636,10 +645,12 @@ private:
     vk::Queue present_queue;
     vk::Queue graphics_queue;
     vk::Queue copy_queue;
+    vk::Queue compute_queue;
+    u32 compute_queue_family_index{0};
     vk::Queue sparse_queue;
     u32 sparse_queue_family_index{0};
     u32 copy_queue_family_index{0};
-    std::array<u32, 2> buffer_queue_families{};
+    std::vector<u32> buffer_queue_families; ///< empty: the graphics family only
     std::vector<vk::PhysicalDevice> physical_devices;
     std::vector<std::string> available_extensions;
     std::unordered_map<vk::Format, vk::FormatProperties3> format_properties;

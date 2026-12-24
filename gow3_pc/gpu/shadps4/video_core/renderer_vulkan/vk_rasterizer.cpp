@@ -1448,7 +1448,8 @@ struct DrawPacket {
     u8 is_indexed;
     u8 regs_reset;
     u16 num_blocks;
-    u32 num_stages;
+    u16 num_stages;
+    u16 async_queue; ///< a dispatch from an asynchronous compute queue
     u32 verify;
     std::array<AmdGpu::CbDbExtent, AmdGpu::NUM_COLOR_BUFFERS> cb_extent;
     AmdGpu::CbDbExtent db_extent;
@@ -2110,7 +2111,8 @@ void Rasterizer::PostDraw(const Pipeline* pipeline, const PreparedDraw* used_pre
     packet.is_indexed = is_indexed;
     packet.regs_reset = dirty.reset;
     packet.num_blocks = static_cast<u16>(num_blocks);
-    packet.num_stages = num_stages;
+    packet.num_stages = static_cast<u16>(num_stages);
+    packet.async_queue = cs && posting_async;
     packet.verify = verify;
     packet.cb_extent = liverpool->last_cb_extent;
     packet.db_extent = liverpool->last_db_extent;
@@ -2381,6 +2383,9 @@ void Rasterizer::RunDrawPacket(void* context, const u8* data, u32 size) {
         if (SkinTrace::On()) {
             g_skin_trace.Note('t', reinterpret_cast<u64>(task.task));
         }
+        if (task.task == &Skinning::RunTask) {
+            self.FlushPendingResults();
+        }
         g_wait_owner = reinterpret_cast<const void*>(task.task);
         const u64 task_start = StageBPhasesOn() ? __rdtsc() : 0;
         task.task(self, data + sizeof(TaskPacket));
@@ -2514,6 +2519,9 @@ void Rasterizer::RunDrawPacket(void* context, const u8* data, u32 size) {
         }
         g_skin_trace.Note(c);
     }
+    if (!cs) {
+        self.FlushPendingResults();
+    }
     if (packet.kind == PacketKind::Special) {
         // A draw FilterDraw handles (fast clear elimination, resolve, depth copy, skip).
         FrameCapture::Poll();
@@ -2525,7 +2533,9 @@ void Rasterizer::RunDrawPacket(void* context, const u8* data, u32 size) {
         if (indirect) {
             self.DispatchIndirectRecord(pipeline, indirect->args, indirect->stride);
         } else {
+            self.dispatch_async = packet.async_queue != 0;
             self.DispatchRecord(pipeline);
+            self.dispatch_async = false;
         }
         stage_cs = nullptr;
     } else if (indirect) {
@@ -2656,96 +2666,92 @@ bool Rasterizer::FilterDrawPasses() const {
     return !(mode == Mode::Disable && (depth_copy || stencil_copy));
 }
 
-void Rasterizer::MaybeSubmitEarly() {
+Rasterizer::EarlySubmit Rasterizer::EarlySubmitMode() const {
     // gow3 21 Nov 2026 (the Uncharted port's d30d224, from the Bloodborne port's 5571243 and
     // 453c6c5): a frame's work went to the GPU once, at its end, so the GPU began only after the
-    // whole frame was recorded. Now what is recorded goes at least every millisecond and 48
-    // draws. With the draw pipeline the submission is queued in order on the recording thread
-    // (as EndSubmission), so this thread does not wait for it. Off on AMD, where it was slower in
-    // the Bloodborne port (RX 9070 XT: 106 -> 90 FPS). GOW3_EARLY_SUBMIT=1 on, =force also on
-    // AMD, =0 off.
-    // gow3 5 Dec 2026: =idle sends what is recorded only when the GPU has finished everything
-    // it was given (GTX 1050 Ti: the timed parts gained ~1.3 FPS at the university and in
-    // Pittsburgh but lost ~3 FPS on the suburbs walk; the title menu left the GPU idle ~1.9 ms
-    // every second frame after the game's end of submission). The default since then, except on
-    // AMD (where the timed parts were slower): main menu 56.7 -> 58.3 FPS, university 34.3 ->
-    // 35.2, Pittsburgh 40.3 -> 41.5, the suburbs walk unchanged.
-    enum class EarlyMode { Off, Timed, Idle };
-    static const EarlyMode mode = [this] {
+    // whole frame was recorded. GOW3_EARLY_SUBMIT=1: at least every millisecond and 48 draws
+    // (=force also on AMD, where it was slower in the Bloodborne port, RX 9070 XT: 106 -> 90
+    // FPS), =0 off.
+    // gow3 5 Dec 2026: the timed parts gained ~1.3 FPS at the university and in Pittsburgh (GTX
+    // 1050 Ti) but lost ~3 FPS on the suburbs walk, so the default, except on AMD, became to send
+    // what is recorded when the GPU has finished everything it was given: main menu 56.7 -> 58.3
+    // FPS, university 34.3 -> 35.2, Pittsburgh 40.3 -> 41.5, the suburbs walk unchanged.
+    // gow3 23 Dec 2026: by then the GPU was idle already, and it stayed so until the draw
+    // recording thread had reached the submission the GPU command thread queued. Now the recording
+    // thread decides (SubmitWhileRecording), and sends the next part while the GPU works on the
+    // last one: university at 1080p 43.1 -> 44.8 FPS (44.4 waiting for the GPU to run dry).
+    static const EarlySubmit mode = [this] {
         const char* env = std::getenv("GOW3_EARLY_SUBMIT");
         const bool amd = instance.GetVendorID() == 0x1002;
-        if ((env && std::strcmp(env, "idle") == 0) || (!env && !amd)) {
-            std::printf("Early submit: what is recorded goes to the GPU when it has run out of "
-                        "work (at least 48 draws and 1 ms apart; GOW3_EARLY_SUBMIT=0 off)\n");
-            return EarlyMode::Idle;
+        if (env ? std::strcmp(env, "ahead") == 0 || std::strcmp(env, "idle") == 0 : !amd) {
+            std::printf("Early submit: the GPU always has the next part of the frame to go on with "
+                        "(at least 48 draws and 1 ms apart; GOW3_EARLY_SUBMIT=0 off)\n");
+            return EarlySubmit::Ahead;
         }
         if (!env || (env[0] != '1' && std::strcmp(env, "force") != 0)) {
-            return EarlyMode::Off;
+            return EarlySubmit::Off;
         }
         if (amd && std::strcmp(env, "force") != 0) {
             std::printf("Early submit: off on AMD (slower there; GOW3_EARLY_SUBMIT=force turns it "
                         "on)\n");
-            return EarlyMode::Off;
+            return EarlySubmit::Off;
         }
         std::printf("Early submit: the frame goes to the GPU in parts (every 1 ms and 48 draws)\n");
-        return EarlyMode::Timed;
+        return EarlySubmit::Timed;
     }();
-    if (mode == EarlyMode::Off) {
-        return;
-    }
-    if (mode == EarlyMode::Idle) {
-        // Draws recorded since the last submission of any kind (the tick moves when the
-        // recording thread submits), and a look at the GPU at most every 100 us: reading the
-        // timeline semaphore is a driver call. Parts as large as the timed mode's: with 16 draws
-        // the GPU ran dry ~400-600 times a second at the university and in Pittsburgh, and the
-        // many small submissions cost what they gained.
-        constexpr u32 MinIdleDraws = 48;
-        constexpr auto MinTime = std::chrono::microseconds(1000);
-        constexpr auto CheckEvery = std::chrono::microseconds(100);
-        const u64 tick = scheduler.CurrentTick();
-        if (tick != early_counted_tick) {
-            early_counted_tick = tick;
-            draws_since_submit = 0;
-        }
-        if (++draws_since_submit < MinIdleDraws) {
-            return;
-        }
-        const auto now = std::chrono::steady_clock::now();
-        if (now - early_last_check < CheckEvery) {
-            return;
-        }
-        if (now - last_early_submit < MinTime) {
-            return;
-        }
-        early_last_check = now;
-        if (!scheduler.IsFree(tick - 1)) {
-            return;
-        }
-        draws_since_submit = 0;
-        last_early_submit = now;
-        early_submits.fetch_add(1, std::memory_order_relaxed);
-        const u8 unused = 0;
-        RunInOrder([](Rasterizer& rasterizer, const u8*) { rasterizer.Flush(); }, &unused,
-                   sizeof(unused));
-        return;
-    }
-    // At least a millisecond of recording and a few draws per part: each submission costs a
-    // queue submit, so many small ones would cost more than the GPU gains.
-    constexpr u32 MinDraws = 48;
-    constexpr auto MinTime = std::chrono::microseconds(1000);
-    if (++draws_since_submit < MinDraws) {
+    return mode;
+}
+
+namespace {
+// Each submission costs a queue submit: many small ones cost more than the GPU gains.
+constexpr u32 EarlySubmitDraws = 48;
+constexpr auto EarlySubmitTime = std::chrono::microseconds(1000);
+} // namespace
+
+void Rasterizer::MaybeSubmitEarly() {
+    if (EarlySubmitMode() != EarlySubmit::Timed || ++draws_since_submit < EarlySubmitDraws) {
         return;
     }
     const auto now = std::chrono::steady_clock::now();
-    if (now - last_early_submit < MinTime) {
+    if (now - last_early_submit < EarlySubmitTime) {
         return;
     }
     draws_since_submit = 0;
     last_early_submit = now;
     early_submits.fetch_add(1, std::memory_order_relaxed);
+    // With the draw pipeline the submission is queued in order on the recording thread (as
+    // EndSubmission), so this thread does not wait for it.
     const u8 unused = 0;
     RunInOrder([](Rasterizer& rasterizer, const u8*) { rasterizer.Flush(); }, &unused,
                sizeof(unused));
+}
+
+void Rasterizer::SubmitWhileRecording() {
+    if (EarlySubmitMode() != EarlySubmit::Ahead) {
+        return;
+    }
+    // Draws since the last submission of any kind.
+    const u64 tick = scheduler.CurrentTick();
+    if (tick != recorded.tick) {
+        recorded.tick = tick;
+        recorded.draws = 0;
+    }
+    if (++recorded.draws < EarlySubmitDraws) {
+        return;
+    }
+    // (A look at the GPU's progress is a driver call.)
+    const auto now = std::chrono::steady_clock::now();
+    if (now - recorded.checked < std::chrono::microseconds(50) ||
+        now - recorded.submitted < EarlySubmitTime) {
+        return;
+    }
+    recorded.checked = now;
+    if (tick < 3 || !scheduler.IsFree(tick - 2)) {
+        return; // more than one submission left to do
+    }
+    recorded.submitted = now;
+    early_submits.fetch_add(1, std::memory_order_relaxed);
+    Flush();
 }
 
 void Rasterizer::Draw(bool is_indexed, u32 index_offset, const PreparedDraw* prepared) {
@@ -2979,6 +2985,7 @@ void Rasterizer::OnFrameCompute(const Shader::Info& cs) {
 
 void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw* used_prepared,
                             bool is_indexed, u32 index_offset) {
+    SubmitWhileRecording();
     const auto* fragment=pipeline->GetStages()[u32(Shader::SwStage::Fragment)];
     if (SkippedShader(pipeline->GetStage(Shader::SwStage::Vertex).pgm_hash,
                       fragment ? fragment->pgm_hash : 0,
@@ -3520,6 +3527,7 @@ void Rasterizer::DrawIndirect(bool is_indexed, VAddr arg_address, u32 offset, u3
 
 void Rasterizer::DrawIndirectRecord(const GraphicsPipeline* pipeline, bool is_indexed,
                                     const IndirectDraw& indirect) {
+    SubmitWhileRecording();
     if (DrawPipe::OnStageB()) {
         FrameCapture::Poll();
         scheduler.PopPendingOperations();
@@ -3807,8 +3815,11 @@ void Rasterizer::NoteTracedDispatch(u64 hash, u32 x, u32 y, u32 z) {
     }
 }
 
-void Rasterizer::DispatchDirect() {
+void Rasterizer::DispatchDirect(bool async_queue) {
     RENDERER_TRACE;
+    if (async_queue) {
+        NoteAsyncWork();
+    }
     Gow3Stats::dispatches.fetch_add(1, std::memory_order_relaxed);
     // gow3: like draws, handed to the draw recording thread after the pipeline selection.
     const bool pipelined = UseDrawPipe() && !Gow3Toggle::Disabled(Gow3Toggle::PipelinedDispatch);
@@ -3821,10 +3832,14 @@ void Rasterizer::DispatchDirect() {
     }
     NdgiParityRegistry(pipeline);
     if (pipelined) {
+        posting_async = async_queue;
         PostDraw(pipeline, nullptr, false, 0, &CsRegs());
+        posting_async = false;
         return;
     }
+    dispatch_async = async_queue;
     DispatchRecord(pipeline);
+    dispatch_async = false;
 }
 
 // gow3 24 Nov 2026 diagnostics (GOW3_ASC_STATS=1): compute dispatches per shader and queue (the
@@ -3858,6 +3873,37 @@ void Rasterizer::NoteDispatchOrigin(u64 pgm_hash, bool asc) {
                 text.c_str());
     std::fflush(stdout);
     counts.clear();
+}
+
+void Rasterizer::BeginDispatchAhead(const Shader::Info& cs) {
+    bool buffers_only = cs.images.empty() && !cs.uses_dma;
+    for (const auto& desc : cs.buffers) {
+        // (The flattened user data goes through the stream buffer.)
+        buffers_only &= !desc.IsSpecial() || desc.buffer_type == Shader::BufferType::Flatbuf;
+    }
+    if (!buffers_only) {
+        scheduler.SetLane(Lane::Main);
+        return;
+    }
+    for (const auto& desc : cs.buffers) {
+        if (desc.IsSpecial()) {
+            continue;
+        }
+        const auto sharp = desc.GetSharp(cs);
+        if (!sharp.base_address || sharp.GetSize() == 0) {
+            continue;
+        }
+        const u64 size = memory->ClampRangeSize(sharp.base_address, sharp.GetSize());
+        // Not what is an image too (copies of the depth buffer, clears): the texture cache's
+        // transfers belong with the draws.
+        if (texture_cache.HasImageInRegion(sharp.base_address, size)) {
+            scheduler.SetLane(Lane::Main);
+            return;
+        }
+        if (!buffer_cache.AddAhead(sharp.base_address, size, desc.is_written)) {
+            return;
+        }
+    }
 }
 
 void Rasterizer::DispatchRecord(const ComputePipeline* pipeline) {
@@ -3965,6 +4011,18 @@ void Rasterizer::DispatchRecord(const ComputePipeline* pipeline) {
         if (cap && runtime.BarrierTrackerSize() > cap) {
             runtime.FlushBarriers();
         }
+    }
+    struct EndAhead {
+        Runtime& runtime;
+        bool ahead;
+        ~EndAhead() {
+            if (ahead) {
+                runtime.EndAhead();
+            }
+        }
+    } const end_ahead{runtime, dispatch_async && runtime.BeginAhead()};
+    if (end_ahead.ahead) {
+        BeginDispatchAhead(cs);
     }
     bool resources_bound;
     {
@@ -4139,6 +4197,7 @@ void Rasterizer::DispatchIndirectRecord(const ComputePipeline* pipeline, VAddr a
 
     const auto [buffer, base] = buffer_cache.ObtainBuffer(address + offset, size, false);
     needs_barrier |= runtime.IsBufferAccessed(buffer, base, size);
+    runtime.NoteRead(buffer, base, size);
 
     if (needs_barrier) {
         runtime.FlushBarriers();
@@ -4208,8 +4267,29 @@ void Rasterizer::DispatchIndirectRecord(const ComputePipeline* pipeline, VAddr a
     scheduler.KickRecording();
 }
 
+void Rasterizer::FlushResults() {
+    if (buffer_cache.ReadBackAhead()) {
+        results_flush_tick = scheduler.CurrentTick();
+    } else {
+        Flush();
+    }
+}
+
+void Rasterizer::PostResultsFlush(bool now) {
+    if (!async_work_posted || !Runtime::AheadEnabled() ||
+        (!now &&
+         std::chrono::steady_clock::now() - async_work_time < std::chrono::microseconds{50})) {
+        return;
+    }
+    async_work_posted = false;
+    const u8 unused = 0;
+    RunInOrder([](Rasterizer& rasterizer, const u8*) { rasterizer.FlushPendingResults(); }, &unused,
+               sizeof(unused));
+}
+
 u64 Rasterizer::Flush() {
     DrainDrawPipe();
+    results_flush_tick = 0;
     flush_count.fetch_add(1, std::memory_order_relaxed);
     const u64 current_tick = scheduler.CurrentTick();
     SubmitInfo info{};
@@ -4447,6 +4527,7 @@ void Rasterizer::SyncDmaMemory(const Shader::Info* stage) {
         for (const VAddr base : bases) {
             if (IsMapped(base, window)) {
                 const auto [buffer, offset] = buffer_cache.ObtainBuffer(base, static_cast<u32>(window), false);
+                runtime.NoteRead(buffer, offset, window);
                 if (std::ranges::find(dma_read_arenas, buffer) == dma_read_arenas.end()) {
                     dma_read_arenas.push_back(buffer);
                 }
@@ -5921,6 +6002,7 @@ void Rasterizer::ResolveVertexBuffers(const GraphicsPipeline* pipeline,
         std::tie(range.buffer, range.offset) =
             buffer_cache.ObtainBuffer(range.base_address, size, false);
         needs_barrier |= runtime.IsBufferAccessed(range.buffer, range.offset, size);
+        runtime.NoteRead(range.buffer, range.offset, size);
     }
 
     // Bind vertex buffers
@@ -5979,6 +6061,7 @@ void Rasterizer::ResolveIndexBuffer(u32 index_offset) {
     const auto [buffer, offset] =
         buffer_cache.ObtainBuffer(index_address, index_buffer_size, false);
     needs_barrier |= runtime.IsBufferAccessed(buffer, offset, index_buffer_size);
+    runtime.NoteRead(buffer, offset, index_buffer_size);
     index_bind = {buffer->Handle(), offset, index_type};
 }
 
@@ -6021,7 +6104,7 @@ void Rasterizer::ResetBindings(bool is_compute) {
         runtime.AccessBuffer(arena, 0, arena->SizeBytes(),
                              is_compute ? vk::PipelineStageFlagBits2::eComputeShader
                                         : vk::PipelineStageFlagBits2::eAllGraphics,
-                             vk::AccessFlagBits2::eShaderRead);
+                             vk::AccessFlagBits2::eShaderRead, true);
     }
     dma_read_arenas.clear();
     bound_images.clear();

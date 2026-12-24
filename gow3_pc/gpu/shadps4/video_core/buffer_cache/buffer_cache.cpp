@@ -2554,6 +2554,7 @@ void BufferCache::RecycleSnapshot(SnapshotBytes& bytes) {
 void BufferCache::DownloadRangesAsync(std::span<const std::pair<VAddr, u64>> ranges, bool protect,
                                       bool yield_to_cpu, bool never_protect, bool gates_fences) {
     last_readback_tick = scheduler.CurrentTick();
+    read_back_ahead = false;
     PendingReadback readback;
     struct Copy {
         const Buffer* arena;
@@ -2627,6 +2628,13 @@ void BufferCache::DownloadRangesAsync(std::span<const std::pair<VAddr, u64>> ran
     const auto download = staging_pool.Request(total_size_bytes, VideoCore::MemoryType::HostCached,
                                                0, true);
     const ProfileCopy mark{scheduler, 0xB0F7'0002ull, "buffer readback (async)"};
+    // gow3 23 Dec 2026: results of jobs ahead are copied right after them (Runtime::BeginAhead).
+    read_back_ahead = std::ranges::all_of(pending, [&](const Copy& copy) {
+        return runtime.WrittenAhead(copy.address, copy.size);
+    });
+    if (read_back_ahead) {
+        scheduler.SetLane(Vulkan::Lane::Results);
+    }
     for (size_t i = 0; i < pending.size();) {
         boost::container::small_vector<vk::BufferCopy, 16> copies;
         const Buffer* arena = pending[i].arena;
@@ -2639,6 +2647,7 @@ void BufferCache::DownloadRangesAsync(std::span<const std::pair<VAddr, u64>> ran
         }
         runtime.CopyBuffer(arena, download.buffer, copies);
     }
+    scheduler.SetLane(Vulkan::Lane::Main);
     if (never_protect) {
         readback.open = true;
         for (const auto& [address, size] : readback.pieces) {
@@ -5607,9 +5616,10 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
         if (!first_arena) {
             const u64 base_block = Common::AlignDownPow2<u64>(first_block, blocks_per_arena_page);
             const u64 num_pages = last_page - first_page + 1;
-            const auto* new_arena =
+            auto* new_arena =
                 &arenas.emplace_back(instance, base_block << block_shift,
                                      num_pages << arena_page_bits, MemoryType::Sparse);
+            new_arena->is_guest_memory = true;
             address_space[first_page] = new_arena;
             address_space[last_page] = new_arena;
         }
@@ -5626,6 +5636,7 @@ const Buffer* BufferCache::GetArena(u64 first_block, u64 last_block) {
     const u64 total_size = first_size + last_size;
     const u64 end_block = (first_addr + total_size) >> block_shift;
     auto* new_arena = &arenas.emplace_back(instance, first_addr, total_size, MemoryType::Sparse);
+    new_arena->is_guest_memory = true;
     auto* bind = BindsForArena(new_arena);
     resident_ranges.ForEachInRange(base_block, end_block, [&](const Backing& backing) {
         const u64 start = std::max(base_block, backing.start);
@@ -6156,6 +6167,74 @@ void BufferCache::ReclaimArenaMemory() {
                     emergency ? " (video memory short)" : "");
         std::fflush(stdout);
     }
+}
+
+u64 BufferCache::StageInput(VAddr address, u64 size, std::vector<vk::BufferCopy>& copies) {
+    if (!memory_tracker->IsRegionCpuModified(address, size)) {
+        return 0;
+    }
+    bool gpu_written = false;
+    gpu_modified_ranges.ForEachInRange(address, size, [&](VAddr, VAddr) { gpu_written = true; });
+    if (gpu_written) {
+        return 0;
+    }
+    if (!input_buffer) {
+        input_buffer =
+            std::make_unique<StreamBuffer>(instance, scheduler, MemoryType::DeviceLocal, 32_MB);
+    }
+    const u64 base = input_buffer->DeviceAddressOrZero();
+    const u64 bytes = Common::AlignUp<u64>(size, 16);
+    const auto at = base ? input_buffer->Reserve(bytes, 16) : std::nullopt;
+    if (!at) {
+        return 0;
+    }
+    const auto [data, offset] = stream_buffer.Map(bytes, 16);
+    if (!memory->TryReadBacking(address, data, size)) {
+        memory->CopySparseMemory(address, data, size);
+    }
+    stream_buffer.Commit();
+    if (!copies.empty() && copies.back().srcOffset + copies.back().size == offset &&
+        copies.back().dstOffset + copies.back().size == *at) {
+        copies.back().size += bytes;
+    } else {
+        copies.push_back({.srcOffset = offset, .dstOffset = *at, .size = bytes});
+    }
+    return base + *at;
+}
+
+const Buffer& BufferCache::CopyInputs(std::span<const vk::BufferCopy> copies) {
+    runtime.CopyBuffer(&stream_buffer, input_buffer.get(), copies);
+    return *input_buffer;
+}
+
+bool BufferCache::AddAhead(VAddr address, u64 size, bool written) {
+    boost::container::small_vector<Vulkan::Runtime::GuestRange, 8> uploads;
+    if (size && memory_tracker->IsRegionCpuModified(address, size)) {
+        for (VAddr page = Common::AlignDown(address, 4096); page < address + size; page += 4096) {
+            if (!memory_tracker->IsRegionCpuModified(page, 4096)) {
+                continue;
+            }
+            const auto upload = [&](VAddr lo, VAddr hi) {
+                if (!uploads.empty() && uploads.back().hi == lo) {
+                    uploads.back().hi = hi;
+                } else {
+                    uploads.push_back({lo, hi});
+                }
+            };
+            // The bytes the GPU wrote stay (ForEachLazyUploadPiece).
+            VAddr at = page;
+            gpu_modified_ranges.ForEachInRange(page, 4096, [&](VAddr lo, VAddr hi) {
+                if (lo > at) {
+                    upload(at, lo);
+                }
+                at = std::max(at, hi);
+            });
+            if (at < page + 4096) {
+                upload(at, page + 4096);
+            }
+        }
+    }
+    return runtime.AddAhead(address, size, written, uploads);
 }
 
 bool BufferCache::SynchronizeMemory(const Buffer* arena, VAddr device_addr, u32 size,

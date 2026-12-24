@@ -52,6 +52,7 @@ protected:
 class CommandPool final : public ResourcePool {
 public:
     explicit CommandPool(const Instance& instance, Semaphore* work_semaphore);
+    CommandPool(const Instance& instance, Semaphore* work_semaphore, u32 queue_family_index);
     ~CommandPool() override;
 
     void Allocate(std::size_t begin, std::size_t end) override;

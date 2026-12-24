@@ -130,6 +130,8 @@ struct Buffer {
     size_t size_bytes = 0;
     std::span<u8> mapped_data{};
     bool is_coherent{};
+    /// gow3: guest memory (BufferCache's arenas): cpu_addr + offset is a guest address.
+    bool is_guest_memory{};
     MemoryType mem_type{MemoryType::DeviceLocal};
     UniqueBuffer buffer;
 };

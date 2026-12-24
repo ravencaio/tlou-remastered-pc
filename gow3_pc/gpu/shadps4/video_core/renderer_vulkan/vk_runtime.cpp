@@ -157,6 +157,13 @@ void Runtime::TickFrame() {
 
 void Runtime::CopyBuffer(const VideoCore::Buffer* src, const VideoCore::Buffer* dst,
                          std::span<const vk::BufferCopy> copies) {
+    if (scheduler.CurrentLane() == Lane::Compute && !src->is_guest_memory && !upload_in_order) {
+        // An upload for a job recorded ahead: before all of them.
+        scheduler.SetLane(Lane::Uploads);
+        CopyBuffer(src, dst, copies);
+        scheduler.SetLane(Lane::Compute);
+        return;
+    }
     scheduler.EndRendering();
 
     // gow3: many regions (HLE copy shaders) are tracked as one bounding range per buffer:
@@ -1113,6 +1120,12 @@ bool Runtime::IsBufferAccessed(const VideoCore::Buffer* handle, u64 offset, u64 
         .range_start = offset,
         .range_end = offset + size - 1,
     };
+    if (const Lane at = scheduler.CurrentLane(); at != Lane::Main) [[unlikely]] {
+        SyncAheadTick();
+        auto& tracker = ahead_barriers[static_cast<u32>(at) - 1].tracker;
+        return tracker.FindRange(range, Access::Write) ||
+               (check_read_access && tracker.FindRange(range, Access::Read));
+    }
     bool has_access = barrier_tracker.FindRange(range, Access::Write);
     if (check_read_access && !has_access) {
         has_access |= barrier_tracker.FindRange(range, Access::Read);
@@ -1120,8 +1133,270 @@ bool Runtime::IsBufferAccessed(const VideoCore::Buffer* handle, u64 offset, u64 
     return has_access;
 }
 
+bool Runtime::AheadEnabled() {
+    static const bool enabled = [] {
+        const char* env = std::getenv("GOW3_COMPUTE_AHEAD");
+        const bool on = !(env && env[0] == '0');
+        std::printf("Compute ahead: %s\n",
+                    on ? "asynchronous compute runs together before each submission's draws "
+                         "(GOW3_COMPUTE_AHEAD=0: in order)"
+                       : "off (GOW3_COMPUTE_AHEAD=0)");
+        return on;
+    }();
+    return enabled;
+}
+
+namespace {
+constexpr u32 AheadPageBits = 14;
+constexpr u32 AheadAddressBits = 40;
+
+bool Overlaps(const std::vector<Runtime::GuestRange>& list, VAddr lo, VAddr hi) {
+    for (const auto& range : list) {
+        if (range.lo < hi && lo < range.hi) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Calls func(word, bits) for the words of a page bitmap that [lo, hi) covers.
+template <typename Func>
+void ForEachPageWord(VAddr lo, VAddr hi, Func&& func) {
+    const u64 first = lo >> AheadPageBits, last = (hi - 1) >> AheadPageBits;
+    for (u64 word = first >> 6; word <= last >> 6; ++word) {
+        u64 bits = ~u64{0};
+        if (word == first >> 6) {
+            bits &= ~u64{0} << (first & 63);
+        }
+        if (word == last >> 6) {
+            bits &= ~u64{0} >> (63 - (last & 63));
+        }
+        func(word, bits);
+    }
+}
+} // namespace
+
+void Runtime::SyncAheadTick() {
+    const u64 tick = scheduler.CurrentTick();
+    if (tick == ahead_tick) {
+        return;
+    }
+    ahead_tick = tick;
+    main_reads.clear();
+    main_writes.clear();
+    ahead_reads.clear();
+    ahead_writes.clear();
+    ahead_results.clear();
+    ahead_uploads.clear();
+    main_uses_ahead = false;
+    late_pages.clear();
+    main_pages.fill(0);
+    main_write_pages.fill(0);
+    ahead_write_pages.fill(0);
+    ahead_used_pages.fill(0);
+    job_reads.clear();
+    job_writes.clear();
+    main_read_memo.fill({});
+    for (auto& lane : ahead_barriers) {
+        lane.tracker.Clear();
+        lane.barrier = {};
+    }
+}
+
+void Runtime::NoteMainUse(VAddr lo, VAddr hi, bool written) {
+    if (!main_uses_ahead && (Overlaps(ahead_writes, lo, hi) || Overlaps(ahead_uploads, lo, hi) ||
+                             (written && Overlaps(ahead_reads, lo, hi)))) {
+        main_uses_ahead = true;
+        scheduler.MainUsesAhead();
+    }
+}
+
+void Runtime::NoteMainRead(VAddr address, u64 size) {
+    if (size == 0 || ahead_pages.empty() || (address + size) >> AheadAddressBits) {
+        return;
+    }
+    SyncAheadTick();
+    const VAddr end = address + size;
+    // Draws one after another read the same buffers. (A lane that writes there after this read
+    // finds it in main_reads, or its page in main_pages.)
+    auto& memo = main_read_memo[((address >> 4) * 0x9E3779B97F4A7C15ull) >> 56];
+    if (memo.lo == address && memo.hi >= end) {
+        return;
+    }
+    memo = {address, end};
+    bool shared = false, written = false;
+    ForEachPageWord(address, end, [&](u64 word, u64 bits) {
+        main_pages[word % main_pages.size()] |= bits;
+        shared |= (ahead_pages[word] & bits) != 0;
+        written |= (ahead_write_pages[word % ahead_write_pages.size()] & bits) != 0;
+    });
+    if (!shared) {
+        return;
+    }
+    main_reads.push_back(memo);
+    if (written) {
+        NoteMainUse(address, end, false);
+    }
+}
+
+bool Runtime::BeginAhead() {
+    if (!ahead_enabled) {
+        return false;
+    }
+    SyncAheadTick();
+    if (ahead_pages.empty()) {
+        ahead_pages.resize((u64{1} << (AheadAddressBits - AheadPageBits)) / 64);
+        ahead_start = ahead_tick;
+    }
+    if (ahead_tick == ahead_start) {
+        return false;
+    }
+    upload_in_order = false;
+    job_reads.clear();
+    job_writes.clear();
+    scheduler.SetLane(Lane::Compute);
+    return true;
+}
+
+bool Runtime::IsAhead() const {
+    return scheduler.CurrentLane() == Lane::Compute;
+}
+
+bool Runtime::AddAhead(VAddr address, u64 size, bool written, std::span<const GuestRange> uploads) {
+    SyncAheadTick();
+    const VAddr end = address + size;
+    const auto refuse = [&](AheadCount why) {
+        ++ahead_counts[why];
+        scheduler.SetLane(Lane::Main);
+        return false;
+    };
+    if (size == 0 || end >> AheadAddressBits) {
+        return size == 0 || refuse(LatePages);
+    }
+    // Which bytes of a page the main command buffer reads is only known from here on (uploads are
+    // of whole 4 KiB pages, inside the same 16 KiB).
+    bool late = false, main_wrote = false, main_read = false, used = false;
+    const bool writes = written || !uploads.empty();
+    ForEachPageWord(address, end, [&](u64 word, u64 bits) {
+        const u64 at = word % main_pages.size();
+        late |= (main_pages[at] & bits & ~ahead_pages[word]) != 0;
+        main_wrote |= (main_write_pages[at] & bits) != 0;
+        main_read |= (main_pages[at] & bits) != 0;
+        used |= (ahead_used_pages[at] & bits) != 0;
+        ahead_pages[word] |= bits;
+        ahead_used_pages[at] |= bits;
+        if (writes) {
+            ahead_write_pages[at] |= bits;
+        }
+    });
+    if (late) {
+        constexpr u64 mask = (u64{1} << AheadPageBits) - 1;
+        late_pages.push_back({address & ~mask, (end + mask) & ~mask});
+    }
+    if (Overlaps(late_pages, address, end)) {
+        return refuse(LatePages);
+    }
+    if (main_wrote && Overlaps(main_writes, address, end)) {
+        return refuse(ReadsMainWrite);
+    }
+    if (written && main_read && Overlaps(main_reads, address, end)) {
+        return refuse(WritesMainRead);
+    }
+    // The results lane runs after every job: it must copy what the earlier one wrote.
+    if (written && Overlaps(ahead_results, address, end)) {
+        return refuse(WritesResult);
+    }
+    for (const auto& [lo, hi] : uploads) {
+        if ((main_wrote && Overlaps(main_writes, lo, hi)) ||
+            (main_read && Overlaps(main_reads, lo, hi)) || Overlaps(ahead_results, lo, hi)) {
+            return refuse(UploadConflict);
+        }
+        upload_in_order = upload_in_order || (used && (Overlaps(ahead_writes, lo, hi) ||
+                                                       Overlaps(ahead_reads, lo, hi)));
+    }
+    ahead_uploads.insert(ahead_uploads.end(), uploads.begin(), uploads.end());
+    if (upload_in_order) {
+        // (A later job's upload of these bytes comes after this one.)
+        job_writes.insert(job_writes.end(), uploads.begin(), uploads.end());
+    }
+    (written ? job_writes : job_reads).push_back({address, end});
+    return true;
+}
+
+void Runtime::EndAhead() {
+    // (Of a job that came back to the main command buffer, its first uploads are ahead.)
+    SyncAheadTick();
+    ahead_reads.insert(ahead_reads.end(), job_reads.begin(), job_reads.end());
+    ahead_writes.insert(ahead_writes.end(), job_writes.begin(), job_writes.end());
+    if (IsAhead()) {
+        ++ahead_counts[Moved];
+        scheduler.SetLane(Lane::Main);
+    }
+    PrintAheadStats();
+}
+
+bool Runtime::WrittenAhead(VAddr address, u64 size) {
+    if (!ahead_enabled) {
+        return false;
+    }
+    SyncAheadTick();
+    const VAddr end = address + size;
+    return std::ranges::any_of(ahead_writes,
+                               [&](const GuestRange& range) {
+                                   return range.lo <= address && end <= range.hi;
+                               }) &&
+           !Overlaps(main_writes, address, end);
+}
+
+void Runtime::PrintAheadStats() {
+    static const bool stats = [] {
+        const char* env = std::getenv("GOW3_AHEAD_STATS");
+        return env && env[0] == '1';
+    }();
+    if (!stats) {
+        return;
+    }
+    static auto last = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last < std::chrono::seconds{5}) {
+        return;
+    }
+    last = now;
+    std::printf("Compute ahead (5 s): %llu jobs ahead; in order: %llu on memory the submission may "
+                "have read, %llu read what it wrote, %llu write what it reads, %llu write a result "
+                "on its way back, %llu upload over what is in use\n",
+                (unsigned long long)ahead_counts[Moved], (unsigned long long)ahead_counts[LatePages],
+                (unsigned long long)ahead_counts[ReadsMainWrite],
+                (unsigned long long)ahead_counts[WritesMainRead],
+                (unsigned long long)ahead_counts[WritesResult],
+                (unsigned long long)ahead_counts[UploadConflict]);
+    if (const u64 count = scheduler.async_submits.exchange(0)) {
+        std::printf("Asynchronous compute (5 s): %llu submissions next to the draws, %llu before "
+                    "them, %llu after binding memory\n",
+                    (unsigned long long)(count - scheduler.async_waits.load()),
+                    (unsigned long long)scheduler.async_waits.exchange(0),
+                    (unsigned long long)scheduler.async_binds.exchange(0));
+    }
+    ahead_counts = {};
+}
+
+void Runtime::AccessAhead(const AddressRange& range, vk::PipelineStageFlags2 stage, bool read,
+                          bool write, vk::AccessFlags2 write_access) {
+    SyncAheadTick();
+    auto& lane = ahead_barriers[static_cast<u32>(scheduler.CurrentLane()) - 1];
+    if (write) {
+        lane.tracker.InsertRange(range, Access::Write);
+    }
+    if (read) {
+        lane.tracker.InsertRange(range, Access::Read);
+    }
+    lane.barrier.srcStageMask |= stage;
+    lane.barrier.srcAccessMask |= write_access;
+}
+
 void Runtime::AccessBuffer(const VideoCore::Buffer* handle, u64 offset, u64 size,
-                           vk::PipelineStageFlags2 src_stage, vk::AccessFlags2 src_access) {
+                           vk::PipelineStageFlags2 src_stage, vk::AccessFlags2 src_access,
+                           bool whole) {
     AddressRange range = {
         .resource = reinterpret_cast<u64>(handle),
         .range_start = offset,
@@ -1139,6 +1414,34 @@ void Runtime::AccessBuffer(const VideoCore::Buffer* handle, u64 offset, u64 size
         vk::AccessFlagBits2::eShaderWrite | vk::AccessFlagBits2::eColorAttachmentWrite |
         vk::AccessFlagBits2::eDepthStencilAttachmentWrite | vk::AccessFlagBits2::eTransferWrite |
         vk::AccessFlagBits2::eMemoryWrite | vk::AccessFlagBits2::eTransformFeedbackWriteEXT;
+
+    if (scheduler.CurrentLane() != Lane::Main) [[unlikely]] {
+        AccessAhead(range, src_stage, bool(src_access & READ_MASK), bool(src_access & WRITE_MASK),
+                    src_access & WRITE_MASK);
+        if (scheduler.CurrentLane() == Lane::Results && handle->is_guest_memory) {
+            const VAddr address = handle->CpuAddr() + offset;
+            ahead_results.push_back({address, address + size});
+        }
+        return;
+    }
+    if (whole && ahead_enabled && handle->is_guest_memory) {
+        // Reads through device addresses: they may be of anything the jobs wrote there.
+        SyncAheadTick();
+        NoteMainUse(handle->CpuAddr(), handle->CpuAddr() + handle->SizeBytes(), false);
+    }
+    if (ahead_enabled && handle->is_guest_memory && !whole) {
+        const VAddr address = handle->CpuAddr() + offset;
+        if (src_access & WRITE_MASK) {
+            SyncAheadTick();
+            main_writes.push_back({address, address + size});
+            ForEachPageWord(address, address + size, [&](u64 word, u64 bits) {
+                main_write_pages[word % main_write_pages.size()] |= bits;
+            });
+            NoteMainUse(address, address + size, true);
+        } else {
+            NoteMainRead(address, size);
+        }
+    }
 
     // gow3: reads are tracked at 4 KiB granularity. Constant data comes from ring allocations
     // at a new offset every draw; rounded, they land in ranges already present and the
@@ -1213,6 +1516,21 @@ void NoteBarrierStat(int kind, u64 bytes) {
 }
 
 void Runtime::FlushBarriers() {
+    if (const Lane at = scheduler.CurrentLane(); at != Lane::Main) [[unlikely]] {
+        auto& lane = ahead_barriers[static_cast<u32>(at) - 1];
+        if (lane.barrier.srcStageMask) {
+            lane.barrier.dstStageMask = vk::PipelineStageFlagBits2::eAllCommands;
+            lane.barrier.dstAccessMask =
+                vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite;
+            scheduler.Record([barrier = lane.barrier](vk::CommandBuffer cmdbuf) {
+                cmdbuf.pipelineBarrier2(
+                    vk::DependencyInfo{.memoryBarrierCount = 1, .pMemoryBarriers = &barrier});
+            });
+        }
+        lane.tracker.Clear();
+        lane.barrier = {};
+        return;
+    }
     BeforeImageAccess();
     vk::DependencyInfo dep_info{};
 

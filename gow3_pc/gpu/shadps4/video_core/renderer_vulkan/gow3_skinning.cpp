@@ -337,7 +337,8 @@ void Skinning::RunTask(Rasterizer& rasterizer, const u8* data) {
 }
 
 /// The device address of what a mesh reads. Meshes share bones, and a mesh is drawn many times.
-u64 Skinning::Resolve(const Range& range, u32& size) {
+/// `every_frame`: the CPU writes it for every frame (bones), unlike the mesh itself.
+u64 Skinning::Resolve(const Range& range, u32& size, bool every_frame) {
     if (!range.size) {
         size = 0;
         return 0;
@@ -349,6 +350,22 @@ u64 Skinning::Resolve(const Range& range, u32& size) {
         num_resolves.fetch_add(1, std::memory_order_relaxed);
         const u32 bytes = static_cast<u32>(
             Core::Memory::Instance()->ClampRangeSize(range.address, range.size));
+        if (runtime.IsAhead()) {
+            // A mesh is uploaded once and stays. One the CPU keeps writing, or whose pages it
+            // does, is read from a copy as bones are (its upload would make the draws wait).
+            const auto written_often = [&] {
+                auto& times = written_again[(key * 0x9E3779B97F4A7C15ull) >> 52];
+                return buffer_cache.IsRegionCpuModified(range.address, bytes) && ++times % 64 > 3;
+            };
+            if (bytes <= 64 * 1024 && (every_frame || written_often())) {
+                if (const u64 copy = buffer_cache.StageInput(range.address, bytes, input_copies)) {
+                    known = {range, resolve_serial, copy, bytes};
+                    size = bytes;
+                    return copy;
+                }
+            }
+            buffer_cache.AddAhead(range.address, bytes, false);
+        }
         const auto [buffer, offset] = buffer_cache.ObtainBuffer(range.address, bytes, false);
         const u64 base = buffer->DeviceAddressOrZero();
         known = {range, resolve_serial, base ? base + offset : 0, base ? bytes : 0};
@@ -356,8 +373,12 @@ u64 Skinning::Resolve(const Range& range, u32& size) {
         constexpr u64 Piece = 64 * 1024;
         const u64 lo = offset & ~(Piece - 1);
         const u64 hi = std::min<u64>((offset + bytes + Piece - 1) & ~(Piece - 1), buffer->SizeBytes());
-        if (reads.empty() || reads.back().buffer != buffer || reads.back().offset != lo ||
-            reads.back().size != hi - lo) {
+        // (A mesh's buffers and the next meshes' lie close together.)
+        const size_t recent = std::min<size_t>(reads.size(), 12);
+        if (std::none_of(reads.end() - recent, reads.end(), [&](const Access& read) {
+                return read.buffer == buffer && read.offset <= lo &&
+                       hi <= read.offset + read.size;
+            })) {
             reads.push_back({buffer, lo, hi - lo});
         }
     }
@@ -371,6 +392,7 @@ void Skinning::Run(const Batch& batch) {
     const u64 align = instance.StorageMinAlignment();
     u64 entries_offset = 0, groups_offset = 0;
     std::array<u32, NumKinds> first_group{};
+    bool ahead = false;
     for (u32 attempt = 0;; ++attempt) {
         // What is copied into the stream buffer stays there until this submission is done: one
         // that ends meanwhile (a full stream buffer) starts it over.
@@ -378,11 +400,17 @@ void Skinning::Run(const Batch& batch) {
         ++resolve_serial;
         reads.clear();
         writes.clear();
+        input_copies.clear();
         entries.clear();
         for (auto& list : groups) {
             list.clear();
         }
+        // Together with the other batches, before the draws this submission recorded so far.
+        ahead = !verify && runtime.BeginAhead();
         for (const auto& range : batch.results) {
+            if (runtime.IsAhead()) {
+                buffer_cache.AddAhead(range.address, range.size, true);
+            }
             const auto [buffer, offset] =
                 buffer_cache.ObtainBuffer(range.address, range.size, !verify);
             writes.push_back({buffer, offset, range.size});
@@ -408,7 +436,8 @@ void Skinning::Run(const Batch& batch) {
                 base ? base + writes[last].offset + (result.address - batch.results[last].address) : 0;
             entry.sizes[Result] = base ? result.size : 0;
             for (u32 slot = Headers; slot < NumSlots; ++slot) {
-                entry.pointers[slot] = Resolve(mesh.slots[slot], entry.sizes[slot]);
+                entry.pointers[slot] = Resolve(mesh.slots[slot], entry.sizes[slot],
+                                               slot >= Bones && slot <= OldSpace);
             }
             entry.strides = mesh.strides;
             entry.count = mesh.count;
@@ -424,6 +453,9 @@ void Skinning::Run(const Batch& batch) {
             all_groups.insert(all_groups.end(), groups[kind].begin(), groups[kind].end());
         }
         if (all_groups.empty()) {
+            if (ahead) {
+                runtime.EndAhead();
+            }
             return;
         }
         entries_offset = stream.Copy(entries.data(), entries.size() * sizeof(GpuEntry), align);
@@ -433,6 +465,13 @@ void Skinning::Run(const Batch& batch) {
         }
     }
 
+    if (!input_copies.empty()) {
+        const auto& inputs = buffer_cache.CopyInputs(input_copies);
+        for (const auto& copy : input_copies) {
+            reads.push_back({&inputs, copy.dstOffset, copy.size});
+            num_input_bytes.fetch_add(copy.size, std::memory_order_relaxed);
+        }
+    }
     bool hazard = false;
     for (const auto& access : writes) {
         hazard |= runtime.IsBufferAccessed(access.buffer, access.offset, access.size, !verify);
@@ -498,6 +537,9 @@ void Skinning::Run(const Batch& batch) {
                                     : vk::AccessFlagBits2::eShaderRead |
                                           vk::AccessFlagBits2::eShaderWrite);
     }
+    if (ahead) {
+        runtime.EndAhead();
+    }
     if (!verify) {
         for (const auto& range : batch.results) {
             rasterizer.NoteShaderWrite(range.address, range.size, 0x5B1BA7C4);
@@ -520,11 +562,13 @@ void Skinning::PrintStats() {
     }
     last = now;
     std::printf("Skinning (5 s): %llu batches, %llu meshes, %llu groups, %llu result ranges, %llu "
-                "buffers looked up; refused: shape %llu, descriptor %llu, format %llu, stride %llu, "
+                "buffers looked up, %llu KiB of bones; refused: shape %llu, descriptor %llu, "
+                "format %llu, stride %llu, "
                 "overlap %llu\n",
                 (unsigned long long)num_batches.exchange(0), (unsigned long long)num_meshes.exchange(0),
                 (unsigned long long)num_groups.exchange(0), (unsigned long long)num_ranges.exchange(0),
                 (unsigned long long)num_resolves.exchange(0),
+                (unsigned long long)num_input_bytes.exchange(0) / 1024,
                 (unsigned long long)refused[Shape].exchange(0),
                 (unsigned long long)refused[Descriptor].exchange(0),
                 (unsigned long long)refused[Format].exchange(0),

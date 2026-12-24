@@ -13,6 +13,7 @@
 #include <deque>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <source_location>
 #include <utility>
@@ -679,6 +680,11 @@ private:
     CommandBase* last{};
 };
 
+/// gow3 23 Dec 2026 (Runtime::BeginAhead): where Record() puts commands. The other lanes are command
+/// buffers of the same submission that run before the main one, one after another: uploads, the
+/// compute that reads them, copies of its results.
+enum class Lane : u32 { Main, Uploads, Compute, Results };
+
 class Scheduler {
 public:
     /// `threaded_recording`: Vulkan commands passed to Record() are recorded by a worker thread.
@@ -765,6 +771,17 @@ public:
     /// everything it uses (capture by value): it may run later on the recording thread.
     template <typename Func>
     void Record(Func&& func) {
+        if (lane != Lane::Main) [[unlikely]] {
+            RecordMain([this, at = lane, func = std::decay_t<Func>(std::forward<Func>(func))](
+                           vk::CommandBuffer) mutable { func(AheadCommandBuffer(at)); });
+        } else {
+            RecordMain(std::forward<Func>(func));
+        }
+    }
+
+    /// Record() whatever the lane: for commands of the submission itself.
+    template <typename Func>
+    void RecordMain(Func&& func) {
         ++record_serial;
         if (!recording_threaded || direct_mode) {
             func(current_cmdbuf);
@@ -783,6 +800,25 @@ public:
             ASSERT(pushed);
         }
     }
+
+    /// gow3 23 Dec 2026: the lane Record() uses from now on (the thread that records).
+    void SetLane(Lane to) noexcept {
+        if (lane != to) {
+            lane = to;
+            ++record_serial; // another command buffer: nothing is bound there
+        }
+    }
+    [[nodiscard]] Lane CurrentLane() const noexcept {
+        return lane;
+    }
+
+    /// The main command buffer uses what a lane before it wrote: then it does not run next to
+    /// them, but after them.
+    void MainUsesAhead() {
+        RecordMain([this](vk::CommandBuffer) { main_after_ahead = true; });
+    }
+    /// With lanes; of those, with MainUsesAhead; with memory to bind first.
+    std::atomic<u64> async_submits{0}, async_waits{0}, async_binds{0};
 
     /// gow3 20 Oct 2026: advances on every Record() and CommandBuffer() call and with every new
     /// command buffer. Two equal values: nothing was recorded in between, in the same command
@@ -989,6 +1025,15 @@ private:
 
     void RecorderThread(std::stop_token stoken);
 
+    /// The open command buffer of a lane before the main one, begun on first use (the thread that
+    /// records into the main one).
+    vk::CommandBuffer AheadCommandBuffer(Lane at);
+    /// Ends the lanes in use: what a submission executes, in order, `main` last.
+    u32 TakeCommandBuffers(vk::CommandBuffer main, std::array<vk::CommandBuffer, 4>& out);
+    /// Submits the lanes in use and `main` (submit_mutex held). The lanes go to a compute queue
+    /// next to it when the device has one (GOW3_ASYNC_COMPUTE).
+    vk::Result SubmitCommands(vk::CommandBuffer main, SubmitInfo& info, u64 signal_value);
+
     void SubmitExecution(SubmitInfo& info);
     /// gow3 28 Nov 2026 (GOW3_ASYNC_SUBMIT=0: off): the Vulkan recording thread ends, submits and
     /// replaces the command buffer when it reaches the submission in the recorded commands; the
@@ -1011,6 +1056,12 @@ private:
     DynamicState dynamic_state;
     SubmitFunc on_submit{};
     vk::CommandBuffer current_cmdbuf;
+    Lane lane = Lane::Main;
+    std::array<vk::CommandBuffer, 3> ahead_cmdbufs{}; ///< by lane, but the main one
+    std::optional<CommandPool> async_pool; ///< the lanes', when they run on a compute queue
+    vk::UniqueSemaphore async_semaphore;   ///< timeline: ticks of the submissions with lanes
+    bool main_after_ahead = false;         ///< (recording thread) MainUsesAhead since a submission
+    u64 async_tick = 0; ///< (submit_mutex) lanes the next main command buffer has to wait for
     std::condition_variable_any event_cv;
     struct PendingOp {
         Common::UniqueFunction<void> callback;

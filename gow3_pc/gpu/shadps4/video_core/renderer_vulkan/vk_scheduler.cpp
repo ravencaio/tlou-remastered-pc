@@ -140,7 +140,7 @@ void Scheduler::BeginRendering(const RenderState& new_state) {
 }
 
 void Scheduler::EndRendering() {
-    if (!is_rendering) {
+    if (!is_rendering || lane != Lane::Main) {
         return;
     }
     is_rendering = false;
@@ -845,7 +845,181 @@ void Scheduler::AllocateWorkerCommandBuffers() {
 #endif
 }
 
+vk::Result Scheduler::SubmitCommands(vk::CommandBuffer main, SubmitInfo& info, u64 signal_value) {
+    std::array<vk::PipelineStageFlags, 4> stages = {
+        vk::PipelineStageFlagBits::eAllCommands,
+        vk::PipelineStageFlagBits::eColorAttachmentOutput,
+    };
+    const vk::Semaphore work = work_semaphore.Handle();
+    std::array<vk::CommandBuffer, 4> cmdbufs;
+    const u32 count = TakeCommandBuffers(main, cmdbufs);
+    const bool wait_first = std::exchange(main_after_ahead, false);
+    // The lanes of the submission before this one have to be done, and this one's own if the main
+    // command buffer uses their results.
+    const bool split = async_pool && count > 1;
+    const SubmitInfo asked = info;
+    const u64 last_lanes = std::exchange(async_tick, split ? signal_value : 0);
+    if (const u64 lanes = split && wait_first ? signal_value : last_lanes) {
+        stages[info.num_wait_semas] = vk::PipelineStageFlagBits::eAllCommands;
+        info.AddWait(async_semaphore.get(), lanes);
+    }
+    if (!split) {
+        info.AddSignal(work, signal_value);
+        const vk::TimelineSemaphoreSubmitInfo ticks = {
+            .waitSemaphoreValueCount = info.num_wait_semas,
+            .pWaitSemaphoreValues = info.wait_ticks.data(),
+            .signalSemaphoreValueCount = info.num_signal_semas,
+            .pSignalSemaphoreValues = info.signal_ticks.data(),
+        };
+        return instance.GetGraphicsQueue().submit(
+            vk::SubmitInfo{
+                .pNext = &ticks,
+                .waitSemaphoreCount = info.num_wait_semas,
+                .pWaitSemaphores = info.wait_semas.data(),
+                .pWaitDstStageMask = stages.data(),
+                .commandBufferCount = count,
+                .pCommandBuffers = cmdbufs.data(),
+                .signalSemaphoreCount = info.num_signal_semas,
+                .pSignalSemaphores = info.signal_semas.data(),
+            },
+            info.fence);
+    }
+
+    // The lanes run on the compute queue, after all earlier submissions, while the main command
+    // buffer runs on the graphics queue; the submission's tick comes when both are done.
+    const vk::Semaphore async = async_semaphore.get();
+    const vk::PipelineStageFlags all_commands = vk::PipelineStageFlagBits::eAllCommands;
+    // What the submission waits for, they wait for as well: memory being bound to the buffers
+    // (BufferCache::SubmitPendingArenaBinds), without which their results are lost.
+    SubmitInfo ahead = asked;
+    ahead.AddWait(work, signal_value - 1);
+    async_binds += asked.num_wait_semas != 0;
+    const std::array<vk::PipelineStageFlags, 4> ahead_stages = {all_commands, all_commands,
+                                                                all_commands, all_commands};
+    const vk::TimelineSemaphoreSubmitInfo ahead_ticks = {
+        .waitSemaphoreValueCount = ahead.num_wait_semas,
+        .pWaitSemaphoreValues = ahead.wait_ticks.data(),
+        .signalSemaphoreValueCount = 1,
+        .pSignalSemaphoreValues = &signal_value,
+    };
+    const auto result = instance.GetComputeQueue().submit(vk::SubmitInfo{
+        .pNext = &ahead_ticks,
+        .waitSemaphoreCount = ahead.num_wait_semas,
+        .pWaitSemaphores = ahead.wait_semas.data(),
+        .pWaitDstStageMask = ahead_stages.data(),
+        .commandBufferCount = count - 1,
+        .pCommandBuffers = cmdbufs.data(),
+        .signalSemaphoreCount = 1,
+        .pSignalSemaphores = &async,
+    });
+    if (result != vk::Result::eSuccess) {
+        return result;
+    }
+    async_waits += wait_first;
+    ++async_submits;
+    const std::array ticks = {
+        vk::TimelineSemaphoreSubmitInfo{
+            .waitSemaphoreValueCount = info.num_wait_semas,
+            .pWaitSemaphoreValues = info.wait_ticks.data(),
+            .signalSemaphoreValueCount = info.num_signal_semas,
+            .pSignalSemaphoreValues = info.signal_ticks.data(),
+        },
+        vk::TimelineSemaphoreSubmitInfo{
+            .waitSemaphoreValueCount = 1,
+            .pWaitSemaphoreValues = &signal_value,
+            .signalSemaphoreValueCount = 1,
+            .pSignalSemaphoreValues = &signal_value,
+        },
+    };
+    const std::array submits = {
+        vk::SubmitInfo{
+            .pNext = &ticks[0],
+            .waitSemaphoreCount = info.num_wait_semas,
+            .pWaitSemaphores = info.wait_semas.data(),
+            .pWaitDstStageMask = stages.data(),
+            .commandBufferCount = 1,
+            .pCommandBuffers = &cmdbufs[count - 1],
+            .signalSemaphoreCount = info.num_signal_semas,
+            .pSignalSemaphores = info.signal_semas.data(),
+        },
+        vk::SubmitInfo{
+            .pNext = &ticks[1],
+            .waitSemaphoreCount = 1,
+            .pWaitSemaphores = &async,
+            .pWaitDstStageMask = &all_commands,
+            .signalSemaphoreCount = 1,
+            .pSignalSemaphores = &work,
+        },
+    };
+    return instance.GetGraphicsQueue().submit(submits, info.fence);
+}
+
+vk::CommandBuffer Scheduler::AheadCommandBuffer(Lane at) {
+    auto& cmdbuf = ahead_cmdbufs[static_cast<u32>(at) - 1];
+    if (!cmdbuf) {
+        if (!async_pool && instance.GetComputeQueue()) {
+            async_pool.emplace(instance, &work_semaphore, instance.GetComputeQueueFamilyIndex());
+            const vk::SemaphoreTypeCreateInfo timeline = {
+                .semaphoreType = vk::SemaphoreType::eTimeline,
+                .initialValue = 0,
+            };
+            async_semaphore = Check<"asynchronous compute timeline">(
+                instance.GetDevice().createSemaphoreUnique({.pNext = &timeline}));
+        }
+        cmdbuf = async_pool ? async_pool->Commit() : command_pool.Commit();
+        Check(cmdbuf.begin(vk::CommandBufferBeginInfo{
+            .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit,
+        }));
+        // After the submissions before this one and the lanes before this one.
+        const vk::MemoryBarrier2 before{
+            .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+            .srcAccessMask = vk::AccessFlagBits2::eMemoryWrite,
+            .dstStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+            .dstAccessMask = vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite,
+        };
+        cmdbuf.pipelineBarrier2(
+            vk::DependencyInfo{.memoryBarrierCount = 1, .pMemoryBarriers = &before});
+    }
+    return cmdbuf;
+}
+
+u32 Scheduler::TakeCommandBuffers(vk::CommandBuffer main, std::array<vk::CommandBuffer, 4>& out) {
+    u32 count = 0;
+    for (auto& cmdbuf : ahead_cmdbufs) {
+        if (cmdbuf) {
+            out[count++] = std::exchange(cmdbuf, vk::CommandBuffer{});
+        }
+    }
+    if (count) {
+        // Before everything in the main one, which began without knowing of them (on a queue of
+        // their own: before the guest reads their results).
+        const vk::MemoryBarrier2 after{
+            .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+            .srcAccessMask = vk::AccessFlagBits2::eMemoryWrite,
+            .dstStageMask =
+                vk::PipelineStageFlagBits2::eAllCommands | vk::PipelineStageFlagBits2::eHost,
+            .dstAccessMask = vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite |
+                             vk::AccessFlagBits2::eHostRead,
+        };
+        out[count - 1].pipelineBarrier2(
+            vk::DependencyInfo{.memoryBarrierCount = 1, .pMemoryBarriers = &after});
+        for (u32 i = 0; i < count; ++i) {
+            Check(out[i].end());
+        }
+    }
+    out[count++] = main;
+    return count;
+}
+
 void Scheduler::SubmitExecution(SubmitInfo& info) {
+    // What the submission itself records belongs to the main command buffer, whoever asked for it.
+    struct MainLane {
+        Lane& lane;
+        const Lane caller = std::exchange(lane, Lane::Main);
+        ~MainLane() {
+            lane = caller;
+        }
+    } const main_lane{lane};
     // GOW3_ASYNC_SUBMIT: submissions recorded earlier take submit_mutex on the recording thread,
     // so a synchronous one lets the recorder finish before it takes the mutex (and waits for it
     // below while holding it).
@@ -927,37 +1101,11 @@ void Scheduler::SubmitExecution(SubmitInfo& info) {
     }
     Check(current_cmdbuf.end());
 
-    const vk::Semaphore timeline = work_semaphore.Handle();
-    info.AddSignal(timeline, signal_value);
-
-    static constexpr std::array<vk::PipelineStageFlags, 2> wait_stage_masks = {
-        vk::PipelineStageFlagBits::eAllCommands,
-        vk::PipelineStageFlagBits::eColorAttachmentOutput,
-    };
-
-    const vk::TimelineSemaphoreSubmitInfo timeline_si = {
-        .waitSemaphoreValueCount = info.num_wait_semas,
-        .pWaitSemaphoreValues = info.wait_ticks.data(),
-        .signalSemaphoreValueCount = info.num_signal_semas,
-        .pSignalSemaphoreValues = info.signal_ticks.data(),
-    };
-
-    const vk::SubmitInfo submit_info = {
-        .pNext = &timeline_si,
-        .waitSemaphoreCount = info.num_wait_semas,
-        .pWaitSemaphores = info.wait_semas.data(),
-        .pWaitDstStageMask = wait_stage_masks.data(),
-        .commandBufferCount = 1U,
-        .pCommandBuffers = &current_cmdbuf,
-        .signalSemaphoreCount = info.num_signal_semas,
-        .pSignalSemaphores = info.signal_semas.data(),
-    };
-
     ImGui::Core::TextureManager::Submit();
     // gow3 diagnostics: a submit the driver held for more than 8 ms (hitch reports: 70 ms in the
     // NVIDIA driver, kernel calls), with the images registered since the previous slow one.
     const auto submit_start = std::chrono::steady_clock::now();
-    auto submit_result = instance.GetGraphicsQueue().submit(submit_info, info.fence);
+    auto submit_result = SubmitCommands(current_cmdbuf, info, signal_value);
     if (const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
                                                                    submit_start)
                               .count();
@@ -1059,31 +1207,10 @@ void Scheduler::RecorderSubmit(vk::CommandBuffer cmdbuf, SubmitInfo& info, u64 s
 #pragma pop_macro("MemoryBarrier")
     }
     Check(cmdbuf.end());
-    info.AddSignal(work_semaphore.Handle(), signal_value);
-    static constexpr std::array<vk::PipelineStageFlags, 2> wait_stage_masks = {
-        vk::PipelineStageFlagBits::eAllCommands,
-        vk::PipelineStageFlagBits::eColorAttachmentOutput,
-    };
-    const vk::TimelineSemaphoreSubmitInfo timeline_si = {
-        .waitSemaphoreValueCount = info.num_wait_semas,
-        .pWaitSemaphoreValues = info.wait_ticks.data(),
-        .signalSemaphoreValueCount = info.num_signal_semas,
-        .pSignalSemaphoreValues = info.signal_ticks.data(),
-    };
-    const vk::SubmitInfo submit_info = {
-        .pNext = &timeline_si,
-        .waitSemaphoreCount = info.num_wait_semas,
-        .pWaitSemaphores = info.wait_semas.data(),
-        .pWaitDstStageMask = wait_stage_masks.data(),
-        .commandBufferCount = 1U,
-        .pCommandBuffers = &cmdbuf,
-        .signalSemaphoreCount = info.num_signal_semas,
-        .pSignalSemaphores = info.signal_semas.data(),
-    };
     vk::Result submit_result;
     {
         std::scoped_lock lk{submit_mutex};
-        submit_result = instance.GetGraphicsQueue().submit(submit_info, info.fence);
+        submit_result = SubmitCommands(cmdbuf, info, signal_value);
     }
     if (submit_result == vk::Result::eErrorDeviceLost) {
         ReportCheckpoints();

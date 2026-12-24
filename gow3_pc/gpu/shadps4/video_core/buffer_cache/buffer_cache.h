@@ -343,6 +343,25 @@ public:
     /// Return true when a region is modified from the CPU
     [[nodiscard]] bool IsRegionCpuModified(VAddr addr, size_t size);
 
+    /// gow3 23 Dec 2026: Runtime::AddAhead for guest memory a job uses, with the uploads
+    /// ObtainBuffer is going to record for it.
+    bool AddAhead(VAddr address, u64 size, bool written);
+
+    /// Memory the CPU wrote since its last upload, for a job ahead to read from a copy of its own:
+    /// uploads are of whole pages, which what the CPU writes every frame shares with its
+    /// neighbours that earlier jobs read. The device address of [address, address + size) in the
+    /// copy, or 0: nothing new there, or the GPU wrote part of it. `copies`: what CopyInputs has
+    /// to record before the job.
+    u64 StageInput(VAddr address, u64 size, std::vector<vk::BufferCopy>& copies);
+    /// Returns the buffer the inputs are read from.
+    const Buffer& CopyInputs(std::span<const vk::BufferCopy> copies);
+
+    /// Whether the last DownloadRangesAsync copied only results of jobs ahead, ahead of the main
+    /// command buffer too.
+    [[nodiscard]] bool ReadBackAhead() const noexcept {
+        return read_back_ahead;
+    }
+
     /// gow3 23 Dec 2026, any thread: whether the recording thread last served this read-only range
     /// from the arena (UseArenaForStatic). Copying it per bind is wasted work then. A guess: a
     /// range that has just been demoted is streamed by the recording thread, as when unknown.
@@ -460,6 +479,7 @@ private:
     std::unique_ptr<MemoryTracker> memory_tracker;
 
     StreamBuffer stream_buffer;
+    std::unique_ptr<StreamBuffer> input_buffer; ///< StageInput's copies, in device memory
     /// gow3: read-only stream copies of a guest range, reused for the same range in the same
     /// submission until the guest sees a GPU write (ObtainBuffer).
     struct StreamCopy {
@@ -499,6 +519,7 @@ private:
     int UseArenaForStatic(VAddr device_addr, u32 size);
     Buffer gds_buffer;
     RangeSet gpu_modified_ranges;
+    bool read_back_ahead = false; ///< ReadBackAhead()
     /// gow3: 64 KiB windows of the 40-bit guest address space a GPU write ever reached.
     static constexpr u64 GpuWindowBits = u64(1) << 24;
     std::unique_ptr<std::atomic<u64>[]> gpu_window_bits{new std::atomic<u64>[GpuWindowBits / 64]{}};

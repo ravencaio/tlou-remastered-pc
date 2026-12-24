@@ -506,6 +506,9 @@ void Liverpool::ProcessLoop(std::stop_token stoken) {
 
         while (num_submits || num_commands) {
             ProcessCommands();
+            if (rasterizer) {
+                rasterizer->PostResultsFlush(false);
+            }
 
             curr_qid = (curr_qid + 1) % num_mapped_queues;
 
@@ -549,6 +552,9 @@ void Liverpool::ProcessLoop(std::stop_token stoken) {
             }
         }
 
+        if (rasterizer) {
+            rasterizer->PostResultsFlush(true);
+        }
         if (submit_done) {
             VideoCore::EndCapture();
             if (rasterizer) {
@@ -1161,7 +1167,7 @@ void RunComputeRelease(Vulkan::Rasterizer& rasterizer, const ComputeRelease& rel
                                          qword ? release.packet.DataQWord() : release.packet.DataDWord(),
                                          qword ? 8 : 4)) {
             if (results_pending) {
-                rasterizer.Flush(); // the GPU starts on them now (RunEventWriteEop)
+                rasterizer.FlushResults(); // the GPU starts on them now (RunEventWriteEop)
             }
             return;
         }
@@ -1506,6 +1512,7 @@ void Liverpool::NotePendingRelease(const PM4CmdReleaseMem& release) {
 }
 
 void Liverpool::CommitSkinning() {
+    rasterizer->NoteAsyncWork();
     for (const auto& release : rasterizer->GetSkinning()->Commit()) {
         NotePendingRelease(release.packet);
     }
@@ -3123,7 +3130,7 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
             const auto cmd_address = reinterpret_cast<const void*>(header);
             rasterizer->ScopeMarker("asc[{}]:{}:DispatchDirect",
                                     fmt::make_format_args(vqid, cmd_address),
-                                    [&] { rasterizer->DispatchDirect(); });
+                                    [&] { rasterizer->DispatchDirect(true); });
             break;
         }
         case PM4ItOpcode::DispatchIndirect: {
@@ -3262,6 +3269,7 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
                     }
                     CommitSkinning();
                 }
+                rasterizer->NoteAsyncWork();
                 if (rasterizer->RunInOrder(&RunComputeReleaseMem, &release, sizeof(release)) &&
                     release_mem->data_sel.Value() != DataSelect::GdsMemStore) {
                     NotePendingRelease(*release_mem);
@@ -3501,7 +3509,7 @@ void RunComputeReleases(Vulkan::Rasterizer& rasterizer, std::span<const ComputeR
                 },
                 labels)) {
             if (results_pending) {
-                rasterizer.Flush(); // the GPU starts on them now (RunEventWriteEop)
+                rasterizer.FlushResults(); // the GPU starts on them now (RunEventWriteEop)
             }
             return;
         }

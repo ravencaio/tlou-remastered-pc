@@ -144,6 +144,17 @@ public:
     /// Retrieves image whose address matches provided
     [[nodiscard]] ImageId FindImageFromRange(VAddr address, size_t size, bool ensure_valid = true);
 
+    /// Whether any image overlaps [address, address + size).
+    [[nodiscard]] bool HasImageInRegion(VAddr address, size_t size) {
+        std::scoped_lock lock{mutex};
+        bool found = false;
+        ForEachImageInRegion(address, size, [&](ImageId, Image& image) {
+            found |= image.info.guest_address < address + size &&
+                     address < image.info.guest_address + image.info.guest_size;
+        });
+        return found;
+    }
+
     /// gow3: a FindView result remembered by the caller for the same image and view info.
     struct ViewMemo {
         ImageId image_id{};

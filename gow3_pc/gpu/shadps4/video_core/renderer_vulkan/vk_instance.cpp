@@ -834,6 +834,49 @@ bool Instance::CreateDevice() {
                     queue_family_index);
     }
 
+    // gow3 23 Dec 2026: the compute recorded ahead of the draws (Runtime::BeginAhead: skinning and
+    // cloth, ~6 ms of a frame on a GTX 1050 Ti) runs next to them on a queue of its own, as on the
+    // PS4. University on horseback at 1080p: 42.3 -> 43.4 FPS. Tested on NVIDIA only, so by
+    // default only NVIDIA's driver gets it. GOW3_ASYNC_COMPUTE=1: on any GPU with a compute-only
+    // family; =0: on the graphics queue, before each submission's draws.
+    const bool async_compute_wanted = [this] {
+        const char* env = std::getenv("GOW3_ASYNC_COMPUTE");
+        if (env && env[0]) {
+            return env[0] != '0';
+        }
+        return driver_id == vk::DriverId::eNvidiaProprietary;
+    }();
+    compute_queue_family_index = queue_family_index;
+    if (async_compute_wanted) {
+        for (u32 i = 0; i < family_properties.size(); ++i) {
+            const auto flags = family_properties[i].queueFlags;
+            if (family_properties[i].queueCount && (flags & vk::QueueFlagBits::eCompute) &&
+                !(flags & vk::QueueFlagBits::eGraphics) &&
+                std::ranges::none_of(queue_infos, [i](const auto& info) {
+                    return info.queueFamilyIndex == i;
+                })) {
+                compute_queue_family_index = i;
+                queue_infos.push_back(vk::DeviceQueueCreateInfo{
+                    .queueFamilyIndex = i,
+                    .queueCount = 1,
+                    .pQueuePriorities = queue_priorities.data(),
+                });
+                if (buffer_queue_families.empty()) {
+                    buffer_queue_families.push_back(queue_family_index);
+                }
+                buffer_queue_families.push_back(i);
+                break;
+            }
+        }
+        if (compute_queue_family_index != queue_family_index) {
+            std::printf("GPU: asynchronous compute on queue family %u (GOW3_ASYNC_COMPUTE=0: on "
+                        "the graphics queue)\n",
+                        compute_queue_family_index);
+        } else {
+            std::printf("GPU: no queue family of its own for asynchronous compute\n");
+        }
+    }
+
     const auto vk11_features = feature_chain.get<vk::PhysicalDeviceVulkan11Features>();
     vk12_features = feature_chain.get<vk::PhysicalDeviceVulkan12Features>();
     vk13_features = feature_chain.get<vk::PhysicalDeviceVulkan13Features>();
@@ -1168,6 +1211,9 @@ bool Instance::CreateDevice() {
         copy_queue = device->getQueue(queue_family_index, 1);
     } else if (copy_queue_family_index != queue_family_index) {
         copy_queue = device->getQueue(copy_queue_family_index, 0);
+    }
+    if (compute_queue_family_index != queue_family_index) {
+        compute_queue = device->getQueue(compute_queue_family_index, 0);
     }
     std::printf("GPU: presents on %s\n",
                 queue_count > 2 ? "their own queue (GOW3_PRESENT_QUEUE=0: the graphics queue)"

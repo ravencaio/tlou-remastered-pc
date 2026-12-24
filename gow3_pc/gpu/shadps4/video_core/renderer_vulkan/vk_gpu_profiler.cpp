@@ -81,9 +81,15 @@ void GpuProfiler::Collect(u32 which) {
     if (result != vk::Result::eSuccess) {
         return;
     }
+    // In the order the GPU ran them: some were recorded for an earlier command buffer (Lane).
+    std::vector<std::pair<u64, u64>> marks(count);
+    for (u32 i = 0; i < count; ++i) {
+        marks[i] = {stamps[i], i < keys[which].size() ? keys[which][i] : 0};
+    }
+    std::ranges::stable_sort(marks, {}, &std::pair<u64, u64>::first);
     for (u32 i = 0; i + 1 < count; ++i) {
-        const double ms = double(stamps[i + 1] - stamps[i]) * period_ns / 1e6;
-        auto& total = totals[keys[which][i]];
+        const double ms = double(marks[i + 1].first - marks[i].first) * period_ns / 1e6;
+        auto& total = totals[marks[i].second];
         total.ms += ms;
         ++total.segments;
     }
@@ -104,7 +110,12 @@ void GpuProfiler::Print() {
     }
     std::printf("GPU profile: %.2f ms/frame over %llu frames, %zu labels\n", sum / frames,
                 static_cast<unsigned long long>(frames), sorted.size());
-    for (size_t i = 0; i < std::min<size_t>(sorted.size(), 30); ++i) {
+    // GOW3_GPU_PROFILE_TOP=<n>: that many labels (the sum of many small ones counts too).
+    static const size_t top = [] {
+        const char* env = std::getenv("GOW3_GPU_PROFILE_TOP");
+        return env && std::atoi(env) > 0 ? size_t(std::atoi(env)) : size_t{30};
+    }();
+    for (size_t i = 0; i < std::min(sorted.size(), top); ++i) {
         const auto& [key, total] = sorted[i];
         std::printf("  %6.3f ms/frame %5.1f/frame  %s\n", total.ms / frames,
                     double(total.segments) / frames, described[key].c_str());
