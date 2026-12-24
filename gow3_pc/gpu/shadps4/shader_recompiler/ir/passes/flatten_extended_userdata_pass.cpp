@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <bit>
 #include <cstdio>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <boost/container/flat_map.hpp>
 #include <queue>
@@ -27,6 +29,7 @@
 #endif
 #include "shader_recompiler/ir/program.h"
 #include "shader_recompiler/ir/reg.h"
+#include "shader_recompiler/runtime_info.h"
 #include "shader_recompiler/ir/srt_gvn_table.h"
 #include "shader_recompiler/ir/value.h"
 
@@ -193,7 +196,8 @@ static bool SrtWalkerSignalHandler(void* context, void* fault_address) {
         constexpr u32 PatchAfter = 16;
         CONTEXT* regs = reinterpret_cast<EXCEPTION_POINTERS*>(context)->ContextRecord;
         const auto reg = operands[0].reg.value;
-        if ((reg == ZYDIS_REGISTER_RDI || reg == ZYDIS_REGISTER_R10D) &&
+        if ((reg == ZYDIS_REGISTER_RDI || reg == ZYDIS_REGISTER_R10D ||
+             reg == ZYDIS_REGISTER_R10) &&
             ++faults[code] <= PatchAfter) {
             (reg == ZYDIS_REGISTER_RDI ? regs->Rdi : regs->R10) = 0;
             regs->Rip += instruction.length;
@@ -226,6 +230,12 @@ static bool SrtWalkerSignalHandler(void* context, void* fault_address) {
     case ZYDIS_REGISTER_R10D:
         // mov r10d, [rdi + (off_dw << 2)] -> xor r10d, r10d
         patch[0] = 0x45;
+        patch[1] = 0x31;
+        patch[2] = 0xD2;
+        break;
+    case ZYDIS_REGISTER_R10:
+        // mov r10, [rdi + (off_dw << 2)] -> xor r10, r10 (EmitTableCopy)
+        patch[0] = 0x4D;
         patch[1] = 0x31;
         patch[2] = 0xD2;
         break;
@@ -297,6 +307,16 @@ struct PassInfo {
 
     // pick a single inst for a given value number
     std::unordered_map<u32, IR::Inst*> vn_to_inst;
+
+    /// gow3 24 Dec 2026 (Shader::FlatTables): the part of a pointer's target the shader indexes,
+    /// in dwords from the pointer (last included), and where the walker copies it (0: nowhere).
+    struct Table {
+        u32 first_dw;
+        u32 last_dw;
+        u16 dst;
+    };
+    std::unordered_map<IR::Inst*, Table> tables; // by pointer, like pointer_uses
+    boost::container::small_flat_map<IR::ScalarReg, IR::Inst*, 1> table_roots;
 
     // Bumped during codegen to assign offsets to readconsts
     u16 dst_off_dw;
@@ -775,11 +795,89 @@ static void VisitPointer(const IR::Value& off_dw, IR::Inst* subtree, PassInfo& p
     PopPtr(c);
 }
 
+/// gow3 24 Dec 2026 (Shader::FlatTables): copies the pointer's table (rdi) to the end of the flat
+/// buffer. A null pointer leaves zeros, as a read by address does, without a fault per load.
+static void EmitTableCopy(Xbyak::CodeGenerator& c, PassInfo& pass_info, PassInfo::Table& table,
+                          u32 parent) {
+    const u32 count = table.last_dw - table.first_dw + 1;
+    table.dst = pass_info.dst_off_dw;
+    Xbyak::Label null, done;
+    c.test(rdi, rdi);
+    c.jz(null, Xbyak::CodeGenerator::T_NEAR);
+    for (u32 i = 0; i < count;) {
+        const auto src = [&] { return ptr[rdi + ((table.first_dw + i) << 2)]; };
+        const auto dst = [&] { return ptr[rsi + ((table.dst + i) << 2)]; };
+        if (count - i >= 2) {
+            c.mov(r10, src());
+            c.mov(dst(), r10);
+            i += 2;
+        } else {
+            c.mov(r10d, src());
+            c.mov(dst(), r10d);
+            i += 1;
+        }
+    }
+    c.jmp(done, Xbyak::CodeGenerator::T_NEAR);
+    c.L(null);
+    c.lea(rdi, ptr[rsi + (table.dst << 2)]);
+    c.mov(ecx, count);
+    c.xor_(eax, eax);
+    c.rep();
+    c.stosd();
+    c.L(done);
+    if (g_srt_paths) [[unlikely]] {
+        for (u32 i = 0; i < count; ++i) {
+            g_srt_paths->push_back({u16(table.dst + i), u16(parent), table.first_dw + i});
+        }
+    }
+    pass_info.dst_off_dw += u16(count);
+}
+
+static bool LeadsToTable(IR::Inst* inst, PassInfo& pass_info) {
+    if (pass_info.tables.contains(inst)) {
+        return true;
+    }
+    if (const auto* use_list = pass_info.GetUsesAsPointer(inst)) {
+        for (const auto& [src_off_dw, use] : *use_list) {
+            if (LeadsToTable(use, pass_info)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// After the ordinary walk, so a table comes after everything else in the flat buffer: the
+/// offsets of the rest (and the flat buffers recorded with the shipped shader list) stay as they
+/// were. The way down to the table's pointer is walked again.
+static void VisitTables(const IR::Value& off_dw, IR::Inst* subtree, PassInfo& pass_info,
+                        Xbyak::CodeGenerator& c, u32 parent) {
+    if (!LeadsToTable(subtree, pass_info)) {
+        return;
+    }
+    if (subtree->GetOpcode() != IR::Opcode::GetUserData && GetFlatbufOffset(subtree) == 0) {
+        return; // the ordinary walk did not reach it
+    }
+    if (!PushPtr(c, pass_info, off_dw)) {
+        return;
+    }
+    if (const auto* use_list = pass_info.GetUsesAsPointer(subtree)) {
+        for (const auto& [src_off_dw, use] : *use_list) {
+            VisitTables(src_off_dw, use, pass_info, c, GetFlatbufOffset(use));
+        }
+    }
+    // Last: the copy of a null table changes rdi.
+    if (const auto table = pass_info.tables.find(subtree); table != pass_info.tables.end()) {
+        EmitTableCopy(c, pass_info, table->second, parent);
+    }
+    PopPtr(c);
+}
+
 static void GenerateSrtProgram(Info& info, PassInfo& pass_info) {
     Xbyak::CodeGenerator* scratch = ScratchCodegen();
     Xbyak::CodeGenerator& c = scratch ? *scratch : g_srt_codegen;
 
-    if (pass_info.srt_roots.empty()) {
+    if (pass_info.srt_roots.empty() && pass_info.table_roots.empty()) {
         return;
     }
     std::unique_lock lock{g_srt_codegen_mutex, std::defer_lock};
@@ -795,6 +893,16 @@ static void GenerateSrtProgram(Info& info, PassInfo& pass_info) {
     for (const auto& [sgpr_base, root] : pass_info.srt_roots) {
         VisitPointer(IR::Value(static_cast<u32>(sgpr_base)), root, pass_info, c,
                      static_cast<u32>(sgpr_base));
+    }
+    for (const auto& [sgpr_base, root] : pass_info.srt_roots) {
+        VisitTables(IR::Value(static_cast<u32>(sgpr_base)), root, pass_info, c,
+                    static_cast<u32>(sgpr_base));
+    }
+    for (const auto& [sgpr_base, root] : pass_info.table_roots) {
+        if (!pass_info.srt_roots.contains(sgpr_base)) {
+            VisitTables(IR::Value(static_cast<u32>(sgpr_base)), root, pass_info, c,
+                        static_cast<u32>(sgpr_base));
+        }
     }
 
     c.ret();
@@ -882,6 +990,311 @@ void SimplifyReadConstAddressAdd(IR::Inst& inst) {
             user->SetArg(1, ir.IAdd(offset, dw_add_offset));
         }
     }
+}
+
+/// gow3 24 Dec 2026 (Shader::FlatTables): an unsigned value the shader's arithmetic keeps in
+/// [0, max], a multiple of `align` (a power of two).
+struct Bound {
+    u32 max;
+    u32 align;
+};
+
+constexpr u32 MaxBound = 1u << 24;
+
+/// The largest value of a float that cannot be negative or NaN.
+static std::optional<f32> FloatBound(const IR::Value& value, u32 depth);
+
+static std::optional<Bound> IntBound(const IR::Value& value, u32 depth = 0) {
+    if (depth > 24) {
+        return std::nullopt;
+    }
+    const auto keep = [](u64 max, u32 align) -> std::optional<Bound> {
+        if (max > MaxBound) {
+            return std::nullopt;
+        }
+        return Bound{u32(max), align};
+    };
+    if (value.IsImmediate()) {
+        if (value.Type() != IR::Type::U32) {
+            return std::nullopt;
+        }
+        const u32 imm = value.U32();
+        return keep(imm, imm ? imm & (~imm + 1) : 1u << 31);
+    }
+    const IR::Inst* inst = value.Inst();
+    switch (inst->GetOpcode()) {
+    case IR::Opcode::ConvertU32F32:
+    case IR::Opcode::ConvertS32F32: {
+        const auto max = FloatBound(inst->Arg(0), depth + 1);
+        return max ? keep(u64(*max), 1) : std::nullopt;
+    }
+    case IR::Opcode::SelectU32: {
+        const auto a = IntBound(inst->Arg(1), depth + 1);
+        const auto b = IntBound(inst->Arg(2), depth + 1);
+        return a && b ? keep(std::max(a->max, b->max), std::min(a->align, b->align))
+                      : std::nullopt;
+    }
+    case IR::Opcode::IAdd32: {
+        const auto a = IntBound(inst->Arg(0), depth + 1);
+        const auto b = IntBound(inst->Arg(1), depth + 1);
+        return a && b ? keep(u64(a->max) + b->max, std::min(a->align, b->align)) : std::nullopt;
+    }
+    case IR::Opcode::IMul32: {
+        const auto a = IntBound(inst->Arg(0), depth + 1);
+        const auto b = IntBound(inst->Arg(1), depth + 1);
+        return a && b ? keep(u64(a->max) * b->max,
+                             u32(std::min<u64>(u64(a->align) * b->align, 1u << 31)))
+                      : std::nullopt;
+    }
+    case IR::Opcode::ShiftLeftLogical32: {
+        const auto a = IntBound(inst->Arg(0), depth + 1);
+        if (!a || !inst->Arg(1).IsImmediate() || inst->Arg(1).U32() > 24) {
+            return std::nullopt;
+        }
+        const u32 shift = inst->Arg(1).U32();
+        return keep(u64(a->max) << shift, u32(std::min<u64>(u64(a->align) << shift, 1u << 31)));
+    }
+    case IR::Opcode::UMin32: {
+        const auto a = IntBound(inst->Arg(0), depth + 1);
+        const auto b = IntBound(inst->Arg(1), depth + 1);
+        if (!a && !b) {
+            return std::nullopt;
+        }
+        return Bound{std::min(a ? a->max : MaxBound, b ? b->max : MaxBound),
+                     a && b ? std::min(a->align, b->align) : 1};
+    }
+    case IR::Opcode::BitwiseAnd32: {
+        for (const size_t mask : {size_t{0}, size_t{1}}) {
+            if (!inst->Arg(mask).IsImmediate()) {
+                continue;
+            }
+            const u32 bits = inst->Arg(mask).U32();
+            const auto a = IntBound(inst->Arg(1 - mask), depth + 1);
+            const u32 zeros = bits ? bits & (~bits + 1) : 1u << 31;
+            return keep(std::min(bits, a ? a->max : ~0u), std::max(zeros, a ? a->align : 1u));
+        }
+        return std::nullopt;
+    }
+    case IR::Opcode::BitFieldUExtract: {
+        if (!inst->Arg(1).IsImmediate() || !inst->Arg(2).IsImmediate() ||
+            inst->Arg(1).U32() != 0 || inst->Arg(2).U32() == 0 || inst->Arg(2).U32() > 24) {
+            return std::nullopt;
+        }
+        const auto a = IntBound(inst->Arg(0), depth + 1);
+        return keep(std::min((1u << inst->Arg(2).U32()) - 1, a ? a->max : ~0u),
+                    a ? a->align : 1);
+    }
+    default:
+        return std::nullopt;
+    }
+}
+
+static std::optional<f32> FloatBound(const IR::Value& value, u32 depth) {
+    if (depth > 24) {
+        return std::nullopt;
+    }
+    const auto keep = [](f32 max) -> std::optional<f32> {
+        return max >= 0.0f && max <= f32(MaxBound) ? std::optional{max} : std::nullopt;
+    };
+    if (value.IsImmediate()) {
+        return value.Type() == IR::Type::F32 ? keep(value.F32()) : std::nullopt;
+    }
+    const IR::Inst* inst = value.Inst();
+    switch (inst->GetOpcode()) {
+    case IR::Opcode::SelectF32: {
+        const auto a = FloatBound(inst->Arg(1), depth + 1);
+        const auto b = FloatBound(inst->Arg(2), depth + 1);
+        return a && b ? keep(std::max(*a, *b)) : std::nullopt;
+    }
+    case IR::Opcode::BitCastF32U32: {
+        // The PS4's v_cndmask of two constants.
+        const IR::Inst* select = inst->Arg(0).TryInst();
+        if (!select || select->GetOpcode() != IR::Opcode::SelectU32 ||
+            !select->Arg(1).IsImmediate() || !select->Arg(2).IsImmediate()) {
+            return std::nullopt;
+        }
+        const auto a = keep(std::bit_cast<f32>(select->Arg(1).U32()));
+        const auto b = keep(std::bit_cast<f32>(select->Arg(2).U32()));
+        return a && b ? keep(std::max(*a, *b)) : std::nullopt;
+    }
+    case IR::Opcode::FPAdd32: {
+        const auto a = FloatBound(inst->Arg(0), depth + 1);
+        const auto b = FloatBound(inst->Arg(1), depth + 1);
+        return a && b ? keep(*a + *b) : std::nullopt;
+    }
+    case IR::Opcode::ConvertF32U32: {
+        const auto a = IntBound(inst->Arg(0), depth + 1);
+        return a ? keep(f32(a->max)) : std::nullopt;
+    }
+    default:
+        return std::nullopt;
+    }
+}
+
+/// gow3 24 Dec 2026 (Shader::FlatTables): a read by address (MUBUF ADDR64, vector_memory.cpp)
+/// taken apart: a pointer of the shader's constants, bounded terms (bytes) and a constant.
+struct TableRead {
+    IR::Inst* read;
+    IR::Inst* pointer; ///< its low half
+    boost::container::small_vector<IR::Value, 2> terms;
+    /// Set: the terms are the ones of the wave's first active lane, taken at this ReadFirstLane
+    /// (a scalar load from a cascade the shader made uniform: fs 86da06b0).
+    IR::Inst* first_lane;
+    u32 terms_max; ///< bytes
+    u32 const_dw;  ///< from the pointer, the read's own offset included
+};
+
+/// Splits a sum into its constant, the one value read from constant memory and the rest.
+static bool SplitSum(const IR::Value& value, u32& constant, IR::Inst*& source,
+                     boost::container::small_vector<IR::Value, 2>& rest, u32 depth = 0) {
+    if (value.IsImmediate()) {
+        constant += value.U32();
+        return true;
+    }
+    IR::Inst* inst = value.Inst();
+    if (inst->GetOpcode() == IR::Opcode::IAdd32) {
+        return depth < 16 && SplitSum(inst->Arg(0), constant, source, rest, depth + 1) &&
+               SplitSum(inst->Arg(1), constant, source, rest, depth + 1);
+    }
+    if (IsReadConstSource(value)) {
+        if (source) {
+            return false;
+        }
+        source = inst;
+        return true;
+    }
+    rest.push_back(value);
+    return true;
+}
+
+/// The halves of a 64-bit value packed from two dwords.
+static bool PackedHalves(const IR::Value& value, IR::Value& lo, IR::Value& hi) {
+    const IR::Inst* pack = value.TryInst();
+    if (!pack || pack->GetOpcode() != IR::Opcode::PackUint2x32) {
+        return false;
+    }
+    const IR::Inst* pair = pack->Arg(0).TryInst();
+    if (!pair || pair->GetOpcode() != IR::Opcode::CompositeConstructU32x2) {
+        return false;
+    }
+    lo = pair->Arg(0);
+    hi = pair->Arg(1);
+    return true;
+}
+
+/// Adds up the 64-bit address: constants, and the one pair of halves that is not constant.
+static bool SplitAddress(const IR::Value& value, u64& constant, IR::Value& lo, IR::Value& hi,
+                         u32 depth = 0) {
+    if (value.IsImmediate()) {
+        if (value.Type() != IR::Type::U64) {
+            return false;
+        }
+        constant += value.U64();
+        return true;
+    }
+    const IR::Inst* inst = value.Inst();
+    if (inst->GetOpcode() == IR::Opcode::IAdd64) {
+        return depth < 8 && SplitAddress(inst->Arg(0), constant, lo, hi, depth + 1) &&
+               SplitAddress(inst->Arg(1), constant, lo, hi, depth + 1);
+    }
+    if (inst->GetOpcode() == IR::Opcode::ConvertU64U32 && inst->Arg(0).IsImmediate()) {
+        constant += inst->Arg(0).U32();
+        return true;
+    }
+    IR::Value half_lo, half_hi;
+    if (!PackedHalves(value, half_lo, half_hi)) {
+        return false;
+    }
+    if (half_lo.IsImmediate() && half_hi.IsImmediate()) {
+        constant += u64(half_lo.U32()) | u64(half_hi.U32()) << 32;
+        return true;
+    }
+    if (!lo.IsEmpty()) {
+        return false;
+    }
+    lo = half_lo;
+    hi = half_hi;
+    return true;
+}
+
+static std::optional<TableRead> MatchTableRead(IR::Inst* read, PassInfo& pass_info) {
+    const IR::Inst* base = read->Arg(0).TryInst();
+    if (!base || !read->Arg(1).IsImmediate()) {
+        return std::nullopt;
+    }
+    TableRead found{.read = read};
+    u64 constant = 0;
+    IR::Value lo, hi;
+    if (base->GetOpcode() == IR::Opcode::UnpackUint2x32) {
+        if (!SplitAddress(base->Arg(0), constant, lo, hi) || lo.IsEmpty() || lo.IsImmediate()) {
+            return std::nullopt;
+        }
+    } else if (base->GetOpcode() == IR::Opcode::CompositeConstructU32x2) {
+        IR::Inst* const lane_lo = base->Arg(0).TryInst();
+        const IR::Inst* const lane_hi = base->Arg(1).TryInst();
+        if (!lane_lo || !lane_hi || lane_lo->GetOpcode() != IR::Opcode::ReadFirstLane ||
+            lane_hi->GetOpcode() != IR::Opcode::ReadFirstLane ||
+            lane_lo->Arg(1) != lane_hi->Arg(1)) {
+            return std::nullopt;
+        }
+        found.first_lane = lane_lo;
+        lo = lane_lo->Arg(0);
+        hi = lane_hi->Arg(0);
+    } else {
+        return std::nullopt;
+    }
+    // The low half: pointer + bounded terms + constant.
+    u32 sum = 0;
+    if (!SplitSum(lo, sum, found.pointer, found.terms) || !found.pointer) {
+        return std::nullopt;
+    }
+    u64 terms_max = 0;
+    for (const auto& term : found.terms) {
+        const auto bound = IntBound(term);
+        if (!bound || (bound->align & 3) != 0) {
+            return std::nullopt;
+        }
+        terms_max += bound->max;
+    }
+    // The high half: the pointer's, plus at most the carry of the low half's sum.
+    u32 hi_constant = 0;
+    IR::Inst* hi_pointer = nullptr;
+    boost::container::small_vector<IR::Value, 2> carries;
+    if (!SplitSum(hi, hi_constant, hi_pointer, carries) || !hi_pointer || hi_constant != 0 ||
+        carries.size() > 1) {
+        return std::nullopt;
+    }
+    if (!carries.empty()) {
+        const IR::Inst* carry = carries[0].Inst();
+        const IR::Inst* less =
+            carry->GetOpcode() == IR::Opcode::SelectU32 ? carry->Arg(0).TryInst() : nullptr;
+        if (!less || less->GetOpcode() != IR::Opcode::ULessThan32 || less->Arg(0) != lo ||
+            !carry->Arg(1).IsImmediate() || !carry->Arg(2).IsImmediate() ||
+            carry->Arg(1).U32() != 1 || carry->Arg(2).U32() != 0) {
+            return std::nullopt;
+        }
+    }
+    const IR::Inst* pointer = found.pointer;
+    if (pointer->GetOpcode() != hi_pointer->GetOpcode()) {
+        return std::nullopt;
+    }
+    if (pointer->GetOpcode() == IR::Opcode::GetUserData) {
+        if (u32(hi_pointer->Arg(0).ScalarReg()) != u32(pointer->Arg(0).ScalarReg()) + 1) {
+            return std::nullopt;
+        }
+    } else if (pass_info.gvn_table.GetValueNumber(pointer->Arg(0)) !=
+                   pass_info.gvn_table.GetValueNumber(hi_pointer->Arg(0)) ||
+               !pointer->Arg(1).IsImmediate() || !hi_pointer->Arg(1).IsImmediate() ||
+               hi_pointer->Arg(1).U32() != pointer->Arg(1).U32() + 1) {
+        return std::nullopt;
+    }
+    constant += u64(sum) + u64(read->Arg(1).U32()) * 4;
+    if ((constant & 3) != 0 || constant + terms_max >= 64_KB) {
+        return std::nullopt;
+    }
+    found.terms_max = u32(terms_max);
+    found.const_dw = u32(constant / 4);
+    return found;
 }
 
 } // Anonymous namespace
@@ -996,6 +1409,41 @@ void FlattenExtendedUserdataPass(IR::Program& program) {
         }
     }
 
+    // gow3 24 Dec 2026 (Shader::FlatTables): the tables read by address.
+    constexpr u32 MaxTableDwords = 1024;
+    std::vector<TableRead> table_reads;
+    if (Shader::FlatTables()) {
+        for (IR::Inst* const read : all_readconsts) {
+            if (read->GetOpcode() != IR::Opcode::ReadConst || pass_info.GetUsesAsPointer(read)) {
+                continue;
+            }
+            auto found = MatchTableRead(read, pass_info);
+            if (!found) {
+                continue;
+            }
+            IR::Inst* const pointer = pass_info.DeduplicateInstruction(found->pointer);
+            const u32 first = found->const_dw;
+            const u32 last = found->const_dw + found->terms_max / 4;
+            const auto [it, inserted] =
+                pass_info.tables.try_emplace(pointer, PassInfo::Table{first, last, 0});
+            PassInfo::Table wide = it->second;
+            wide.first_dw = std::min(wide.first_dw, first);
+            wide.last_dw = std::max(wide.last_dw, last);
+            if (wide.last_dw - wide.first_dw >= MaxTableDwords) {
+                if (inserted) {
+                    pass_info.tables.erase(it);
+                }
+                continue; // stays a read by address
+            }
+            it->second = wide;
+            if (pointer->GetOpcode() == IR::Opcode::GetUserData) {
+                pass_info.table_roots[pointer->Arg(0).ScalarReg()] = pointer;
+            }
+            found->pointer = pointer;
+            table_reads.push_back(std::move(*found));
+        }
+    }
+
     GenerateSrtProgram(program.info, pass_info);
 
     // Assign offsets to duplicate readconsts
@@ -1003,6 +1451,44 @@ void FlattenExtendedUserdataPass(IR::Program& program) {
         ASSERT(pass_info.vn_to_inst.contains(pass_info.gvn_table.GetValueNumber(readconst)));
         IR::Inst* original = pass_info.DeduplicateInstruction(readconst);
         SetFlatbufOffset(readconst, GetFlatbufOffset(original));
+    }
+
+    std::unordered_map<IR::Inst*, IR::U32> first_lanes; // one for the reads of one address
+    for (const TableRead& found : table_reads) {
+        const auto& table = pass_info.tables.at(found.pointer);
+        if (table.dst == 0) {
+            continue; // not reached by the walk: stays a read by address
+        }
+        const auto before = [](IR::Inst* inst) {
+            return IR::IREmitter{*inst->GetParent(),
+                                 IR::Block::InstructionList::s_iterator_to(*inst)};
+        };
+        IR::IREmitter ir = before(found.read);
+        IR::U32 index = ir.Imm32(found.const_dw - table.first_dw);
+        if (!found.terms.empty()) {
+            // The first lane's terms where the shader takes its address: the lanes still active
+            // at the read may be others.
+            const auto sum = [&](IR::IREmitter at) {
+                IR::U32 bytes{found.terms[0]};
+                for (size_t i = 1; i < found.terms.size(); ++i) {
+                    bytes = at.IAdd(bytes, IR::U32{found.terms[i]});
+                }
+                return bytes;
+            };
+            IR::U32 bytes;
+            if (!found.first_lane) {
+                bytes = sum(ir);
+            } else if (const auto it = first_lanes.find(found.first_lane);
+                       it != first_lanes.end()) {
+                bytes = it->second;
+            } else {
+                IR::IREmitter at = before(found.first_lane);
+                bytes = at.ReadFirstLane(sum(at), IR::U1{found.first_lane->Arg(1)});
+                first_lanes.emplace(found.first_lane, bytes);
+            }
+            index = ir.IAdd(IR::U32{ir.ShiftRightLogical(bytes, ir.Imm32(2))}, index);
+        }
+        found.read->ReplaceUsesWithAndRemove(ir.ReadFlatTable(index, table.dst));
     }
 
     program.info.RefreshFlatBuf();

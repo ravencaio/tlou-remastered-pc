@@ -69,6 +69,11 @@ Id EmitReadConst(EmitContext& ctx, IR::Inst* inst, Id addr, Id offset) {
     }
 }
 
+Id EmitReadFlatTable(EmitContext& ctx, IR::Inst* inst, Id index) {
+    return ctx.EmitFlatbufferLoad(
+        ctx.OpIAdd(ctx.U32[1], index, ctx.ConstU32(inst->Flags<u32>())));
+}
+
 Id EmitReadConstBuffer(EmitContext& ctx, u32 handle, Id index) {
     const auto& buffer = ctx.buffers[handle];
     if (const Id offset = buffer.Offset(PointerSize::B32); Sirit::ValidId(offset)) {

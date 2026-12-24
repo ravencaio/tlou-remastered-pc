@@ -146,6 +146,9 @@ void Visit(Info& info, const IR::Inst& inst) {
     case IR::Opcode::Memtime:
         info.uses_shader_clock = true;
         break;
+    case IR::Opcode::ReadFlatTable:
+        info.reads_flat_tables = true;
+        [[fallthrough]];
     case IR::Opcode::ReadConst:
         if (!info.has_readconst) {
             info.buffers.push_back({
@@ -154,7 +157,7 @@ void Visit(Info& info, const IR::Inst& inst) {
             });
             info.has_readconst = true;
         }
-        if (inst.Flags<u32>() == 0) {
+        if (inst.GetOpcode() == IR::Opcode::ReadConst && inst.Flags<u32>() == 0) {
             info.readconst_types |= Info::ReadConstType::Immediate;
             info.readconst_types |= Info::ReadConstType::Dynamic;
             info.uses_dma = true;

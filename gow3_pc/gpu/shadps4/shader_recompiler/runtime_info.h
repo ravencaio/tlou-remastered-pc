@@ -329,6 +329,20 @@ inline bool& FragmentContraction() {
     static bool on = false;
     return on;
 }
+/// gow3 24 Dec 2026 (native renderer plan, N2; GOW3_FLAT_TABLES=0: off): a read by address whose
+/// pointer comes from the shader's constants and whose index the shader's own arithmetic bounds
+/// (the materials' shadow cascade rows: pointer + 48 * cascade, cascade 0 to 8) reads a copy of
+/// that table at the end of the flat buffer instead of guest memory: the PS4 shader's constant
+/// table as a constant table. Otherwise such a shader goes through the direct memory path: a page
+/// lookup per dword on the GPU and, for every draw, 256 KiB around every pointer it holds kept
+/// uploaded (flatten_extended_userdata_pass.cpp).
+inline bool FlatTables() {
+    static const bool on = [] {
+        const char* env = std::getenv("GOW3_FLAT_TABLES");
+        return !(env && env[0] == '0');
+    }();
+    return on;
+}
 /// The declared size of the flat buffer's uniform block (flat buffers hold a few hundred bytes;
 /// the host binds at most the device's maxUniformBufferRange, 64 KiB on NVIDIA and AMD).
 constexpr u32 FlatbufUniformBytes = 65536;

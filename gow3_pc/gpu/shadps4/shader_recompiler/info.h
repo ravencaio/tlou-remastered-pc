@@ -180,6 +180,10 @@ struct Info : InfoPersistent {
     /// shader reads VGPR 1 / 2 (the instance id over step rate 0 / 1). Set by
     /// CollectShaderInfoPass; for a cached shader, read from its meta. 3 (both) when unknown.
     u8 step_rate_reads = 3;
+    /// gow3 24 Dec 2026 (Shader::FlatTables): the shader reads a table its walker copied to the
+    /// end of the flat buffer. Set by CollectShaderInfoPass; for a cached shader, read from its
+    /// meta.
+    bool reads_flat_tables{};
     bool uses_fp16{};
     bool uses_fp64{};
     bool uses_pack_10_11_11{};

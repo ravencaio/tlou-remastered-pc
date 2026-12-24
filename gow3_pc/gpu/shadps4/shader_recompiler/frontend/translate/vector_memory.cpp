@@ -236,7 +236,9 @@ void Translator::BUFFER_LOAD(u32 num_dwords, bool is_inst_typed, bool is_buffer_
     // (usually 0) and the offsets, i.e. a raw guest memory load. Naughty Dog's character, hair and
     // transparent shaders read their shadow cascade matrices this way (base + 192 * cascade);
     // taken as a buffer offset they read garbage and the shadow lookups landed in lit texels.
-    // The loads go through the direct memory path (ReadConst with a computed address).
+    // The loads go through the direct memory path (ReadConst with a computed address), unless
+    // FlattenExtendedUserdataPass finds the table they index (Shader::FlatTables): then they read
+    // the flat buffer.
     if (mubuf.addr64 && !buffer_info.typed && scalar_width == 32) {
         const IR::U64 vaddr64{ir.PackUint2x32(
             ir.CompositeConstruct(ir.GetVectorReg(vaddr), ir.GetVectorReg(vaddr + 1)))};

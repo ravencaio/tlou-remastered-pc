@@ -4517,8 +4517,10 @@ void Rasterizer::SyncDmaMemory(const Shader::Info* stage) {
                 }
             }
         };
-        scan(stage->user_data);
-        scan(stage->flattened_ud_buf);
+        // The draw being recorded: the GPU command thread may have moved the stage's own copies to
+        // a later draw by now.
+        scan(stage->UserData());
+        scan(stage->FlatUserData());
         // ObtainBuffer makes the window resident and uploads its CPU writes: a DMA read of a
         // page the GPU page table does not map yet returns 0 and is only mapped after the
         // submission (FaultManager), so per-frame data on fresh pages flickered (hair

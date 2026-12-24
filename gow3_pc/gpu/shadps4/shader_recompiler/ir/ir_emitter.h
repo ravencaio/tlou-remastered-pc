@@ -114,6 +114,8 @@ public:
 
     [[nodiscard]] U32 ReadConst(const Value& base, const U32& offset);
     [[nodiscard]] U32 ReadConstBuffer(const Value& handle, const U32& index, BufferInstInfo info);
+    /// gow3 24 Dec 2026 (Shader::FlatTables): the flat buffer's dword `start + index`.
+    [[nodiscard]] U32 ReadFlatTable(const U32& index, u32 start);
 
     [[nodiscard]] U8 LoadBufferU8(const Value& handle, const Value& address, BufferInstInfo info);
     [[nodiscard]] U16 LoadBufferU16(const Value& handle, const Value& address, BufferInstInfo info);

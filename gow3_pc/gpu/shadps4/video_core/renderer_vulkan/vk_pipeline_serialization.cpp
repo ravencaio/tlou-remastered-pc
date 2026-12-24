@@ -79,6 +79,9 @@ static constexpr u32 RuntimeStridesMagic = 0x54535647u;
 /// gow3 22 Dec 2026: starts the record of which instance step rates a vertex shader reads
 /// (Shader::Info::step_rate_reads), "GVSR". Metas without it count as reading both.
 static constexpr u32 StepRateReadsMagic = 0x52535647u;
+/// gow3 24 Dec 2026: starts the record of Shader::FlatTables, "GVFT": bit 0 whether it was on,
+/// bit 1 whether the shader reads such a table. Only in metas of shaders it matters to.
+static constexpr u32 FlatTablesMagic = 0x54465647u;
 
 static bool HasStrideDword(const Shader::Info& info) {
     for (const auto& desc : info.buffers) {
@@ -1067,6 +1070,13 @@ void RegisterShaderMeta(const Shader::Info& info,
         tail.Write(Serialization::StepRateReadsMagic);
         tail.Write(info.step_rate_reads);
     }
+    // Shader::FlatTables: a shader that reads one, or that still reads memory by address.
+    if (info.uses_dma || info.reads_flat_tables) {
+        Serialization::Writer tail{ar};
+        tail.Write(Serialization::FlatTablesMagic);
+        tail.Write(static_cast<u8>((Shader::FlatTables() ? 1 : 0) |
+                                   (info.reads_flat_tables ? 2 : 0)));
+    }
     // gow3 6 Dec 2026 (GOW3_VARIANT_RECORD): the translation inputs, after every other record
     // (earlier builds stop at it).
     if (inputs) {
@@ -1137,10 +1147,11 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
     // anything else ends them.
     bool has_tail = false, has_dma_record = false, has_uniform_record = false;
     u8 eligible = 0, applied = 1, dma_at_compile = 0, lds_bounds = 0, uniform_barriers = 0;
-    u8 cube_gradients = 0, runtime_strides = 0;
+    u8 cube_gradients = 0, runtime_strides = 0, flat_tables = 0;
     info.render_size_record = false;
     info.render_size_literals = 0;
     info.step_rate_reads = 3;
+    info.reads_flat_tables = false;
     while (ar.Remaining() >= sizeof(u32)) {
         Serialization::Reader tail{ar};
         u32 magic{};
@@ -1163,6 +1174,9 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
             tail.Read(runtime_strides);
         } else if (magic == Serialization::StepRateReadsMagic && ar.Remaining() >= sizeof(u8)) {
             tail.Read(info.step_rate_reads);
+        } else if (magic == Serialization::FlatTablesMagic && ar.Remaining() >= sizeof(u8)) {
+            tail.Read(flat_tables);
+            info.reads_flat_tables = (flat_tables & 2) != 0;
         } else if (magic == Serialization::RenderSizeMagic && ar.Remaining() >= sizeof(u32)) {
             tail.Read(info.render_size_literals);
             info.render_size_record = true;
@@ -1189,6 +1203,12 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
     // compiles again.
     if (info.hw_stage == Shader::HwStage::Vertex && Serialization::HasStrideDword(info) &&
         (runtime_strides != 0) != Shader::RuntimeVertexStrides()) {
+        return refuse(__LINE__);
+    }
+    // gow3 24 Dec 2026: a shader that reads memory by address, or a flat table instead, translated
+    // with Shader::FlatTables the other way (before the record: off) compiles again.
+    if ((info.uses_dma || info.reads_flat_tables) &&
+        ((flat_tables & 1) != 0) != Shader::FlatTables()) {
         return refuse(__LINE__);
     }
     // A shader translated under the other direct memory access setting compiles again, either way.
@@ -2661,7 +2681,11 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
     // finds a longer stamp than its own and prepares too.
     const auto stamp_of = [&] {
         std::vector<u8> stamp(sizeof(u64));
-        std::memcpy(stamp.data(), &id, sizeof(id));
+        // gow3 24 Dec 2026: with what this build translates differently from the ones before it
+        // (Shader::FlatTables), so a cache they prepared gets those shaders at the start too
+        // (LoadShaderMeta refuses them), not while playing.
+        const u64 made_as = Shader::FlatTables() ? HashCombine(id, u64{1}) : id;
+        std::memcpy(stamp.data(), &made_as, sizeof(made_as));
         if (const u64 pack = db.PreparedId()) {
             stamp.resize(2 * sizeof(u64));
             std::memcpy(stamp.data() + sizeof(u64), &pack, sizeof(pack));
