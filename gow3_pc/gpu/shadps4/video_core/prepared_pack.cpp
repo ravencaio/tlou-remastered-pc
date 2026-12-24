@@ -198,6 +198,10 @@ uint64_t PreparedPack::Id() const {
     return map ? map->id : 0;
 }
 
+std::shared_ptr<const MappedFile> PreparedPack::View() const {
+    return Current();
+}
+
 bool PreparedPack::Serves(std::string_view file_name) const {
     const auto map = Current();
     uint32_t slot;

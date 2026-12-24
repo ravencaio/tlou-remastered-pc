@@ -27,6 +27,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "video_core/mapped_file.h"
+
 namespace Storage {
 
 class PreparedPack {
@@ -53,6 +55,8 @@ public:
     void Close();
     /// Names this pack's content, 0 without one: what the preparation's stamp refers to.
     uint64_t Id() const;
+    /// The mapped file, null without one. Held only for short: Finish waits for it.
+    std::shared_ptr<const MappedFile> View() const;
 
     /// Whether the pack's copy of a cache file is the one to read. Thread-safe, as all below.
     bool Serves(std::string_view file_name) const;

@@ -11,6 +11,7 @@
 #include "core/emulator_settings.h"
 #include "sdl_window.h"
 #include "video_core/buffer_cache/buffer.h"
+#include "video_core/cache_storage.h"
 #include "video_core/renderdoc.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/renderer_vulkan/vk_low_vram.h"
@@ -199,6 +200,27 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
             Gow3Overlay::SetLoading(true, done, total);
             PresentLoadingFrame();
         });
+        // gow3 24 Dec 2026: compiled pipelines of earlier builds, a file each, move into one file
+        // once: a minute or two on a hard disk for the ~31,000 of a prepared cache.
+        bool moving = false;
+        rasterizer->GetPipelineCache().OpenPipelineStore([&](u32 done, u32 total) {
+            const auto now = std::chrono::steady_clock::now();
+            const bool skip = Gow3Overlay::LoadingSkipped();
+            if (total < 500 || (moving && !skip && now - last < std::chrono::milliseconds(250))) {
+                return !skip;
+            }
+            if (!moving) {
+                Gow3Overlay::SetLoadingTitle("Putting the compiled shaders in one file...");
+                moving = shown = true;
+            }
+            last = now;
+            Gow3Overlay::SetLoadingNote(skip ? "Skipping..."
+                                             : "Only this once. Esc (or Circle / B on the "
+                                               "controller): play now, the rest at the next start.");
+            Gow3Overlay::SetLoading(true, done, total);
+            PresentLoadingFrame();
+            return !skip;
+        });
         // gow3 24 Dec 2026: then the driver compiles them (CompilePrepared), which takes minutes:
         // the note says how many are left and how to skip it.
         const auto started = std::chrono::steady_clock::now();
@@ -236,6 +258,7 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
             Gow3Overlay::SetLoadingTitle(nullptr);
             Gow3Overlay::SetLoadingNote({});
         }
+        Storage::DataBase::Instance().StartReadAhead();
     }
     const bool on_demand_default = LowVram::Enabled();
     if (on_demand_default && !std::getenv("GOW3_ON_DEMAND_PIPELINES")) {

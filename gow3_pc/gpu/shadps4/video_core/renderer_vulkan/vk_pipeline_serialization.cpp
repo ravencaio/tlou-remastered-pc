@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <charconv>
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
@@ -310,6 +311,11 @@ bool Save(const std::filesystem::path& file, std::span<const u8> bytes) {
     if (error) {
         return false;
     }
+    // gow3 24 Dec 2026: one file for all of them (pipeline_store.h).
+    if (auto* store = Storage::DataBase::Instance().StoreFor(file.parent_path());
+        store && store->Add(file.filename().string(), bytes)) {
+        return true;
+    }
     if (auto* pack = Storage::DataBase::Instance().PackFor(file.parent_path())) {
         pack->Invalidate(file.filename().string());
     }
@@ -346,10 +352,13 @@ bool Save(const std::filesystem::path& file, std::span<const u8> bytes) {
 std::optional<std::vector<Binary>> Load(const std::filesystem::path& file, const Key& global,
                                         const Key& pipeline, u64 graphics_hash) {
     std::vector<u8> bytes;
+    auto* store = Storage::DataBase::Instance().StoreFor(file.parent_path());
     // gow3 13 Nov 2026 (blob_pack.h): the store's pack first, as the file is now.
     auto* pack = Storage::DataBase::Instance().PackFor(file.parent_path());
-    const auto file_name = pack ? file.filename().string() : std::string{};
-    if (!pack || !pack->Read(file_name, bytes) || bytes.size() > MaxFileSize) {
+    const auto file_name = store || pack ? file.filename().string() : std::string{};
+    if (store && store->Read(file_name, bytes) && bytes.size() <= MaxFileSize) {
+        // gow3 24 Dec 2026: pipeline_store.h
+    } else if (!pack || !pack->Read(file_name, bytes) || bytes.size() > MaxFileSize) {
         std::ifstream stream(file, std::ios::binary | std::ios::ate);
         if (!stream) {
             return std::nullopt;
@@ -2987,8 +2996,33 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
 }
 
 namespace {
-std::vector<u8> PrecompileStamp(const vk::PipelineBinaryKeyKHR& global) {
+/// The stamp of a build that keeps a file per pipeline.
+std::vector<u8> PrecompileFilesStamp(const vk::PipelineBinaryKeyKHR& global) {
     return {global.key.begin(), global.key.begin() + global.keySize};
+}
+
+/// gow3 24 Dec 2026: with the pipelines in one file (pipeline_store.h) the stamp says so: a build
+/// from before it does not find them there, and checks the pipelines again.
+std::vector<u8> PrecompileStamp(const vk::PipelineBinaryKeyKHR& global) {
+    auto stamp = PrecompileFilesStamp(global);
+    if (Storage::DataBase::Instance().HasPipelineStore()) {
+        constexpr std::string_view mark = "store";
+        stamp.insert(stamp.end(), mark.begin(), mark.end());
+    }
+    return stamp;
+}
+
+/// Whether every stored pipeline was compiled for this driver. An earlier build's stamp counts:
+/// its files move into the store, and are read until then.
+bool PrecompileDone(const vk::PipelineBinaryKeyKHR& global) {
+    auto& db = Storage::DataBase::Instance();
+    const std::string name{PrecompileStampName};
+    if (!db.Exists(Storage::BlobType::ShaderProfile, name)) {
+        return false;
+    }
+    std::vector<u8> stamp;
+    db.Load(Storage::BlobType::ShaderProfile, name, stamp);
+    return stamp == PrecompileStamp(global) || stamp == PrecompileFilesStamp(global);
 }
 
 u64 PrecompileNameHash(std::string_view name) { // FNV-1a
@@ -2999,7 +3033,7 @@ u64 PrecompileNameHash(std::string_view name) { // FNV-1a
     return hash;
 }
 
-std::unordered_set<u64> ReadPrecompileProgress(const std::vector<u8>& stamp) {
+std::unordered_set<u64> ReadPrecompileProgress(const vk::PipelineBinaryKeyKHR& global) {
     auto& db = Storage::DataBase::Instance();
     const std::string name{PrecompileProgressName};
     std::vector<u8> data;
@@ -3007,14 +3041,17 @@ std::unordered_set<u64> ReadPrecompileProgress(const std::vector<u8>& stamp) {
         db.Load(Storage::BlobType::ShaderProfile, name, data);
     }
     std::unordered_set<u64> done;
-    if (data.size() < stamp.size() || (data.size() - stamp.size()) % sizeof(u64) != 0 ||
-        !std::equal(stamp.begin(), stamp.end(), data.begin())) {
-        return done; // none, or another driver's
-    }
-    for (size_t at = stamp.size(); at < data.size(); at += sizeof(u64)) {
-        u64 hash;
-        std::memcpy(&hash, data.data() + at, sizeof(hash));
-        done.insert(hash);
+    for (const auto& stamp : {PrecompileStamp(global), PrecompileFilesStamp(global)}) {
+        if (data.size() < stamp.size() || (data.size() - stamp.size()) % sizeof(u64) != 0 ||
+            !std::equal(stamp.begin(), stamp.end(), data.begin())) {
+            continue; // none, or another driver's
+        }
+        for (size_t at = stamp.size(); at < data.size(); at += sizeof(u64)) {
+            u64 hash;
+            std::memcpy(&hash, data.data() + at, sizeof(hash));
+            done.insert(hash);
+        }
+        break;
     }
     return done;
 }
@@ -3090,14 +3127,9 @@ void PipelineCache::StartPrecompile(BackgroundWarmup& warm) {
     if (!global.keySize || !EmulatorSettings.IsPipelineCacheEnabled()) {
         return; // no pipeline binaries: the driver's own cache (vk_driver_pipeline_cache.h)
     }
-    auto& db = Storage::DataBase::Instance();
-    if (db.Exists(Storage::BlobType::ShaderProfile, std::string{PrecompileStampName})) {
-        std::vector<u8> stamp;
-        db.Load(Storage::BlobType::ShaderProfile, std::string{PrecompileStampName}, stamp);
-        if (stamp == PrecompileStamp(global)) {
-            std::printf("Pipeline precompile: nothing to do (done for this driver)\n");
-            return;
-        }
+    if (PrecompileDone(global)) {
+        std::printf("Pipeline precompile: nothing to do (done for this driver)\n");
+        return;
     }
     static const u32 threads = [&warm] {
         const char* count = std::getenv("GOW3_PRECOMPILE_THREADS");
@@ -3130,8 +3162,7 @@ u32 PipelineCache::ListPrecompileNames(BackgroundWarmup& warm) {
     warm.precompile_saved = std::chrono::steady_clock::now();
     std::unordered_set<std::string> warmed{warm.order.begin(), warm.order.end()};
     std::unordered_set<std::string> listed;
-    warm.precompile_done =
-        ReadPrecompileProgress(PrecompileStamp(instance.GetPipelineBinaryGlobalKey()));
+    warm.precompile_done = ReadPrecompileProgress(instance.GetPipelineBinaryGlobalKey());
     warm.precompile_saved_count = warm.precompile_done.size();
     u32 earlier = 0;
     Storage::DataBase::Instance().ForEachBlobName(
@@ -3159,6 +3190,150 @@ u32 PipelineCache::ListPrecompileNames(BackgroundWarmup& warm) {
     return earlier;
 }
 
+void PipelineCache::OpenPipelineStore(const std::function<bool(u32, u32)>& progress) {
+    using namespace std::chrono_literals;
+    const auto& global_key = instance.GetPipelineBinaryGlobalKey();
+    if (!global_key.keySize || !EmulatorSettings.IsPipelineCacheEnabled() ||
+        !Storage::PipelineStore::Enabled() || !CheckCacheProfile()) {
+        return;
+    }
+    auto& db = Storage::DataBase::Instance();
+    const auto global = BinaryKey(global_key);
+    db.OpenPipelineStore(XXH3_64bits(global.data(), global.size()));
+    if (!db.HasPipelineStore()) {
+        return;
+    }
+    const auto files = db.LoosePipelines();
+    if (files.empty()) {
+        return;
+    }
+    const auto directory = files.front().parent_path();
+    auto* const store = db.StoreFor(directory);
+    auto* const pack = db.PackFor(directory);
+    if (!store) {
+        return;
+    }
+    const auto started = std::chrono::steady_clock::now();
+    // The disk is what takes the time: it orders the reads of eight threads.
+    constexpr u32 Threads = 8;
+    const u32 total = u32(files.size());
+    std::atomic<u32> next{0}, handled{0}, running{0}, moved{0}, unusable{0};
+    std::atomic<bool> stop{false};
+    std::vector<u8> gone(total); // in the store, or of no use: the file goes
+    const auto in_threads = [&](const std::function<void(u32)>& work) {
+        next = 0;
+        running = Threads;
+        std::vector<std::thread> workers;
+        for (u32 t = 0; t < Threads; ++t) {
+            workers.emplace_back([&] {
+                Common::SetCurrentThreadName("ShaderPrep");
+                for (u32 i = next++; i < total && !stop; i = next++) {
+                    work(i);
+                    ++handled;
+                }
+                --running;
+            });
+        }
+        while (running) {
+            std::this_thread::sleep_for(20ms);
+            if (!progress(handled / 2, total)) { // reading is one half, removing the other
+                stop = true;
+            }
+        }
+        for (auto& worker : workers) {
+            worker.join();
+        }
+    };
+    in_threads(
+        [&](u32 i) {
+            const auto name = files[i].filename().string();
+            const auto stem = files[i].stem().string();
+            PipelineBinaryCache::Key pipeline;
+            for (size_t at = 0; at + 1 < stem.size(); at += 2) {
+                u8 byte = 0;
+                const auto [end, error] =
+                    std::from_chars(stem.data() + at, stem.data() + at + 2, byte, 16);
+                if (error != std::errc{} || end != stem.data() + at + 2) {
+                    return; // the older names (LoadLegacyBinary)
+                }
+                pipeline.push_back(byte);
+            }
+            if (stem.size() % 2 != 0 || !PipelineBinaryCache::ValidKey(pipeline)) {
+                return;
+            }
+            if (store->Has(name)) {
+                gone[i] = 1;
+                return;
+            }
+            std::vector<u8> bytes;
+            if (!pack || !pack->Read(name, bytes)) {
+                std::ifstream stream(files[i], std::ios::binary | std::ios::ate);
+                const auto size = stream ? std::streamoff(stream.tellg()) : std::streamoff(-1);
+                if (size < 0 || size > std::streamoff(PipelineBinaryCache::MaxFileSize)) {
+                    return;
+                }
+                bytes.resize(size_t(size));
+                stream.seekg(0);
+                if (!stream.read(reinterpret_cast<char*>(bytes.data()), size)) {
+                    return;
+                }
+            }
+            auto binaries = PipelineBinaryCache::Decode(bytes, global, pipeline, 0);
+            if (!binaries) {
+                gone[i] = 1; // another driver's, or damaged
+                ++unusable;
+                return;
+            }
+            // A file of before the shared binaries has a 2 MiB copy of one.
+            if (PipelineBinaryCache::HasLargeInline(*binaries) &&
+                PipelineBinaryCache::StoreShared(directory, *binaries)) {
+                bytes = PipelineBinaryCache::Encode(global, pipeline, 0, *binaries);
+            }
+            if (store->Add(name, bytes)) {
+                gone[i] = 1;
+                ++moved;
+            }
+        });
+    const bool all = !stop;
+    const auto read_seconds =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    // On the disk before the files go, and with the stamps that say where the pipelines are.
+    u32 removed = 0;
+    if (store->Flush()) {
+        std::vector<u8> stamp;
+        const std::string stamp_name{PrecompileStampName};
+        if (db.Exists(Storage::BlobType::ShaderProfile, stamp_name)) {
+            db.Load(Storage::BlobType::ShaderProfile, stamp_name, stamp);
+        }
+        if (stamp == PrecompileFilesStamp(global_key)) {
+            db.Save(Storage::BlobType::ShaderProfile, stamp_name, PrecompileStamp(global_key));
+        }
+        if (const auto done = ReadPrecompileProgress(global_key); !done.empty()) {
+            SavePrecompileProgress(PrecompileStamp(global_key), done);
+        }
+        db.Flush(10s);
+        db.DropBinaryPack();
+        std::atomic<u32> removals{0};
+        stop = false;
+        handled = total;
+        in_threads(
+            [&](u32 i) {
+                std::error_code error;
+                if (gone[i] && std::filesystem::remove(files[i], error)) {
+                    ++removals;
+                }
+            });
+        removed = removals;
+    }
+    std::printf("Pipeline store: %u of %u files moved into it in %.1f s (%u of no use, %u removed "
+                "in %.1f s)%s\n",
+                moved.load(), total, read_seconds, unusable.load(), removed,
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() -
+                    read_seconds,
+                all ? "" : ", the rest at the next start");
+    std::fflush(stdout);
+}
+
 void PipelineCache::CompilePrepared(const std::function<bool(u32, u32)>& progress) {
     using namespace std::chrono_literals;
     const auto off = [](const char* name) {
@@ -3170,15 +3345,9 @@ void PipelineCache::CompilePrepared(const std::function<bool(u32, u32)>& progres
     auto& db = Storage::DataBase::Instance();
     if (!prepared || prepared[0] != '1' || prepared[1] || off("GOW3_PREP_COMPILE") ||
         off("GOW3_PRECOMPILE") || !global.keySize || !EmulatorSettings.IsPipelineCacheEnabled() ||
-        !db.IsOpened() || !db.Exists(Storage::BlobType::ShaderProfile, "shader-list")) {
+        !db.IsOpened() || !db.Exists(Storage::BlobType::ShaderProfile, "shader-list") ||
+        PrecompileDone(global)) {
         return;
-    }
-    if (db.Exists(Storage::BlobType::ShaderProfile, std::string{PrecompileStampName})) {
-        std::vector<u8> stamp;
-        db.Load(Storage::BlobType::ShaderProfile, std::string{PrecompileStampName}, stamp);
-        if (stamp == PrecompileStamp(global)) {
-            return; // done for this driver
-        }
     }
     const char* count = std::getenv("GOW3_PREP_COMPILE_THREADS");
     const u32 cores = std::max(1u, std::thread::hardware_concurrency());

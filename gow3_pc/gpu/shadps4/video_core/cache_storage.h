@@ -7,6 +7,7 @@
 #include "common/singleton.h"
 #include "common/types.h"
 #include "video_core/blob_pack.h"
+#include "video_core/pipeline_store.h"
 #include "video_core/prepared_pack.h"
 
 #include <atomic>
@@ -104,6 +105,23 @@ public:
     /// gow3 13 Nov 2026 (blob_pack.h): the pack of `directory`'s files when it is the pipeline
     /// binary store of this cache, else null.
     [[nodiscard]] BlobPack* PackFor(const std::filesystem::path& directory) const;
+    /// gow3 24 Dec 2026 (pipeline_store.h): the driver's compiled pipelines in one file, for the
+    /// driver `driver` names (its global pipeline binary key, hashed). Once, after the cache
+    /// folder is settled (Clear/SwapCache).
+    void OpenPipelineStore(u64 driver);
+    /// The store that has `directory`'s files, or null: they are files of their own.
+    [[nodiscard]] PipelineStore* StoreFor(const std::filesystem::path& directory) const;
+    [[nodiscard]] bool HasPipelineStore() const {
+        return pipeline_store != nullptr;
+    }
+    /// The pipelines still in files of their own (<directory>/<name>), the first written first:
+    /// a hard disk has them in that order.
+    [[nodiscard]] std::vector<std::filesystem::path> LoosePipelines() const;
+    /// The pack of such files (PackFor) goes: they are in the store.
+    void DropBinaryPack();
+    /// Reads the pipeline store and the prepared pack into memory in the background and keeps them
+    /// there while the system has memory to spare (GOW3_CACHE_READ_AHEAD=0: off, 1: always).
+    void StartReadAhead();
     /// gow3 13 Nov 2026: once a session, after the warm-up: the new packs written from its reads
     /// (when the current ones missed enough files) are completed for the next start.
     void FinishPacks();
@@ -124,11 +142,13 @@ private:
     std::unique_ptr<BlobPack> shader_pack;
     std::unique_ptr<BlobPack> binary_pack;
     std::unique_ptr<PreparedPack> prepared;
+    std::unique_ptr<PipelineStore> pipeline_store;
     struct Seed;
     std::shared_ptr<Seed> seed;
     std::atomic<bool> packs_finished{};
     std::filesystem::path cache_path{};
     std::atomic<bool> opened{}; ///< gow3: read by the window thread's exit flush
+    std::jthread read_ahead; ///< StartReadAhead; the last member: it uses the ones above
 };
 
 } // namespace Storage

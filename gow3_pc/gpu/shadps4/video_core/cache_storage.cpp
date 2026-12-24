@@ -248,9 +248,11 @@ void DataBase::Close() {
     }
 
     opened = false;
+    read_ahead = {}; // stops and joins
     shader_pack.reset();
     binary_pack.reset();
     prepared.reset();
+    pipeline_store.reset();
     seed.reset();
     LOG_INFO(Render, "Cache dumped");
 }
@@ -928,6 +930,139 @@ BlobPack* DataBase::PackFor(const std::filesystem::path& directory) const {
                : nullptr;
 }
 
+void DataBase::OpenPipelineStore(u64 driver) {
+    if (!opened || pipeline_store || EmulatorSettings.IsPipelineCacheArchived() ||
+        !PipelineStore::Enabled()) {
+        return;
+    }
+    const auto started = std::chrono::steady_clock::now();
+    auto store = std::make_unique<PipelineStore>(cache_path / "pipeline-binaries", driver);
+    if (!store->Open()) {
+        std::printf("Pipeline store: not available, one file per pipeline\n");
+        std::fflush(stdout);
+        return;
+    }
+    std::printf("Pipeline store: %zu compiled pipelines in one file, %.1f MiB (opened in %.0f ms; "
+                "GOW3_PIPELINE_STORE=0: one file each)\n",
+                store->Count(), store->Bytes() / 1048576.0,
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
+                                                          started)
+                    .count());
+    std::fflush(stdout);
+    pipeline_store = std::move(store);
+}
+
+PipelineStore* DataBase::StoreFor(const std::filesystem::path& directory) const {
+    if (!opened || !pipeline_store) {
+        return nullptr;
+    }
+    return directory.lexically_normal() == (cache_path / "pipeline-binaries").lexically_normal()
+               ? pipeline_store.get()
+               : nullptr;
+}
+
+std::vector<std::filesystem::path> DataBase::LoosePipelines() const {
+    std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> files;
+    std::error_code error;
+    for (std::filesystem::directory_iterator it(cache_path / "pipeline-binaries", error), end;
+         !error && it != end; it.increment(error)) {
+        std::error_code time_error;
+        if (it->path().extension() == ".bin") {
+            files.emplace_back(it->last_write_time(time_error), it->path());
+        }
+    }
+    std::ranges::sort(files);
+    std::vector<std::filesystem::path> paths;
+    paths.reserve(files.size());
+    for (auto& [time, path] : files) {
+        paths.push_back(std::move(path));
+    }
+    return paths;
+}
+
+void DataBase::DropBinaryPack() {
+    if (!binary_pack) {
+        return;
+    }
+    binary_pack->Close();
+    std::error_code error;
+    std::filesystem::remove(cache_path / "pipeline-binaries" / "binaries.pack", error);
+    std::filesystem::remove(cache_path / "pipeline-binaries" / "binaries.pack.new", error);
+}
+
+void DataBase::StartReadAhead() {
+    if (!opened || read_ahead.joinable()) {
+        return;
+    }
+    if (pipeline_store) {
+        pipeline_store->Remap(); // with what the preparation added
+    }
+    const char* env = std::getenv("GOW3_CACHE_READ_AHEAD");
+    if (env && env[0] == '0') {
+        return;
+    }
+    const auto views = [this] {
+        std::vector<std::shared_ptr<const MappedFile>> list;
+        for (auto view : {pipeline_store ? pipeline_store->View() : nullptr,
+                          prepared ? prepared->View() : nullptr}) {
+            if (view) {
+                list.push_back(std::move(view));
+            }
+        }
+        return list;
+    };
+    u64 total = 0;
+    for (const auto& view : views()) {
+        total += view->size;
+    }
+    if (!total) {
+        return;
+    }
+    // The game's working set grows to 5-6.5 GiB after this. When memory runs short these pages are
+    // the cheapest to give up (nothing to write), so a little less than that is enough.
+    constexpr u64 GameBytes = 4ull << 30;
+    const u64 available = AvailableMemory();
+    if (!env && available < total + GameBytes) {
+        std::printf("Cache read ahead: off, %.1f GiB of memory available (%.0f MiB to read; "
+                    "GOW3_CACHE_READ_AHEAD=1: read anyway)\n",
+                    available / 1073741824.0, total / 1048576.0);
+        std::fflush(stdout);
+        return;
+    }
+    read_ahead = std::jthread([views, total](const std::stop_token& stop) {
+        Common::SetCurrentThreadName("GoW3:CacheReadAhead");
+        const auto sleep = [&](auto time) { Common::StoppableTimedWait(stop, time); };
+        constexpr u64 PartBytes = 8ull << 20;
+        const auto started = std::chrono::steady_clock::now();
+        for (bool first = true; !stop.stop_requested(); first = false) {
+            // Later rounds only touch the pages, so that they stay the last to be given up, while
+            // the system has memory to spare.
+            if (!first && AvailableMemory() < (1536ull << 20)) {
+                sleep(std::chrono::seconds(60));
+                continue;
+            }
+            for (const auto& view : views()) {
+                for (u64 at = 0; at < view->size && !stop.stop_requested(); at += PartBytes) {
+                    view->Bring(at, PartBytes);
+                    if (!first) {
+                        sleep(std::chrono::milliseconds(5));
+                    }
+                }
+            }
+            if (first && !stop.stop_requested()) {
+                std::printf("Cache read ahead: %.0f MiB in memory in %.1f s "
+                            "(GOW3_CACHE_READ_AHEAD=0: off)\n",
+                            total / 1048576.0,
+                            std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                                          started)
+                                .count());
+                std::fflush(stdout);
+            }
+            sleep(std::chrono::seconds(60));
+        }
+    });
+}
+
 void DataBase::FinishPacks() {
     if (!opened || !shader_pack || !BlobPack::Enabled() || packs_finished.exchange(true)) {
         return;
@@ -954,6 +1089,11 @@ void DataBase::ReportPacks() const {
                 static_cast<unsigned long long>(shader_pack->Misses()),
                 static_cast<unsigned long long>(binary_pack->Hits()),
                 static_cast<unsigned long long>(binary_pack->Misses()));
+    if (pipeline_store) {
+        std::printf("Pipeline store: %llu reads, %llu pipelines added\n",
+                    static_cast<unsigned long long>(pipeline_store->Reads()),
+                    static_cast<unsigned long long>(pipeline_store->Added()));
+    }
     std::fflush(stdout);
 }
 

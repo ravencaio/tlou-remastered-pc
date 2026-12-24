@@ -262,6 +262,10 @@ public:
     /// that have no pipeline binary yet, on several threads. `progress(done, total)` runs on this
     /// thread; false stops it, and the next start (or the background precompile) goes on.
     void CompilePrepared(const std::function<bool(u32, u32)>& progress);
+    /// gow3 24 Dec 2026: before it, the one file of the compiled pipelines (pipeline_store.h).
+    /// Those of earlier builds, a file each, move into it: `progress(done, total)` returns false
+    /// to leave the rest for the next start.
+    void OpenPipelineStore(const std::function<bool(u32, u32)>& progress);
 
 private:
     struct PrecompiledCompute;

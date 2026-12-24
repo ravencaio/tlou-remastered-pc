@@ -409,6 +409,11 @@ add_executable(prepared-pack-test EXCLUDE_FROM_ALL ../tests/test_prepared_pack.c
 target_compile_options(prepared-pack-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 target_include_directories(prepared-pack-test PRIVATE shadps4)
 target_link_libraries(prepared-pack-test PRIVATE PkgConfig::XXHASH miniz::miniz)
+add_executable(pipeline-store-test EXCLUDE_FROM_ALL ../tests/test_pipeline_store.cpp
+    shadps4/video_core/pipeline_store.cpp shadps4/video_core/mapped_file.cpp)
+target_compile_options(pipeline-store-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+target_include_directories(pipeline-store-test PRIVATE shadps4)
+target_link_libraries(pipeline-store-test PRIVATE PkgConfig::XXHASH)
 add_executable(async-pipeline-cache-test EXCLUDE_FROM_ALL ../tests/test_async_pipeline_cache.cpp)
 target_compile_options(async-pipeline-cache-test PRIVATE -UNDEBUG)
 target_include_directories(async-pipeline-cache-test PRIVATE shadps4)

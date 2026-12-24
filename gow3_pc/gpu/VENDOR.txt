@@ -84,3 +84,7 @@ Upscaler work on an Arc B580 (21 Nov 2026): the scene texture LOD bias also for 
 Shader preparation in one file (23 Dec 2026): video_core/prepared_pack.cpp keeps what PrepareShaders
   adds to the cache in one compressed file, read by cache_storage.cpp as if its entries were files
   (GOW3_PREPARED_PACK=0); mapped_file.cpp is the mapping it shares with blob_pack.cpp.
+The driver's compiled pipelines in one file (24 Dec 2026): video_core/pipeline_store.cpp, in place of
+  a file per pipeline (GOW3_PIPELINE_STORE=0); PipelineCache::OpenPipelineStore moves the files of
+  earlier builds into it, and DataBase::StartReadAhead keeps it and prepared.pack in memory
+  (GOW3_CACHE_READ_AHEAD=0).
