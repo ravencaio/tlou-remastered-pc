@@ -4314,16 +4314,43 @@ void Rasterizer::EndSubmission() {
     }();
     if (!ordered || !UseDrawPipe()) {
         OnSubmit();
+        pipeline_cache.ReleasePendingBuilds(); // (the recording thread is done with them)
         Flush();
         return;
     }
-    const u8 unused = 0;
+    auto* const builds = pipeline_cache.TakePendingBuilds();
     RunInOrder(
-        [](Rasterizer& rasterizer, const u8*) {
+        [](Rasterizer& rasterizer, const u8* data) {
+            delete *reinterpret_cast<PipelineCache::PendingBuilds* const*>(data);
             rasterizer.OnSubmit();
             rasterizer.Flush();
         },
-        &unused, sizeof(unused));
+        &builds, sizeof(builds));
+}
+
+void Rasterizer::EndFrame() {
+    // gow3 24 Dec 2026: EndSubmission only runs when the GPU command thread is out of submissions.
+    // With frames in flight and the processor as the limit it hardly ever is: in a minute at The
+    // Last of Us's university the upkeep did not run once, so images, arenas and staging memory not
+    // used any more stayed, and what the GPU wrote into pages it shares with the CPU waited too.
+    // GOW3_FRAME_UPKEEP=0: only there, as before.
+    static const bool enabled = [] {
+        const char* env = std::getenv("GOW3_FRAME_UPKEEP");
+        return !(env && env[0] == '0');
+    }();
+    if (!enabled) {
+        return;
+    }
+    auto* const builds = pipeline_cache.TakePendingBuilds();
+    RunInOrder(
+        [](Rasterizer& rasterizer, const u8* data) {
+            delete *reinterpret_cast<PipelineCache::PendingBuilds* const*>(data);
+            if (!rasterizer.upkeep_done) {
+                rasterizer.OnSubmit();
+            }
+            rasterizer.upkeep_done = false;
+        },
+        &builds, sizeof(builds));
 }
 
 // gow3 26 Oct 2026 diagnostics (GOW3_BONE_TRACE=1): the bone bindings of the dispatch about to be
@@ -4358,7 +4385,7 @@ void Rasterizer::PeekSkinOutputs() {
 
 void Rasterizer::OnSubmit() {
     DrainDrawPipe();
-    pipeline_cache.ReleasePendingBuilds(); // (the recording thread is done with them)
+    upkeep_done = true;
     buffer_cache.ReclaimArenaMemory();
     buffer_cache.PollPeeks();
     if (VideoCore::BufferCache::BoneTraceEnabled()) {

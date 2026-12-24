@@ -623,6 +623,7 @@ void Liverpool::RetireDecodedFrames() {
         };
         if (rasterizer) {
             rasterizer->RunInOrder(task, &retire, sizeof(retire));
+            rasterizer->EndFrame();
         } else {
             MarkFrameRetired(retire.frame);
         }

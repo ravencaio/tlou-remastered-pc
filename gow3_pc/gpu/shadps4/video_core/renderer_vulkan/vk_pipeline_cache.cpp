@@ -2134,6 +2134,11 @@ void PipelineCache::ReleasePendingBuilds() {
     pending_keepalive.clear();
 }
 
+PipelineCache::PendingBuilds* PipelineCache::TakePendingBuilds() {
+    return pending_keepalive.empty() ? nullptr
+                                     : new PendingBuilds(std::exchange(pending_keepalive, {}));
+}
+
 void PipelineCache::DrainPrefetch() {
     if (prefetch_inbox_size.load(std::memory_order_acquire) == 0) {
         return;

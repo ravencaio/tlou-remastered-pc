@@ -265,6 +265,9 @@ public:
     /// gow3: OnSubmit and Flush at the end of a guest submission, in order on the draw
     /// recording thread when the draw pipeline runs.
     void EndSubmission();
+    /// GPU command thread, after a frame's last graphics submission: the upkeep of EndSubmission,
+    /// in order on the draw recording thread, unless that ran since the last frame.
+    void EndFrame();
 
     PipelineCache& GetPipelineCache() {
         return pipeline_cache;
@@ -649,6 +652,7 @@ private:
     /// The memoized cache entry of each image binding (FindImage memo taken), else null.
     boost::container::static_vector<ImageDescCacheEntry*, Shader::NUM_IMAGES> image_binding_entries;
     bool fault_process_pending{};
+    bool upkeep_done = false; ///< OnSubmit since the last EndFrame
     // gow3: small shader storage writes since the last submission (GOW3_SYNC_GPU_CONSTANTS).
     std::vector<std::pair<VAddr, u64>> small_gpu_writes;
     /// Ranges downloaded after every submission (GOW3_READBACK_TRIGGER "range <lo> <hi>").

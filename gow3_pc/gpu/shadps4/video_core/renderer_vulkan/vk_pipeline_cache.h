@@ -219,6 +219,10 @@ public:
     static std::span<const Shader::Info* const> PendingStages(const void* build);
     static const GraphicsPipeline* WaitPending(const void* build);
     void ReleasePendingBuilds();
+    using PendingBuilds = std::vector<std::shared_ptr<AsyncGraphicsCompilation>>;
+    /// Those builds, on the GPU command thread, for the draw recording thread to release once it is
+    /// past the draws that use them. Null when there are none.
+    [[nodiscard]] PendingBuilds* TakePendingBuilds();
 
     /// gow3: `indirect`: the workgroup count is in GPU memory (no WorkgroupSplit).
     const ComputePipeline* GetComputePipeline(bool indirect = false);
@@ -382,7 +386,7 @@ private:
     tsl::robin_map<GraphicsPipelineKey, std::shared_ptr<AsyncGraphicsCompilation>> pending_graphics;
     bool pending_allowed = false;                              ///< GOW3_PARALLEL_PIPELINES
     std::shared_ptr<AsyncGraphicsCompilation> last_pending;    ///< for TakePendingBuild
-    std::vector<std::shared_ptr<AsyncGraphicsCompilation>> pending_keepalive;
+    PendingBuilds pending_keepalive;
     /// gow3: background builds that failed (moved out of pending_graphics; never queued again).
     tsl::robin_map<GraphicsPipelineKey, std::shared_ptr<AsyncGraphicsCompilation>> failed_graphics;
     tsl::robin_map<size_t, std::unique_ptr<Program>> program_cache;
