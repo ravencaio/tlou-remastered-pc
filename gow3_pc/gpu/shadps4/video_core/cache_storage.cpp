@@ -1018,9 +1018,10 @@ void DataBase::StartReadAhead() {
     if (!total) {
         return;
     }
-    // The game's working set grows to 5-6.5 GiB after this. When memory runs short these pages are
-    // the cheapest to give up (nothing to write), so a little less than that is enough.
-    constexpr u64 GameBytes = 4ull << 30;
+    // The game's working set grows to 5-6.5 GiB after this, but when memory runs short these pages
+    // are the cheapest to give up (nothing to write). With 3.2 GiB available, as beside a browser
+    // on a 16 GB PC, the objects of a new area still came at once, at the same frame rate.
+    constexpr u64 GameBytes = 2ull << 30;
     const u64 available = AvailableMemory();
     if (!env && available < total + GameBytes) {
         std::printf("Cache read ahead: off, %.1f GiB of memory available (%.0f MiB to read; "
