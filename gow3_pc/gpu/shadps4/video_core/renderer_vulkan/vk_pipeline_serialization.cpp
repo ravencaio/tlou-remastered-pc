@@ -3158,6 +3158,10 @@ void PipelineCache::RunPrecompilePass(BackgroundWarmup& warm) {
     static const std::array<Shader::RuntimeInfo, MaxShaderStages> no_runtime_infos{};
     std::unordered_map<u64, std::unique_ptr<PrecompileStage>> stages;
     const auto load_stage = [&](PrecompileStage& stage, u64 hash) {
+        // gow3 24 Dec 2026: the walkers of these metas never run (srt.h). In the shared buffer
+        // they filled it after ~28,700 stages: the rest of the list failed, and the game stopped
+        // at its next new shader ("code is too big").
+        Shader::ScratchWalkerScope scratch_walkers;
         stage.device = device;
         stage.program = std::make_unique<Program>();
         Shader::StageSpecialization spec{};
