@@ -2869,6 +2869,7 @@ int main(int argc, char **argv) {
     if (gpu_enabled && runtime_goto_task_wanted()) install_goto_task(segments, ns, size);
     if (gpu_enabled && runtime_ndgi_trace_wanted()) install_ndgi_trace(segments, ns, size);
     runtime_gamesettings_set_image(image, size);
+    runtime_cloth_set_image(image, size);
     if (gpu_enabled && game_hooks) {
         install_orb_multiplier(segments, ns, size);
         install_cheats(segments, ns, size);

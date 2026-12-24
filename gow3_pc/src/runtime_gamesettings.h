@@ -26,3 +26,18 @@ void runtime_gamesettings_set_image(unsigned char *image, uint64_t size);
 void runtime_gamesettings_tick(void);
 /* 1 once the variables were found in this image. */
 int runtime_gamesettings_active(void);
+
+/* Cloth on the processor (24 Dec 2026, GOW3_CPU_CLOTH=0: on the GPU, as on the PS4).
+ *
+ * The engine has the whole cloth simulation twice: as compute shaders (Cs_ClothSimulate64 to 512,
+ * Cs_ClothOutputJointsOnly) and as ordinary code (0x92A7A0-0x92F930, each function picks one by the
+ * body's byte +0x522). The cloth settings at 0x16E18F0 choose, +2 is the debug menu's "Enable Gpu";
+ * the game sets it once at the start from its configuration (0x221A). The shader is a poor fit for
+ * a PC GPU: one thread per vertex, one group per cloth, up to 128 solver iterations a step with
+ * more than 15 barriers in each, and the results go back to the processor. With 8 cloths at the
+ * university, GTX 1050 Ti and 6 cores at 2.2 GHz: 45.6 -> 53.0 FPS at 1080p,
+ * 55.6 -> 60.4 at 720p.
+ *
+ * Only at the start: UpdateCloth allocates the labels the skinning waits for by the same byte, so
+ * changing it in the middle of a frame is not safe. */
+void runtime_cloth_set_image(unsigned char *image, uint64_t size);

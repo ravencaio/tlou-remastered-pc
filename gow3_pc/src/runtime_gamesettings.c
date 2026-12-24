@@ -2,6 +2,7 @@
 #include "runtime_gamesettings.h"
 #include "gpu/gow3gpu.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define RENDER_OPTIONS 0x181a770u
@@ -69,3 +70,23 @@ void runtime_gamesettings_tick(void) {
 }
 
 int runtime_gamesettings_active(void) { return active; }
+
+void runtime_cloth_set_image(unsigned char *image, uint64_t size) {
+    static const unsigned char set_gpu_cloth[] = {
+        0x8a, 0x87, 0x7e, 0x2f, 0x00, 0x00,       /* mov al, [rdi + 0x2f7e] */
+        0x48, 0x8d, 0x0d, 0xc9, 0xf6, 0x6d, 0x01, /* lea rcx, [rip -> 0x16e18f0] */
+        0x88, 0x41, 0x02,                         /* mov [rcx + 2], al */
+    };
+    static const unsigned char zero[] = {0x31, 0xc0, 0x0f, 0x1f, 0x40, 0x00}; /* xor eax, eax; nop */
+    const uint32_t offset = 0x221a;
+    if (!image || size < offset + sizeof(set_gpu_cloth) ||
+        memcmp(image + offset, set_gpu_cloth, sizeof(set_gpu_cloth)))
+        return; /* another game or version */
+    const char *env = getenv("GOW3_CPU_CLOTH");
+    if (env && env[0] == '0') {
+        puts("Cloth: simulated on the GPU (GOW3_CPU_CLOTH=0)");
+        return;
+    }
+    memcpy(image + offset, zero, sizeof(zero));
+    puts("Cloth: simulated on the processor (GOW3_CPU_CLOTH=0: on the GPU)");
+}
