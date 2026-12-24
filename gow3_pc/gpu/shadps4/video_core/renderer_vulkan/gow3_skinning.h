@@ -14,6 +14,7 @@
 //
 // GOW3_SKINNING=0: off (every dispatch translated). GOW3_SKINNING=verify: the engine's dispatches
 // run, and this shader compares its results with theirs. GOW3_SKINNING_STATS=1: counts, every 5 s.
+// GOW3_SKINNING_KNOWN=0: every buffer looked up for every batch (KnownMesh).
 
 #include <array>
 #include <atomic>
@@ -24,12 +25,8 @@
 #include "common/types.h"
 #include "video_core/amdgpu/gow3_compute_release.h"
 #include "video_core/amdgpu/regs_shader.h"
-#include "video_core/buffer_cache/buffer.h"
+#include "video_core/buffer_cache/buffer_cache.h"
 #include "video_core/renderer_vulkan/vk_common.h"
-
-namespace VideoCore {
-class BufferCache;
-}
 
 namespace Vulkan {
 
@@ -110,6 +107,18 @@ private:
         u64 pointer = 0;
         u32 size = 0;
     };
+    /// What a mesh reads that never changes. The university draws ~1,500 meshes a frame, in 50
+    /// batches, but only ~470 different ones: their addresses stay known between frames.
+    struct KnownMesh {
+        static constexpr u32 NumRanges = 5;
+        std::array<Range, NumRanges> ranges{}; ///< KnownSlots; the first names the mesh
+        std::array<u64, NumRanges> pointers{};
+        const VideoCore::Buffer* buffer = nullptr;
+        u64 epoch = 0;   ///< BufferCache::ArenaEpoch
+        u64 serial = 0;  ///< the last batch that asked
+        u32 changed = 0; ///< times the CPU had written it, or near it
+        bool usable = false;
+    };
     enum Refusal : u32 { Shape, Descriptor, Format, Stride, Overlap, NumRefusals };
 
     bool Refuse(Refusal reason);
@@ -117,6 +126,9 @@ private:
     bool Overlaps(const Mesh& mesh) const;
     void Run(const Batch& batch);
     u64 Resolve(const Range& range, u32& size, bool every_frame);
+    const KnownMesh* Know(const Mesh& mesh);
+    bool Learn(KnownMesh& known);
+    void ReadKnown();
     vk::Pipeline PipelineFor(u32 kind);
     void PrintStats();
 
@@ -144,13 +156,20 @@ private:
     std::array<std::vector<u32>, NumKinds> groups;
     std::vector<u32> all_groups;
     std::vector<Access> reads, writes;
-    std::vector<vk::BufferCopy> input_copies; ///< BufferCache::StageInput
+    VideoCore::BufferCache::Inputs inputs; ///< BufferCache::StageInput
     std::array<Resolved, 1024> resolved{};
     u64 resolve_serial = 0;
     std::array<u8, 4096> written_again{}; ///< by range: times the CPU had written it, or near it
+    static constexpr u32 KnownWays = 4;
+    std::vector<KnownMesh> known_meshes; ///< KnownWays per hash of the first address
+    const KnownMesh* last_known = nullptr;
+    /// Of the known meshes the batch reads: their 16 KiB pages of guest memory, and the arenas.
+    std::vector<u64> known_pages;
+    std::array<u64, 4096> page_stamps{};
+    std::vector<const VideoCore::Buffer*> known_buffers;
 
     std::atomic<u64> num_batches{0}, num_meshes{0}, num_groups{0}, num_ranges{0}, num_resolves{0},
-        num_input_bytes{0};
+        num_input_bytes{0}, num_known{0}, num_learned{0};
     std::array<std::atomic<u64>, NumRefusals> refused{};
 };
 

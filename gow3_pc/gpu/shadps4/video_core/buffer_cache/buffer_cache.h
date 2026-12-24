@@ -337,6 +337,16 @@ public:
                                                              bool is_written,
                                                              bool is_texel_buffer = false);
 
+    /// gow3 24 Dec 2026: ObtainBuffer for memory the CPU wrote once and that is read many times (a
+    /// mesh): always the arena's own copy, however small, so its address holds as long as ArenaEpoch
+    /// stays and IsRegionCpuModified is false. Null where a write could miss the page tracking.
+    [[nodiscard]] std::pair<const Buffer*, u64> ObtainUnchanging(VAddr address, u32 size);
+    /// Changes when what ObtainUnchanging returned has to be asked for again: an arena was replaced,
+    /// or its use has to be noted (every 2 s, ReclaimArenaMemory).
+    [[nodiscard]] u64 ArenaEpoch() const noexcept {
+        return u64(arenas.size()) << 16 | reclaim_epoch;
+    }
+
     /// Attempts to obtain a buffer without modifying the cache contents.
     [[nodiscard]] std::pair<const Buffer*, u64> ObtainBufferForImage(VAddr device_addr, u32 size);
 
@@ -350,11 +360,24 @@ public:
     /// Memory the CPU wrote since its last upload, for a job ahead to read from a copy of its own:
     /// uploads are of whole pages, which what the CPU writes every frame shares with its
     /// neighbours that earlier jobs read. The device address of [address, address + size) in the
-    /// copy, or 0: nothing new there, or the GPU wrote part of it. `copies`: what CopyInputs has
+    /// copy, or 0: nothing new there, or the GPU wrote part of it. `inputs`: what CopyInputs has
     /// to record before the job.
-    u64 StageInput(VAddr address, u64 size, std::vector<vk::BufferCopy>& copies);
+    struct Inputs {
+        struct Read {
+            VAddr source;
+            u8* destination;
+            u64 size;
+        };
+        std::vector<vk::BufferCopy> copies;
+        std::vector<Read> reads; ///< of guest memory, for the Vulkan recording thread
+        void Clear() {
+            copies.clear();
+            reads.clear();
+        }
+    };
+    u64 StageInput(VAddr address, u64 size, Inputs& inputs);
     /// Returns the buffer the inputs are read from.
-    const Buffer& CopyInputs(std::span<const vk::BufferCopy> copies);
+    const Buffer& CopyInputs(const Inputs& inputs);
 
     /// Whether the last DownloadRangesAsync copied only results of jobs ahead, ahead of the main
     /// command buffer too.
@@ -1085,6 +1108,8 @@ private:
     /// refuses, recycled images are freed and it is asked again; false when that fails too.
     bool AllocateArenaMemory(u64 bytes, vk::DeviceMemory& memory, u8*& mapped, u64& offset);
     static constexpr u64 ArenaAllocationMax = u64{64} << 20;
+    /// Leaves the current data of `unbacked_blocks` to the guest copy. False: there are none.
+    bool DropUnbackedBlocks();
     /// Block ranges EnsureResident left unbound (no memory) in the current ObtainBuffer call.
     boost::container::small_vector<std::pair<u64, u64>, 4> unbacked_blocks;
     /// An arena allocation failed: the next ReclaimArenaMemory gives back windows unused for

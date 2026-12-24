@@ -5455,15 +5455,7 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBuffer(VAddr device_addr, u32 s
     EnsureResident(arena, first_block, last_block);
     const u64 uploaded_before = Gow3Stats::buffer_upload_bytes.load(std::memory_order_relaxed);
     SynchronizeMemory(arena, device_addr, size, is_written, is_texel_buffer);
-    // gow3 15 Nov 2026: blocks EnsureResident left unbound (no video memory) dropped the upload
-    // and any GPU write: the guest copy stays the one to use, and is uploaded once they are bound.
-    for (const auto& [start, end] : unbacked_blocks) {
-        const VAddr address = start << block_shift;
-        const u64 bytes = (end - start) << block_shift;
-        memory_tracker->UnmarkRegionAsGpuModified(address, bytes);
-        memory_tracker->MarkRegionAsCpuModified(address, bytes);
-    }
-    unbacked_blocks.clear();
+    DropUnbackedBlocks();
     if (stats) {
         auto& region = Stats().regions[RegionKey(device_addr)];
         ++region.arena_count;
@@ -5521,6 +5513,44 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBuffer(VAddr device_addr, u32 s
         ResolvePoisonedPages(device_addr, size);
     }
     return {arena, arena->Offset(device_addr)};
+}
+
+bool BufferCache::DropUnbackedBlocks() {
+    if (unbacked_blocks.empty()) {
+        return false;
+    }
+    // gow3 15 Nov 2026: blocks EnsureResident left unbound (no video memory) dropped the upload
+    // and any GPU write: the guest copy stays the one to use, and is uploaded once they are bound.
+    for (const auto& [start, end] : unbacked_blocks) {
+        const VAddr address = start << block_shift;
+        const u64 bytes = (end - start) << block_shift;
+        memory_tracker->UnmarkRegionAsGpuModified(address, bytes);
+        memory_tracker->MarkRegionAsCpuModified(address, bytes);
+    }
+    unbacked_blocks.clear();
+    return true;
+}
+
+std::pair<const Buffer*, u64> BufferCache::ObtainUnchanging(VAddr address, u32 size) {
+    // (As UseArenaForStatic, which leaves the smallest ranges to the stream buffer.)
+    const VAddr page_lo = Common::AlignDown(address, 4096);
+    const VAddr page_hi = Common::AlignUp(address + size, 4096);
+    if (Core::MemoryManager::KeptWritable(address, size) ||
+        Core::MemoryManager::BackingWritten(address, size) ||
+        MayBeGpuWritten(page_lo, page_hi - page_lo)) {
+        return {nullptr, 0};
+    }
+    Gow3Phase0::NoteRange(address, size, Gow3Phase0::BufferRead);
+    texture_cache.ResolveReadbacks(address, size, true, ReadbackSource::BufferObtain);
+    const u64 first_block = address >> block_shift;
+    const u64 last_block = (address + size - 1) >> block_shift;
+    const auto* arena = GetArena(first_block, last_block);
+    EnsureResident(arena, first_block, last_block);
+    SynchronizeMemory(arena, address, size, false, false);
+    if (DropUnbackedBlocks()) {
+        return {nullptr, 0};
+    }
+    return {arena, arena->Offset(address)};
 }
 
 std::pair<const Buffer*, u64> BufferCache::ObtainBufferForImage(VAddr device_addr, u32 size) {
@@ -6169,14 +6199,17 @@ void BufferCache::ReclaimArenaMemory() {
     }
 }
 
-u64 BufferCache::StageInput(VAddr address, u64 size, std::vector<vk::BufferCopy>& copies) {
+u64 BufferCache::StageInput(VAddr address, u64 size, Inputs& inputs) {
     if (!memory_tracker->IsRegionCpuModified(address, size)) {
         return 0;
     }
-    bool gpu_written = false;
-    gpu_modified_ranges.ForEachInRange(address, size, [&](VAddr, VAddr) { gpu_written = true; });
-    if (gpu_written) {
-        return 0;
+    if (MayBeGpuWritten(address, size)) {
+        bool gpu_written = false;
+        gpu_modified_ranges.ForEachInRange(address, size,
+                                           [&](VAddr, VAddr) { gpu_written = true; });
+        if (gpu_written) {
+            return 0;
+        }
     }
     if (!input_buffer) {
         input_buffer =
@@ -6188,11 +6221,9 @@ u64 BufferCache::StageInput(VAddr address, u64 size, std::vector<vk::BufferCopy>
     if (!at) {
         return 0;
     }
-    const auto [data, offset] = stream_buffer.Map(bytes, 16);
-    if (!memory->TryReadBacking(address, data, size)) {
-        memory->CopySparseMemory(address, data, size);
-    }
-    stream_buffer.Commit();
+    const u64 offset = *stream_buffer.Reserve(bytes, 16);
+    inputs.reads.push_back({address, stream_buffer.mapped_data.data() + offset, size});
+    auto& copies = inputs.copies;
     if (!copies.empty() && copies.back().srcOffset + copies.back().size == offset &&
         copies.back().dstOffset + copies.back().size == *at) {
         copies.back().size += bytes;
@@ -6202,8 +6233,37 @@ u64 BufferCache::StageInput(VAddr address, u64 size, std::vector<vk::BufferCopy>
     return base + *at;
 }
 
-const Buffer& BufferCache::CopyInputs(std::span<const vk::BufferCopy> copies) {
-    runtime.CopyBuffer(&stream_buffer, input_buffer.get(), copies);
+const Buffer& BufferCache::CopyInputs(const Inputs& inputs) {
+    // gow3 24 Dec 2026: the game's threads just wrote these bytes: reading them is a cache miss a
+    // line, ~2% of the draw recording thread in the university. The Vulkan recording thread does it
+    // before the commands that use them, as the small copies of ObtainBuffer (SmallGuestCopy).
+    static const bool defer = [] {
+        const char* env = std::getenv("GOW3_DEFER_INPUTS");
+        return !(env && env[0] == '0');
+    }();
+    const auto read = [this](std::span<const Inputs::Read> list) {
+        for (const auto& [source, destination, size] : list) {
+            memory->CopySparseMemory(source, destination, size);
+            stream_buffer.Flush(destination - stream_buffer.mapped_data.data(), size);
+        }
+    };
+    constexpr size_t MaxReads = 1024;
+    for (size_t at = 0; at < inputs.reads.size(); at += MaxReads) {
+        const auto part = std::span<const Inputs::Read>{inputs.reads}.subspan(
+            at, std::min(MaxReads, inputs.reads.size() - at));
+        if (!defer || !scheduler.IsRecordingDeferred()) {
+            read(part);
+            continue;
+        }
+        VAddr lo = ~VAddr{0}, hi = 0;
+        for (const auto& [source, destination, size] : part) {
+            lo = std::min(lo, source);
+            hi = std::max(hi, source + size);
+        }
+        scheduler.RecordHostCopy([read, list = scheduler.RecordData(part)] { read(list); }, lo,
+                                 hi - lo);
+    }
+    runtime.CopyBuffer(&stream_buffer, input_buffer.get(), inputs.copies);
     return *input_buffer;
 }
 

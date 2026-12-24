@@ -11,7 +11,6 @@
 
 #include "core/memory.h"
 #include "video_core/amdgpu/resource.h"
-#include "video_core/buffer_cache/buffer_cache.h"
 #include "video_core/host_shaders/skinning_comp.h"
 #include "video_core/renderer_vulkan/vk_gpu_profiler.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
@@ -34,6 +33,9 @@ bool IsFloats(const AmdGpu::Buffer& sharp, bool four) {
            sharp.dst_sel_y == 5 && sharp.dst_sel_z == 6 && (!four || sharp.dst_sel_w == 7);
 }
 
+/// What of it stays the same between frames (Skinning::KnownMesh).
+constexpr std::array<u32, 5> KnownSlots{Headers, Weights, Position, Normal, Tangent};
+constexpr u32 KnownPageBits = 14;
 constexpr u32 PartVertices = 256; ///< skinning.comp's workgroup
 constexpr u32 MaxMeshes = 4096;   ///< and its entry numbers fit 20 bits
 } // namespace
@@ -85,6 +87,9 @@ Skinning::Skinning(const Instance& instance_, Scheduler& scheduler_, Runtime& ru
         .pushConstantRangeCount = 1,
         .pPushConstantRanges = &range,
     }));
+    if (const char* env = std::getenv("GOW3_SKINNING_KNOWN"); !(env && env[0] == '0')) {
+        known_meshes.resize(1024 * KnownWays);
+    }
     if (verify) {
         check_buffer = std::make_unique<VideoCore::Buffer>(instance, 0, 64 * NumKinds * 4,
                                                            VideoCore::MemoryType::HostCached,
@@ -348,6 +353,13 @@ u64 Skinning::Resolve(const Range& range, u32& size, bool every_frame) {
     if (known.range.address != range.address || known.range.size != range.size ||
         known.serial != resolve_serial) {
         num_resolves.fetch_add(1, std::memory_order_relaxed);
+        if (every_frame && runtime.IsAhead() && range.size <= 64 * 1024) {
+            if (const u64 copy = buffer_cache.StageInput(range.address, range.size, inputs)) {
+                known = {range, resolve_serial, copy, range.size};
+                size = range.size;
+                return copy;
+            }
+        }
         const u32 bytes = static_cast<u32>(
             Core::Memory::Instance()->ClampRangeSize(range.address, range.size));
         if (runtime.IsAhead()) {
@@ -357,8 +369,8 @@ u64 Skinning::Resolve(const Range& range, u32& size, bool every_frame) {
                 auto& times = written_again[(key * 0x9E3779B97F4A7C15ull) >> 52];
                 return buffer_cache.IsRegionCpuModified(range.address, bytes) && ++times % 64 > 3;
             };
-            if (bytes <= 64 * 1024 && (every_frame || written_often())) {
-                if (const u64 copy = buffer_cache.StageInput(range.address, bytes, input_copies)) {
+            if (bytes <= 64 * 1024 && !every_frame && written_often()) {
+                if (const u64 copy = buffer_cache.StageInput(range.address, bytes, inputs)) {
                     known = {range, resolve_serial, copy, bytes};
                     size = bytes;
                     return copy;
@@ -386,6 +398,124 @@ u64 Skinning::Resolve(const Range& range, u32& size, bool every_frame) {
     return known.pointer;
 }
 
+/// The addresses of what `mesh` reads that never changes, null when they have to be looked up.
+/// They hold until the CPU writes there, the arena gives the memory back (both show in
+/// IsRegionCpuModified) or ArenaEpoch changes.
+const Skinning::KnownMesh* Skinning::Know(const Mesh& mesh) {
+    if (known_meshes.empty()) {
+        return nullptr;
+    }
+    const auto same = [&](const KnownMesh& known) {
+        for (u32 i = 0; i < KnownSlots.size(); ++i) {
+            const auto& range = mesh.slots[KnownSlots[i]];
+            if (known.ranges[i].address != range.address || known.ranges[i].size != range.size) {
+                return false;
+            }
+        }
+        return true;
+    };
+    // (The instances of a mesh follow one another.)
+    if (last_known && last_known->serial == resolve_serial && same(*last_known)) {
+        return last_known->usable ? last_known : nullptr;
+    }
+    KnownMesh* const set =
+        &known_meshes[((mesh.slots[Headers].address * 0x9E3779B97F4A7C15ull) >> 54) * KnownWays];
+    KnownMesh* known = std::find_if(set, set + KnownWays, same);
+    if (known == set + KnownWays) {
+        known = std::min_element(set, set + KnownWays, [](const KnownMesh& a, const KnownMesh& b) {
+            return a.serial < b.serial;
+        });
+        *known = {};
+        for (u32 i = 0; i < KnownSlots.size(); ++i) {
+            known->ranges[i] = mesh.slots[KnownSlots[i]];
+        }
+    }
+    last_known = known;
+    if (known->serial == resolve_serial) {
+        return known->usable ? known : nullptr;
+    }
+    known->serial = resolve_serial;
+    const bool written = std::ranges::any_of(known->ranges, [&](const Range& range) {
+        return range.size && buffer_cache.IsRegionCpuModified(range.address, range.size);
+    });
+    if (written || !known->usable || known->epoch != buffer_cache.ArenaEpoch()) {
+        // One the CPU keeps writing, or whose pages it does, is looked up each time (Resolve).
+        known->usable = !(written && known->changed++ % 64 > 3) && Learn(*known);
+        if (!known->usable) {
+            return nullptr;
+        }
+    }
+    for (const auto& range : known->ranges) {
+        if (!range.size) {
+            continue;
+        }
+        const u64 last = (range.address + range.size - 1) >> KnownPageBits;
+        for (u64 page = range.address >> KnownPageBits; page <= last; ++page) {
+            auto& stamp = page_stamps[page % page_stamps.size()];
+            const u64 value = resolve_serial << (40 - KnownPageBits) | page;
+            if (stamp != value) {
+                stamp = value;
+                known_pages.push_back(page);
+            }
+        }
+    }
+    if (std::ranges::find(known_buffers, known->buffer) == known_buffers.end()) {
+        known_buffers.push_back(known->buffer);
+    }
+    return known;
+}
+
+bool Skinning::Learn(KnownMesh& known) {
+    num_learned.fetch_add(1, std::memory_order_relaxed);
+    known.buffer = nullptr;
+    for (u32 i = 0; i < KnownSlots.size(); ++i) {
+        const auto& range = known.ranges[i];
+        known.pointers[i] = 0;
+        if (!range.size) {
+            continue;
+        }
+        if (Core::Memory::Instance()->ClampRangeSize(range.address, range.size) != range.size) {
+            return false;
+        }
+        if (runtime.IsAhead()) {
+            buffer_cache.AddAhead(range.address, range.size, false);
+        }
+        const auto [buffer, offset] = buffer_cache.ObtainUnchanging(range.address, range.size);
+        const u64 base = buffer ? buffer->DeviceAddressOrZero() : 0;
+        if (!base || (known.buffer && known.buffer != buffer)) {
+            return false;
+        }
+        known.buffer = buffer;
+        known.pointers[i] = base + offset;
+    }
+    known.epoch = buffer_cache.ArenaEpoch();
+    return known.buffer != nullptr;
+}
+
+/// Notes what the batch reads of the known meshes, neighbours together (a mesh's buffers follow
+/// one another, and so do many meshes'): ~6 ranges a batch, not ~60.
+void Skinning::ReadKnown() {
+    std::ranges::sort(known_pages);
+    for (size_t i = 0; i < known_pages.size();) {
+        const VAddr lo = known_pages[i] << KnownPageBits;
+        u64 end = known_pages[i] + 1;
+        for (++i; i < known_pages.size() && known_pages[i] <= end; ++i) {
+            end = known_pages[i] + 1;
+        }
+        const VAddr hi = end << KnownPageBits;
+        if (runtime.IsAhead()) {
+            runtime.AddAhead(lo, hi - lo, false, {});
+        }
+        for (const auto* buffer : known_buffers) {
+            const VAddr from = std::max(lo, buffer->CpuAddr());
+            const VAddr to = std::min<VAddr>(hi, buffer->CpuAddr() + buffer->SizeBytes());
+            if (from < to) {
+                reads.push_back({buffer, buffer->Offset(from), to - from});
+            }
+        }
+    }
+}
+
 void Skinning::Run(const Batch& batch) {
     scheduler.PopPendingOperations();
     auto& stream = buffer_cache.GetStreamBuffer();
@@ -400,7 +530,9 @@ void Skinning::Run(const Batch& batch) {
         ++resolve_serial;
         reads.clear();
         writes.clear();
-        input_copies.clear();
+        inputs.Clear();
+        known_pages.clear();
+        known_buffers.clear();
         entries.clear();
         for (auto& list : groups) {
             list.clear();
@@ -435,9 +567,20 @@ void Skinning::Run(const Batch& batch) {
             entry.pointers[Result] =
                 base ? base + writes[last].offset + (result.address - batch.results[last].address) : 0;
             entry.sizes[Result] = base ? result.size : 0;
-            for (u32 slot = Headers; slot < NumSlots; ++slot) {
-                entry.pointers[slot] = Resolve(mesh.slots[slot], entry.sizes[slot],
-                                               slot >= Bones && slot <= OldSpace);
+            const KnownMesh* known = Know(mesh);
+            if (known) {
+                num_known.fetch_add(1, std::memory_order_relaxed);
+                for (u32 i = 0; i < KnownSlots.size(); ++i) {
+                    entry.pointers[KnownSlots[i]] = known->pointers[i];
+                    entry.sizes[KnownSlots[i]] = known->ranges[i].size;
+                }
+            } else {
+                for (const u32 slot : KnownSlots) {
+                    entry.pointers[slot] = Resolve(mesh.slots[slot], entry.sizes[slot], false);
+                }
+            }
+            for (const u32 slot : {Bones, OldBones, OldSpace}) {
+                entry.pointers[slot] = Resolve(mesh.slots[slot], entry.sizes[slot], true);
             }
             entry.strides = mesh.strides;
             entry.count = mesh.count;
@@ -447,6 +590,7 @@ void Skinning::Run(const Batch& batch) {
                 groups[mesh.kind].push_back(index << 12 | part);
             }
         }
+        ReadKnown();
         all_groups.clear();
         for (u32 kind = 0; kind < NumKinds; ++kind) {
             first_group[kind] = static_cast<u32>(all_groups.size());
@@ -465,10 +609,10 @@ void Skinning::Run(const Batch& batch) {
         }
     }
 
-    if (!input_copies.empty()) {
-        const auto& inputs = buffer_cache.CopyInputs(input_copies);
-        for (const auto& copy : input_copies) {
-            reads.push_back({&inputs, copy.dstOffset, copy.size});
+    if (!inputs.copies.empty()) {
+        const auto& buffer = buffer_cache.CopyInputs(inputs);
+        for (const auto& copy : inputs.copies) {
+            reads.push_back({&buffer, copy.dstOffset, copy.size});
             num_input_bytes.fetch_add(copy.size, std::memory_order_relaxed);
         }
     }
@@ -562,11 +706,13 @@ void Skinning::PrintStats() {
     }
     last = now;
     std::printf("Skinning (5 s): %llu batches, %llu meshes, %llu groups, %llu result ranges, %llu "
-                "buffers looked up, %llu KiB of bones; refused: shape %llu, descriptor %llu, "
+                "meshes known (%llu learned), %llu buffers looked up, %llu KiB of bones; refused: shape %llu, descriptor %llu, "
                 "format %llu, stride %llu, "
                 "overlap %llu\n",
                 (unsigned long long)num_batches.exchange(0), (unsigned long long)num_meshes.exchange(0),
                 (unsigned long long)num_groups.exchange(0), (unsigned long long)num_ranges.exchange(0),
+                (unsigned long long)num_known.exchange(0),
+                (unsigned long long)num_learned.exchange(0),
                 (unsigned long long)num_resolves.exchange(0),
                 (unsigned long long)num_input_bytes.exchange(0) / 1024,
                 (unsigned long long)refused[Shape].exchange(0),
