@@ -70,7 +70,9 @@ read -r -a libraries <<< "$(pkg-config --libs vulkan sdl3 libavcodec libavutil l
 # Default: use the profile in pgo/ when there is one. GOW3_LTO=OFF disables link-time optimization.
 pgo=${GOW3_PGO:-}
 if [[ -z $pgo ]]; then
-    if [[ -n $(find pgo -name '*.gcda' -print -quit 2>/dev/null) ]]; then pgo=use; else pgo=off; fi
+    # GCC's .gcda files, or clang's merged profile (llvm-profdata merge -o pgo/tlou.profdata
+    # pgo/*.profraw after an instrumented session).
+    if [[ -f pgo/tlou.profdata || -n $(find pgo -name '*.gcda' -print -quit 2>/dev/null) ]]; then pgo=use; else pgo=off; fi
 fi
 mkdir -p pgo
 # Submodules (git clone --recursive, or: git submodule update --init) and this port's changes
@@ -85,7 +87,8 @@ for patch in gpu/patches/fsr-vulkan/*.patch; do
 done
 # GOW3_PORTABLE=ON (tools/package_linux.sh): the C++ runtime and fmt built into libgow3gpu.so.
 cmake -S gpu -B out/gpu -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DGOW3_PGO="$pgo" \
-    -DGOW3_LTO="${GOW3_LTO:-ON}" -DGOW3_MARCH="${GOW3_MARCH:-}" -DGOW3_PGO_DIR="$PWD/pgo" \n    -DGOW3_PORTABLE="${GOW3_PORTABLE:-OFF}" >/dev/null
+    -DGOW3_LTO="${GOW3_LTO:-ON}" -DGOW3_MARCH="${GOW3_MARCH:-}" -DGOW3_PGO_DIR="$PWD/pgo" \
+    -DGOW3_PORTABLE="${GOW3_PORTABLE:-OFF}" >/dev/null
 echo "GPU library: PGO $pgo, LTO ${GOW3_LTO:-ON}, MARCH ${GOW3_MARCH:-generic}"
 # A failed GPU build must stop here: an older libgow3gpu.so would otherwise be used silently.
 if ! ninja -C out/gpu gow3gpu > out/gpu-build.log 2>&1; then
