@@ -486,12 +486,29 @@ static Id EmitLoadBufferB32xN(EmitContext& ctx, IR::Inst* inst, u32 handle, Id a
     return result;
 }
 
+/// gow3 24 Dec 2026: a byte (shift 0, byte address) or a 16-bit word (shift 1, address in words)
+/// of a buffer that only has a dword view (a constant buffer in a uniform block, DefineBuffers).
+template <typename SpvBuffer>
+static Id LoadPartOfDword(EmitContext& ctx, const SpvBuffer& spv_buffer, Id address, u32 shift) {
+    const auto [id, pointer_type] = spv_buffer.Alias(PointerType::U32);
+    const Id index{ctx.OpShiftRightLogical(ctx.U32[1], address, ctx.ConstU32(2U - shift))};
+    const Id dword{ctx.OpLoad(
+        ctx.U32[1], ctx.OpAccessChain(pointer_type, id, ctx.u32_zero_value, index))};
+    const Id part{ctx.OpBitwiseAnd(ctx.U32[1], address, ctx.ConstU32(shift ? 1U : 3U))};
+    const Id bit{ctx.OpShiftLeftLogical(ctx.U32[1], part, ctx.ConstU32(3U + shift))};
+    return ctx.OpUConvert(shift ? ctx.U16 : ctx.U8,
+                          ctx.OpShiftRightLogical(ctx.U32[1], dword, bit));
+}
+
 Id EmitLoadBufferU8(EmitContext& ctx, IR::Inst* inst, u32 handle, Id address) {
     const auto& spv_buffer = ctx.buffers[handle];
     if (const Id offset = spv_buffer.Offset(PointerSize::B8); Sirit::ValidId(offset)) {
         address = ctx.OpIAdd(ctx.U32[1], address, offset);
     }
     const auto [id, pointer_type] = spv_buffer.Alias(PointerType::U8);
+    if (!Sirit::ValidId(id)) {
+        return LoadPartOfDword(ctx, spv_buffer, address, 0);
+    }
     const Id ptr{ctx.OpAccessChain(pointer_type, id, ctx.u32_zero_value, address)};
     const Id result{ctx.OpLoad(ctx.U8, ptr)};
     return result;
@@ -503,6 +520,9 @@ Id EmitLoadBufferU16(EmitContext& ctx, IR::Inst* inst, u32 handle, Id address) {
         address = ctx.OpIAdd(ctx.U32[1], address, offset);
     }
     const auto [id, pointer_type] = spv_buffer.Alias(PointerType::U16);
+    if (!Sirit::ValidId(id)) {
+        return LoadPartOfDword(ctx, spv_buffer, address, 1);
+    }
     const Id ptr{ctx.OpAccessChain(pointer_type, id, ctx.u32_zero_value, address)};
     const Id result{ctx.OpLoad(ctx.U16, ptr)};
     return result;

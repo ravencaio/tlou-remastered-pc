@@ -88,3 +88,8 @@ The driver's compiled pipelines in one file (24 Dec 2026): video_core/pipeline_s
   a file per pipeline (GOW3_PIPELINE_STORE=0); PipelineCache::OpenPipelineStore moves the files of
   earlier builds into it, and DataBase::StartReadAhead keeps it and prepared.pack in memory
   (GOW3_CACHE_READ_AHEAD=0).
+Constant buffers as uniform blocks (24 Dec 2026): guest buffers read with scalar constant loads are
+  uniform blocks that start at their descriptor's offset (Shader::ConstBufferUniform,
+  BufferCache::CopyAligned; GOW3_CONST_UBO=0), and pixel inputs are taken at the pixel's center
+  (Shader::PixelCenterInputs; GOW3_SAMPLE_SHADING_1X=1). The game's shaders written again for a PC
+  card are in host_shaders/ (vk_engine_shaders.cpp; GOW3_ENGINE_SHADERS=0).

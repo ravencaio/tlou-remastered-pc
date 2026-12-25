@@ -5316,7 +5316,8 @@ int BufferCache::UseArenaForStatic(VAddr device_addr, u32 size) {
 }
 
 std::pair<const Buffer*, u64> BufferCache::ObtainBuffer(VAddr device_addr, u32 size,
-                                                        bool is_written, bool is_texel_buffer) {
+                                                        bool is_written, bool is_texel_buffer,
+                                                        bool copy) {
     Gow3Phase0::NoteRange(device_addr, size, is_written ? Gow3Phase0::BufferWrite : Gow3Phase0::BufferRead);
     texture_cache.ResolveReadbacks(device_addr, size, true, ReadbackSource::BufferObtain);
     g_obtained_static = false;
@@ -5327,7 +5328,7 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBuffer(VAddr device_addr, u32 s
     }
     // For read-only buffers use device local stream buffer to reduce renderpass breaks.
     const int static_range = !is_written && size <= STREAM_THRESHOLD && !IsRegionGpuModified(device_addr, size)
-                                 ? UseArenaForStatic(device_addr, size)
+                                 ? (copy ? 0 : UseArenaForStatic(device_addr, size))
                                  : -1;
     if (static_range == 2) {
         // Uploaded before and clean since (no CPU write): resident, nothing to synchronize.
@@ -5529,6 +5530,15 @@ bool BufferCache::DropUnbackedBlocks() {
     }
     unbacked_blocks.clear();
     return true;
+}
+
+std::pair<const Buffer*, u64> BufferCache::CopyAligned(const Buffer* source, u64 offset, u32 size,
+                                                       u64 alignment) {
+    const u64 at = *stream_buffer.Reserve(size, alignment);
+    const vk::BufferCopy copy{.srcOffset = offset, .dstOffset = at, .size = size};
+    runtime.CopyBuffer(source, &stream_buffer, std::span{&copy, 1});
+    g_obtained_static = false;
+    return {&stream_buffer, at};
 }
 
 std::pair<const Buffer*, u64> BufferCache::ObtainUnchanging(VAddr address, u32 size) {

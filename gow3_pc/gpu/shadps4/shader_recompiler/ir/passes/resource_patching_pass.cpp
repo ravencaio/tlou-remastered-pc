@@ -203,6 +203,25 @@ SharpFetch<T> ConstructSharpFetch(const SharpReference& sharp) {
     return sharp_fetch;
 }
 
+/// A read a uniform block can serve (BufferResource::has_other_read).
+bool IsUniformRead(const IR::Inst& inst) {
+    switch (inst.GetOpcode()) {
+    case IR::Opcode::ReadConstBuffer:
+    case IR::Opcode::LoadBufferU32:
+    case IR::Opcode::LoadBufferU32x2:
+    case IR::Opcode::LoadBufferU32x3:
+    case IR::Opcode::LoadBufferU32x4:
+    case IR::Opcode::LoadBufferF32:
+    case IR::Opcode::LoadBufferF32x2:
+    case IR::Opcode::LoadBufferF32x3:
+    case IR::Opcode::LoadBufferF32x4:
+    case IR::Opcode::LoadBufferFormatF32:
+        return true;
+    default:
+        return false;
+    }
+}
+
 void PatchBufferSharp(const ResourceDiscovery& resource, Info& info, Descriptors& descriptors,
                       const Profile& profile) {
     IR::Inst& inst = *resource.user;
@@ -216,7 +235,7 @@ void PatchBufferSharp(const ResourceDiscovery& resource, Info& info, Descriptors
                         inst.GetOpcode() == IR::Opcode::StoreBufferFormatF32,
         .post_op = resource.sharps[0].post_op,
         .has_const_read = inst.GetOpcode() == IR::Opcode::ReadConstBuffer,
-        .has_other_read = inst.GetOpcode() != IR::Opcode::ReadConstBuffer,
+        .has_other_read = !IsUniformRead(inst),
         .post_op_dw1_mask = resource.sharps[0].post_op_data.dw1_mask,
     });
 
@@ -1095,6 +1114,13 @@ void ResourcePatchingPass(Shader::Info& info, const ResourceDiscoveryList& resou
             PatchBufferSharp(usage, info, descriptors, profile);
         } else if (IsImageInstruction(inst)) {
             PatchImageSharp(usage, info, descriptors, profile);
+        }
+    }
+    // gow3 24 Dec 2026 (ConstBufferUniform): at most MaxConstBuffers uniform blocks a stage.
+    for (u32 left = MaxConstBuffers; auto& buffer : info.buffers) {
+        if (buffer.has_const_read && !buffer.has_other_read && !buffer.is_written) {
+            buffer.has_other_read = left == 0;
+            left -= left != 0;
         }
     }
 

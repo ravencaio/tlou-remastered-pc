@@ -143,7 +143,8 @@ KINDS = {
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("spv", type=Path, help="the translated ad16e118 or ca25dbad, permutation 0")
+    parser.add_argument("spv", type=Path, help="the translated ad16e118 or ca25dbad, permutation 0, from a cache made with "
+                             "GOW3_CONST_UBO=0 (constants in a storage buffer)")
     parser.add_argument("--cross", default="C:/msys64/clang64/bin/spirv-cross.exe")
     args = parser.parse_args()
     kind = next((k for k in KINDS if k in args.spv.name), None)
@@ -166,6 +167,15 @@ def main():
     for unused in ("ssbo_1_3", "ssbo_1_5", "ssbo_1_7", "uint16_t", "uint8_t", "int64"):
         if unused in text:
             sys.exit(f"The translation reads {unused}: update the script")
+    # The constants also as a uniform block (Shader::ConstBufferUniform), the same offsets.
+    block = "layout(set = 0, binding = 0, std430) {} ssbo_1\n{{\n    uint data[{}];\n}} ssbo_1_1;\n"
+    storage = block.format("readonly buffer", "")
+    text = once(text, storage, "#ifdef CONST_UNIFORM // the game's constants as a uniform block "
+                "(Shader::ConstBufferUniform)\n" + block.format("uniform", "16384") + "#else\n" +
+                storage + "#endif\n")
+    text = once(text, "#extension GL_EXT_samplerless_texture_functions : require\n",
+                "#extension GL_EXT_samplerless_texture_functions : require\n"
+                "#extension GL_EXT_scalar_block_layout : require\n")
     text = once(text, "#version 450\n", HEADER.format(**words) + "\n#version 450\n")
     text = edit(text)
     out = HOST_SHADERS / name

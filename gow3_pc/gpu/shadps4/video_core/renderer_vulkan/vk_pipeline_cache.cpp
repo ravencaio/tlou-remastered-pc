@@ -44,7 +44,7 @@
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 #include "video_core/renderer_vulkan/vk_variant_record.h"
-#include "video_core/renderer_vulkan/vk_volumetric_light.h"
+#include "video_core/renderer_vulkan/vk_engine_shaders.h"
 
 extern thread_local bool gow3_assert_throws; // shim/common/assert.cpp
 
@@ -563,12 +563,17 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         Shader::FlatbufUniform() = ubo_wanted &&
                                    instance.IsUniformBufferStandardLayoutSupported() &&
                                    instance.MaxUniformBufferRange() >= Shader::FlatbufUniformBytes;
-        // gow3 6 Dec 2026 (ConstBufferUniform, runtime_info.h): experiment.
-        if (const char* cu_env = std::getenv("GOW3_CONST_UBO"); cu_env && cu_env[0] == '1') {
-            Shader::ConstBufferUniform() = Shader::FlatbufUniform();
-            std::printf("GPU: constant-only guest buffers in uniform buffers: %s (GOW3_CONST_UBO)\n",
-                        Shader::ConstBufferUniform() ? "on" : "off (needs the uniform flat buffer)");
-        }
+        // gow3 24 Dec 2026 (ConstBufferUniform, PixelCenterInputs, runtime_info.h): on by default.
+        // The university at 1080p on a GTX 1050 Ti: 58 -> 67 FPS with both.
+        const char* cu_env = std::getenv("GOW3_CONST_UBO");
+        Shader::ConstBufferUniform() = Shader::FlatbufUniform() && !(cu_env && cu_env[0] == '0') &&
+                                       instance.MaxStageUniformBuffers() > Shader::MaxConstBuffers;
+        const char* sample_env = std::getenv("GOW3_SAMPLE_SHADING_1X");
+        Shader::PixelCenterInputs() = sample_env ? sample_env[0] == '0' : !ubo_amd;
+        std::printf("GPU: the game's constant buffers in %s buffers (GOW3_CONST_UBO), pixel inputs "
+                    "at %s (GOW3_SAMPLE_SHADING_1X)\n",
+                    Shader::ConstBufferUniform() ? "uniform" : "storage",
+                    Shader::PixelCenterInputs() ? "the pixel's center" : "each sample");
         // gow3 6 Dec 2026 (FragmentContraction, runtime_info.h): experiment.
         if (const char* fc_env = std::getenv("GOW3_FS_CONTRACT"); fc_env && fc_env[0] == '1') {
             Shader::FragmentContraction() = true;
@@ -1077,7 +1082,7 @@ Program* PipelineCache::LoadStoredPermutations(u64 hash, Program* program) {
             spec.info = &target->info;
         }
         const auto module =
-            CompileSPV(VolumetricLight::ModuleCode(target->info, spv), instance.GetDevice());
+            CompileSPV(EngineShaders::ModuleCode(target->info, spv), instance.GetDevice());
         {
             std::unique_lock lock{programs_mutex};
             target->AddPermut(module, std::move(spec));
@@ -1450,7 +1455,7 @@ bool PipelineCache::QueueShader(Program& program, HwStage stage, SwStage l_stage
                                     build->permutation, "spv");
         build->module = CompileSPV(patch && EmulatorSettings.IsPatchShaders()
                                        ? std::span<const u32>{*patch}
-                                       : VolumetricLight::ModuleCode(build->info, spv),
+                                       : EngineShaders::ModuleCode(build->info, spv),
                                    instance.GetDevice());
         build->binary = std::move(spv);
         build->ir.reset();
@@ -1822,7 +1827,7 @@ void PipelineCache::RunPrecompile(PrecompiledCompute& job) {
     job.ir.reset();
     compiler_pools.Recycle(std::move(job.pools));
     const auto module =
-        CompileSPV(VolumetricLight::ModuleCode(job.program->info, spv), instance.GetDevice());
+        CompileSPV(EngineShaders::ModuleCode(job.program->info, spv), instance.GetDevice());
     job.spirv = std::move(spv);
     job.program->AddPermut(module, std::move(*job.spec));
     job.spec.reset();
@@ -2829,7 +2834,7 @@ vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::Runtim
         LOG_INFO(Loader, "Loaded patch for {} shader {:#x}", info.hw_stage, info.pgm_hash);
         module = CompileSPV(*patch, instance.GetDevice());
     } else {
-        module = CompileSPV(VolumetricLight::ModuleCode(info, spv), instance.GetDevice());
+        module = CompileSPV(EngineShaders::ModuleCode(info, spv), instance.GetDevice());
     }
 
     RegisterShaderBinary(std::move(spv), info.pgm_hash, perm_idx);

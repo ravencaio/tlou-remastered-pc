@@ -172,8 +172,9 @@ struct BufferResource {
     bool is_written{};
     bool is_formatted{};
     SharpFetchPostOp post_op{};
-    /// gow3 6 Dec 2026 (experiment, GOW3_CONST_UBO=1): read by scalar constant loads
-    /// (s_buffer_load, ReadConstBuffer) / by anything else.
+    /// gow3 6 Dec 2026 (ConstBufferUniform): read by scalar constant loads (s_buffer_load,
+    /// ReadConstBuffer) / accessed in a way a uniform block cannot serve (all but reads of whole
+    /// dwords and typed reads, since 24 Dec 2026).
     bool has_const_read{};
     bool has_other_read{};
     u32 post_op_dw1_mask{};

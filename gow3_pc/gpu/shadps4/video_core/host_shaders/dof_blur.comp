@@ -1,0 +1,68 @@
+// SPDX-FileCopyrightText: Copyright 2026 gow3_pc contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// gow3 24 Dec 2026 (native renderer plan, S2): the depth of field's blur along one axis, in place
+// of the game's (cs 1c79578b along x; 0506b946, VERTICAL, along y), with their resources as the
+// shader recompiler declares them (vk_engine_shaders.cpp checks that).
+//
+// Each pixel is the weighted average of the pixels up to `radius` (0 to 12) away on both sides.
+// The game's shader first loads the 89 pixels its group of 64 needs into the group's shared
+// memory, which is where the PS4 reads them fastest. Most pixels of a frame are in focus and need
+// their own color only, and a PC card reads its texture cache faster than shared memory whose
+// every access is bounds-checked: here each pixel reads what it uses.
+//
+// The result is the game's to the last bits (checked on random pictures), but at the right and
+// bottom edges of sizes the PS4 never has: there the game's reads black from outside the picture.
+
+#version 450
+#extension GL_EXT_samplerless_texture_functions : require
+#extension GL_EXT_scalar_block_layout : require
+
+#ifdef VERTICAL
+layout(local_size_x = 1, local_size_y = 64, local_size_z = 1) in;
+const ivec2 Axis = ivec2(0, 1);
+#else
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+const ivec2 Axis = ivec2(1, 0);
+#endif
+
+layout(set = 0, binding = 0, std430) uniform Weights {
+    float weight[16384];
+};
+layout(set = 0, binding = 2) uniform texture2D color;
+layout(set = 0, binding = 3) uniform texture2D half_radius; // at half the size
+layout(set = 0, binding = 4) uniform texture2D full_radius;
+layout(set = 0, binding = 5) uniform writeonly image2D result;
+
+const float MaxRadius = 12.0;
+
+void main() {
+    const ivec2 last = textureSize(color, 0) - 1;
+    const ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThan(at, last))) {
+        return;
+    }
+    const float radius = min(MaxRadius, max(texelFetch(full_radius, at, 0).x,
+                                            texelFetch(half_radius, at >> 1, 0).x));
+    const int pixels = int(radius);
+    vec3 sum = texelFetch(color, at, 0).xyz;
+    if (pixels > 0) {
+        // The weights less the one at the blur's edge, so it fades out there (the two passes of
+        // the game take it from different entries).
+#ifdef VERTICAL
+        const float edge = mix(weight[pixels], weight[pixels + 1], fract(radius));
+#else
+        const float edge = mix(weight[pixels - 1], weight[pixels], fract(radius));
+#endif
+        float total = 1.0 - edge;
+        sum *= total;
+        for (int i = 1; i <= pixels; ++i) {
+            const float share = weight[i - 1] - edge;
+            sum += (texelFetch(color, max(at - Axis * i, ivec2(0)), 0).xyz +
+                    texelFetch(color, min(at + Axis * i, last), 0).xyz) * share;
+            total += 2.0 * share;
+        }
+        sum /= total;
+    }
+    imageStore(result, at, vec4(sum, 0.0));
+}

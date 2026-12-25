@@ -12,12 +12,19 @@
 #include <unordered_map>
 #include "shader_recompiler/info.h"
 #include "video_core/amdgpu/resource.h"
+#include "video_core/host_shaders/vol_directional_integral_cb_comp.h"
 #include "video_core/host_shaders/vol_directional_integral_comp.h"
+#include "video_core/host_shaders/vol_directional_resolve_cb_frag.h"
 #include "video_core/host_shaders/vol_directional_resolve_frag.h"
+#include "video_core/host_shaders/vol_projector_integral_array_cb_comp.h"
 #include "video_core/host_shaders/vol_projector_integral_array_comp.h"
+#include "video_core/host_shaders/vol_projector_integral_cb_comp.h"
 #include "video_core/host_shaders/vol_projector_integral_comp.h"
+#include "video_core/host_shaders/vol_spot_integral_array_cb_comp.h"
 #include "video_core/host_shaders/vol_spot_integral_array_comp.h"
+#include "video_core/host_shaders/vol_spot_integral_cb_comp.h"
 #include "video_core/host_shaders/vol_spot_integral_comp.h"
+#include "video_core/host_shaders/vol_spot_resolve_cb_frag.h"
 #include "video_core/host_shaders/vol_spot_resolve_frag.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 #include "video_core/renderer_vulkan/vk_volumetric_light.h"
@@ -29,19 +36,30 @@ namespace {
 // The grid passes. For a spot or a flashlight, the first is for a 2D shadow map, the second for
 // an array (the shader's second image, binding 2).
 enum Variant : int { Directional, Spot2D, SpotArray, Projector2D, ProjectorArray, VariantCount };
-const std::span<const u32> GridCode[VariantCount] = {
-    VOL_DIRECTIONAL_INTEGRAL_COMP, VOL_SPOT_INTEGRAL_COMP, VOL_SPOT_INTEGRAL_ARRAY_COMP,
-    VOL_PROJECTOR_INTEGRAL_COMP, VOL_PROJECTOR_INTEGRAL_ARRAY_COMP,
+// Index 1: with the game's constants in a uniform block (Shader::ConstBufferUniform).
+const std::span<const u32> GridCodes[2][VariantCount] = {
+    {VOL_DIRECTIONAL_INTEGRAL_COMP, VOL_SPOT_INTEGRAL_COMP, VOL_SPOT_INTEGRAL_ARRAY_COMP,
+     VOL_PROJECTOR_INTEGRAL_COMP, VOL_PROJECTOR_INTEGRAL_ARRAY_COMP},
+    {VOL_DIRECTIONAL_INTEGRAL_CB_COMP, VOL_SPOT_INTEGRAL_CB_COMP, VOL_SPOT_INTEGRAL_ARRAY_CB_COMP,
+     VOL_PROJECTOR_INTEGRAL_CB_COMP, VOL_PROJECTOR_INTEGRAL_ARRAY_CB_COMP},
 };
+std::span<const u32> GridCode(int variant) {
+    return GridCodes[Shader::ConstBufferUniform()][variant];
+}
 
 enum Resolve : int { DirectionalResolve, SpotResolve, ResolveCount };
 struct ResolveShader {
     u64 hash;
-    std::span<const u32> code;
+    std::span<const u32> codes[2]; // as GridCodes
+
+    std::span<const u32> Code() const {
+        return codes[Shader::ConstBufferUniform()];
+    }
 };
 const ResolveShader Resolves[ResolveCount] = {
-    {0xad16e118ULL, VOL_DIRECTIONAL_RESOLVE_FRAG}, // PS_VolumetricDirectLightDirectByShape
-    {0xca25dbadULL, VOL_SPOT_RESOLVE_FRAG},
+    // PS_VolumetricDirectLightDirectByShape
+    {0xad16e118ULL, {VOL_DIRECTIONAL_RESOLVE_FRAG, VOL_DIRECTIONAL_RESOLVE_CB_FRAG}},
+    {0xca25dbadULL, {VOL_SPOT_RESOLVE_FRAG, VOL_SPOT_RESOLVE_CB_FRAG}},
 };
 
 // The line samplers of update 1.11 (CS_VolDirectLight* and the spot ones), their grid variants
@@ -293,7 +311,7 @@ std::span<const u32> ModuleCode(const Shader::Info& info, std::span<const u32> t
     if (const LineSampler* sampler = FindSampler(hash, index)) {
         u32 fits = 0;
         for (const Variant variant : {sampler->first, sampler->second}) {
-            if (InterfaceFits(translated, GridCode[variant])) {
+            if (InterfaceFits(translated, GridCode(variant))) {
                 fits |= 1u << variant;
             }
         }
@@ -321,7 +339,7 @@ std::span<const u32> ModuleCode(const Shader::Info& info, std::span<const u32> t
             Report("the resolve holds render-size literals: left as translated", hash);
             return translated;
         }
-        if (!InterfaceFits(translated, Resolves[resolve].code)) {
+        if (!InterfaceFits(translated, Resolves[resolve].Code())) {
             Report("the resolve's bindings changed: left as translated (regenerate it with "
                    "tools/volumetric_resolve_source.py)",
                    hash);
@@ -330,7 +348,7 @@ std::span<const u32> ModuleCode(const Shader::Info& info, std::span<const u32> t
         if (!g_resolve_ready[resolve].exchange(true)) {
             Report("the resolve reads the grid", hash);
         }
-        return Resolves[resolve].code;
+        return Resolves[resolve].Code();
     }
     return translated;
 }
@@ -373,7 +391,7 @@ vk::Pipeline GridPipeline(vk::Device device, vk::PipelineLayout layout, int vari
     if (const auto it = pipelines.find(key); it != pipelines.end()) {
         return it->second;
     }
-    const vk::ShaderModule module = CompileSPV(GridCode[variant], device);
+    const vk::ShaderModule module = CompileSPV(GridCode(variant), device);
     const auto [result, pipeline] = device.createComputePipeline(
         {}, vk::ComputePipelineCreateInfo{
                 .stage = {.stage = vk::ShaderStageFlagBits::eCompute,

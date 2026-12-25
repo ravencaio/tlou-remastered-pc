@@ -11,11 +11,19 @@
 
 #version 450
 #extension GL_EXT_samplerless_texture_functions : require
+#extension GL_EXT_scalar_block_layout : require
 
+#ifdef CONST_UNIFORM // the game's constants as a uniform block (Shader::ConstBufferUniform)
+layout(set = 0, binding = 0, std430) uniform ssbo_1
+{
+    uint data[16384];
+} ssbo_1_1;
+#else
 layout(set = 0, binding = 0, std430) readonly buffer ssbo_1
 {
     uint data[];
 } ssbo_1_1;
+#endif
 
 layout(push_constant, std430) uniform AuxData
 {

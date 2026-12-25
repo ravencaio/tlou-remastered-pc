@@ -1392,6 +1392,11 @@ bool Rasterizer::NdgiPrepareDraw(const NdgiShadowJob& job, vk::Format format, u3
             if (gpu_buffer) {
                 const u64 align = type == vk::DescriptorType::eUniformBuffer ? instance.UniformMinAlignment()
                                                                               : instance.StorageMinAlignment();
+                if (type == vk::DescriptorType::eUniformBuffer && gpu_offset % align != 0) {
+                    // (its data starts at the descriptor's offset, as in Rasterizer::BindBuffers)
+                    bytes = std::min<u32>(bytes, Shader::FlatbufUniformBytes);
+                    std::tie(gpu_buffer, gpu_offset) = buffer_cache.CopyAligned(gpu_buffer, gpu_offset, bytes, align);
+                }
                 const u64 aligned = gpu_offset & ~(align - 1);
                 buffer_infos.push_back({gpu_buffer->Handle(), aligned, bytes + (gpu_offset - aligned)});
                 d.push.AddOffset(buffer_index++, u32(gpu_offset - aligned));

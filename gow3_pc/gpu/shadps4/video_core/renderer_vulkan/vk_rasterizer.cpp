@@ -2032,14 +2032,17 @@ void Rasterizer::CollectRingBindings(const Shader::Info& stage, const PreparedDr
             buffer_cache.IsRegionGpuModified(address, size) || PendingWriteOverlaps(address, size)) {
             continue;
         }
-        if (skip_static && buffer_cache.IsKnownStatic(address, size)) {
+        // gow3 24 Dec 2026: a uniform block needs its data at an aligned offset (BindBuffers); the
+        // arena keeps the guest address's own.
+        const bool always = desc.IsUniform() && address % alignment != 0;
+        if (skip_static && !always && buffer_cache.IsKnownStatic(address, size)) {
             ++ring_static_count;
             ring_static_bytes += size;
             continue;
         }
         // It learns which ranges are static from the ones it binds itself: one in eight of the
         // others that could be goes to it too (it needs a range in three submissions).
-        if (static u32 probe = 0; skip_static && size >= 1024 && (++probe & 7) == 0 &&
+        if (static u32 probe = 0; skip_static && !always && size >= 1024 && (++probe & 7) == 0 &&
                                   !buffer_cache.IsKnownDynamic(address, size)) {
             continue;
         }
@@ -6861,8 +6864,19 @@ void Rasterizer::BindBuffers(const Shader::Info& stage, const PreparedStage* pre
                             vsharp.num_records != 0 && !vsharp.swizzle_enable
                         ? u64(vsharp.num_records - 1) * vsharp.stride + desc.access_extent
                         : 0;
-                const auto [buffer, offset] = buffer_cache.ObtainBuffer(
-                    vsharp.base_address, size, desc.is_written, desc.is_formatted);
+                // gow3 24 Dec 2026: a constant buffer read as a uniform block starts at the
+                // descriptor's offset (EmitContext::DefineBufferProperties adds none): copied
+                // where its address does not allow that. One the GPU wrote (rare: two dispatches a
+                // frame at the university) is copied by the GPU.
+                const bool uniform = desc.IsUniform();
+                auto [buffer, offset] = buffer_cache.ObtainBuffer(
+                    vsharp.base_address, size, desc.is_written, desc.is_formatted,
+                    uniform && vsharp.base_address % alignment != 0);
+                if (uniform && offset % alignment != 0) {
+                    std::tie(buffer, offset) = buffer_cache.CopyAligned(
+                        buffer, offset, std::min<u32>(size, Shader::FlatbufUniformBytes), alignment);
+                    needs_barrier = true;
+                }
                 // gow3 26 Oct 2026 diagnostics (GOW3_BONE_TRACE=1): The Last of Us's skinning
                 // (cs 45df1f62) bone bindings, checked after the GPU has run them, and the
                 // physics shader's (106beafd) writes of joint slots.

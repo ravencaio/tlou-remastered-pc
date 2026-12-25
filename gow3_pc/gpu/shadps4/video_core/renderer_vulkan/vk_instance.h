@@ -455,6 +455,12 @@ public:
         return properties.limits.maxUniformBufferRange;
     }
 
+    /// gow3: how many uniform buffers one shader stage may bind.
+    u32 MaxStageUniformBuffers() const {
+        return std::min(properties.limits.maxPerStageDescriptorUniformBuffers,
+                        properties.limits.maxDescriptorSetUniformBuffers);
+    }
+
     /// gow3: whether uniform blocks may use the std430 layout (4-byte array strides).
     bool IsUniformBufferStandardLayoutSupported() const {
         return vk12_features.uniformBufferStandardLayout;

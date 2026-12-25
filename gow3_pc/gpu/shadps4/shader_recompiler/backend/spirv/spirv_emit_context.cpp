@@ -247,6 +247,9 @@ void EmitContext::DefineBufferProperties() {
         if (buffer.buffer_type != BufferType::Guest) {
             continue;
         }
+        if (desc.IsUniform()) {
+            continue; // its data starts at the descriptor's offset (Rasterizer::BindBuffers)
+        }
 
         const u32 half = PushData::BufOffsetIndex + (binding >> 4);
         const u32 comp = (binding & 0xf) >> 2;
@@ -472,7 +475,8 @@ void EmitContext::DefineInputs() {
                 Decorate(attr_id, primary == Qualifier::Flat ? spv::Decoration::Flat
                                                              : spv::Decoration::NoPerspective);
             }
-            if (auxiliary != Qualifier::None) {
+            if (auxiliary != Qualifier::None &&
+                !(auxiliary == Qualifier::Sample && PixelCenterInputs())) {
                 Decorate(attr_id, auxiliary == Qualifier::Centroid ? spv::Decoration::Centroid
                                                                    : spv::Decoration::Sample);
             }
@@ -931,11 +935,14 @@ void EmitContext::DefineBuffers() {
         // Define aliases depending on the shader usage.
         auto& spv_buffer = buffers.emplace_back(binding.buffer++, desc.buffer_type);
         define_uniform = desc.IsUniform();
-        if (True(desc.used_types & IR::Type::U64)) {
+        // A constant buffer has dword views only (8 and 16-bit ones in a uniform block would need
+        // another device feature): EmitLoadBufferU8/U16 take their bits out of a dword there.
+        const bool dwords_only = define_uniform && desc.buffer_type == BufferType::Guest;
+        if (!dwords_only && True(desc.used_types & IR::Type::U64)) {
             spv_buffer.Alias(PointerType::U64) =
                 DefineBuffer(desc.is_written, is_coherent, 3, desc.buffer_type, U64);
         }
-        if (True(desc.used_types & IR::Type::U32)) {
+        if (dwords_only || True(desc.used_types & IR::Type::U32)) {
             spv_buffer.Alias(PointerType::U32) =
                 DefineBuffer(desc.is_written, is_coherent, 2, desc.buffer_type, U32[1]);
         }
@@ -943,11 +950,11 @@ void EmitContext::DefineBuffers() {
             spv_buffer.Alias(PointerType::F32) =
                 DefineBuffer(desc.is_written, is_coherent, 2, desc.buffer_type, F32[1]);
         }
-        if (True(desc.used_types & IR::Type::U16)) {
+        if (!dwords_only && True(desc.used_types & IR::Type::U16)) {
             spv_buffer.Alias(PointerType::U16) =
                 DefineBuffer(desc.is_written, is_coherent, 1, desc.buffer_type, U16);
         }
-        if (True(desc.used_types & IR::Type::U8)) {
+        if (!dwords_only && True(desc.used_types & IR::Type::U8)) {
             spv_buffer.Alias(PointerType::U8) =
                 DefineBuffer(desc.is_written, is_coherent, 0, desc.buffer_type, U8);
         }

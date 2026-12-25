@@ -38,7 +38,7 @@
 #include "video_core/renderer_vulkan/vk_shader_locations.h"
 #include "video_core/renderer_vulkan/vk_shader_resources.h"
 #include "video_core/renderer_vulkan/vk_variant_record.h"
-#include "video_core/renderer_vulkan/vk_volumetric_light.h"
+#include "video_core/renderer_vulkan/vk_engine_shaders.h"
 #include "video_core/renderer_vulkan/vk_warmup_inbox.h"
 
 namespace Serialization {
@@ -84,6 +84,13 @@ static constexpr u32 StepRateReadsMagic = 0x52535647u;
 /// gow3 24 Dec 2026: starts the record of Shader::FlatTables, "GVFT": bit 0 whether it was on,
 /// bit 1 whether the shader reads such a table. Only in metas of shaders it matters to.
 static constexpr u32 FlatTablesMagic = 0x54465647u;
+/// gow3 24 Dec 2026: starts the record of Shader::ConstBufferUniform, "GVCB": whether the shader
+/// was translated with it. Only in metas of shaders with buffers of the game's.
+static constexpr u32 ConstBuffersMagic = 0x42435647u;
+
+static bool ReadsGuestBuffers(const Shader::Info& info) {
+    return std::ranges::any_of(info.buffers, [](const auto& desc) { return !desc.IsSpecial(); });
+}
 
 static bool HasStrideDword(const Shader::Info& info) {
     for (const auto& desc : info.buffers) {
@@ -115,13 +122,16 @@ static std::string ShaderBinaryName(u64 pgm_hash, size_t perm_idx) {
     // gow3 23 Nov 2026: and the flat buffer as a uniform block (Shader::FlatbufUniform), "_fu".
     // gow3 24 Nov 2026: and the ambient occlusion's center reads on a texel's center
     // (ao_center_texel_pass.cpp, #58), "_aoc".
-    return fmt::format("{:#018x}_{}{}{}{}{}{}{}{}", pgm_hash, perm_idx,
+    // gow3 24 Dec 2026: and the game's constant buffers as uniform blocks (ConstBufferUniform),
+    // "_cb"; and inputs at the pixel's center (PixelCenterInputs), "_pc".
+    return fmt::format("{:#018x}_{}{}{}{}{}{}{}{}{}", pgm_hash, perm_idx,
                        Shader::Optimization::MultiwaveLdsBarriers(pgm_hash) ? "_lds4" : "",
                        lanes > 1 ? fmt::format("_lanes{}", lanes) : std::string{},
                        Shader::Optimization::QuarterDepthPointSample(pgm_hash) ? "_qd2" : "",
                        Shader::Optimization::AoCenterTexel(pgm_hash) ? "_aoc" : "",
                        Shader::FlatbufUniform() ? "_fu" : "",
-                       Shader::ConstBufferUniform() ? "_cu" : "",
+                       Shader::ConstBufferUniform() ? "_cb" : "",
+                       Shader::PixelCenterInputs() ? "_pc" : "",
                        Shader::FragmentContraction() ? "_fc" : "");
 }
 } // namespace Serialization
@@ -447,6 +457,11 @@ constexpr std::string_view PrecompileStampName = "precompile-stamp";
 /// gow3 24 Dec 2026: the pipelines an unfinished precompile checked, for the next session: the
 /// same driver key, then a 64-bit hash of each one's name.
 constexpr std::string_view PrecompileProgressName = "precompile-progress";
+/// gow3 24 Dec 2026: what changes the code of nearly every shader, so that no pipeline compiled
+/// without it is used again (0: as the builds before it).
+u64 ShaderForms() {
+    return (Shader::ConstBufferUniform() ? 2 : 0) | (Shader::PixelCenterInputs() ? 4 : 0);
+}
 /// The store changed: every stored pipeline is checked again.
 void ForgetPrecompile() {
     auto& db = Storage::DataBase::Instance();
@@ -1096,6 +1111,13 @@ void RegisterShaderMeta(const Shader::Info& info,
         tail.Write(static_cast<u8>((Shader::FlatTables() ? 1 : 0) |
                                    (info.reads_flat_tables ? 2 : 0)));
     }
+    // Shader::ConstBufferUniform: which of its buffers are uniform blocks depends on it, and on
+    // what this build counts as a constant read.
+    if (Serialization::ReadsGuestBuffers(info)) {
+        Serialization::Writer tail{ar};
+        tail.Write(Serialization::ConstBuffersMagic);
+        tail.Write(static_cast<u8>(Shader::ConstBufferUniform()));
+    }
     // gow3 6 Dec 2026 (GOW3_VARIANT_RECORD): the translation inputs, after every other record
     // (earlier builds stop at it).
     if (inputs) {
@@ -1166,7 +1188,7 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
     // anything else ends them.
     bool has_tail = false, has_dma_record = false, has_uniform_record = false;
     u8 eligible = 0, applied = 1, dma_at_compile = 0, lds_bounds = 0, uniform_barriers = 0;
-    u8 cube_gradients = 0, runtime_strides = 0, flat_tables = 0;
+    u8 cube_gradients = 0, runtime_strides = 0, flat_tables = 0, const_buffers = 0;
     info.render_size_record = false;
     info.render_size_literals = 0;
     info.step_rate_reads = 3;
@@ -1196,6 +1218,8 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
         } else if (magic == Serialization::FlatTablesMagic && ar.Remaining() >= sizeof(u8)) {
             tail.Read(flat_tables);
             info.reads_flat_tables = (flat_tables & 2) != 0;
+        } else if (magic == Serialization::ConstBuffersMagic && ar.Remaining() >= sizeof(u8)) {
+            tail.Read(const_buffers);
         } else if (magic == Serialization::RenderSizeMagic && ar.Remaining() >= sizeof(u32)) {
             tail.Read(info.render_size_literals);
             info.render_size_record = true;
@@ -1228,6 +1252,11 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
     // with Shader::FlatTables the other way (before the record: off) compiles again.
     if ((info.uses_dma || info.reads_flat_tables) &&
         ((flat_tables & 1) != 0) != Shader::FlatTables()) {
+        return refuse(__LINE__);
+    }
+    // gow3 24 Dec 2026: with Shader::ConstBufferUniform the other way (before the record: off).
+    if (Serialization::ReadsGuestBuffers(info) &&
+        (const_buffers != 0) != Shader::ConstBufferUniform()) {
         return refuse(__LINE__);
     }
     // A shader translated under the other direct memory access setting compiles again, either way.
@@ -1483,7 +1512,7 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage) 
 
     auto [it_pgm, new_program] = program_cache.try_emplace(program->info.pgm_hash);
     if (new_program) {
-        module = CompileSPV(VolumetricLight::ModuleCode(program->info, spv), instance.GetDevice());
+        module = CompileSPV(EngineShaders::ModuleCode(program->info, spv), instance.GetDevice());
         it_pgm.value() = std::move(program);
     } else {
         const auto& it = std::ranges::find(it_pgm.value()->modules, spec, &Program::Module::spec);
@@ -1501,7 +1530,7 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage) 
             }
             module = it->module;
         } else {
-            module = CompileSPV(VolumetricLight::ModuleCode(it_pgm.value()->info, spv),
+            module = CompileSPV(EngineShaders::ModuleCode(it_pgm.value()->info, spv),
                                 instance.GetDevice());
         }
     }
@@ -2074,7 +2103,7 @@ void PipelineCache::ReadWarmEntry(BackgroundWarmup& warm, std::vector<u8>&& data
                         !StaleRenderSize(stage->program->info, spv)) {
                         const auto module_started = std::chrono::steady_clock::now();
                         stage->module = CompileSPV(
-                            VolumetricLight::ModuleCode(stage->program->info, spv), stage->device);
+                            EngineShaders::ModuleCode(stage->program->info, spv), stage->device);
                         module_time = ElapsedNs(module_started);
                         warm.module_ns += module_time;
                         ++warm.modules;
@@ -2710,9 +2739,10 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
     const auto stamp_of = [&] {
         std::vector<u8> stamp(sizeof(u64));
         // gow3 24 Dec 2026: with what this build translates differently from the ones before it
-        // (Shader::FlatTables), so a cache they prepared gets those shaders at the start too
-        // (LoadShaderMeta refuses them), not while playing.
-        const u64 made_as = Shader::FlatTables() ? HashCombine(id, u64{1}) : id;
+        // (Shader::FlatTables, ConstBufferUniform, PixelCenterInputs), so a cache they prepared
+        // gets those shaders at the start too (LoadShaderMeta refuses them), not while playing.
+        const u64 how = (Shader::FlatTables() ? 1 : 0) | ShaderForms();
+        const u64 made_as = how ? HashCombine(id, how) : id;
         std::memcpy(stamp.data(), &made_as, sizeof(made_as));
         if (const u64 pack = db.PreparedId()) {
             stamp.resize(2 * sizeof(u64));
@@ -2998,7 +3028,13 @@ void PipelineCache::PrepareShaders(const std::function<void(u32, u32)>& progress
 namespace {
 /// The stamp of a build that keeps a file per pipeline.
 std::vector<u8> PrecompileFilesStamp(const vk::PipelineBinaryKeyKHR& global) {
-    return {global.key.begin(), global.key.begin() + global.keySize};
+    std::vector<u8> stamp{global.key.begin(), global.key.begin() + global.keySize};
+    if (const u64 forms = ShaderForms()) {
+        constexpr std::string_view mark = "forms";
+        stamp.insert(stamp.end(), mark.begin(), mark.end());
+        stamp.push_back(static_cast<u8>(forms));
+    }
+    return stamp;
 }
 
 /// gow3 24 Dec 2026: with the pipelines in one file (pipeline_store.h) the stamp says so: a build
@@ -3199,7 +3235,11 @@ void PipelineCache::OpenPipelineStore(const std::function<bool(u32, u32)>& progr
     }
     auto& db = Storage::DataBase::Instance();
     const auto global = BinaryKey(global_key);
-    db.OpenPipelineStore(XXH3_64bits(global.data(), global.size()));
+    // The shaders' forms are part of the store's name: the pipelines compiled before them would
+    // only take room in the file, and in the memory it is kept in (StartReadAhead).
+    const u64 forms = ShaderForms();
+    const u64 driver = XXH3_64bits(global.data(), global.size());
+    db.OpenPipelineStore(forms ? HashCombine(driver, forms) : driver);
     if (!db.HasPipelineStore()) {
         return;
     }
@@ -3246,6 +3286,11 @@ void PipelineCache::OpenPipelineStore(const std::function<bool(u32, u32)>& progr
     };
     in_threads(
         [&](u32 i) {
+            if (forms) {
+                gone[i] = 1; // a build from before them made it (it kept a file per pipeline)
+                ++unusable;
+                return;
+            }
             const auto name = files[i].filename().string();
             const auto stem = files[i].stem().string();
             PipelineBinaryCache::Key pipeline;
@@ -3440,7 +3485,7 @@ void PipelineCache::RunPrecompilePass(BackgroundWarmup& warm) {
             StaleRenderSize(stage.program->info, spv)) {
             return;
         }
-        stage.module = CompileSPV(VolumetricLight::ModuleCode(stage.program->info, spv), device);
+        stage.module = CompileSPV(EngineShaders::ModuleCode(stage.program->info, spv), device);
     };
     const auto stamp = PrecompileStamp(instance.GetPipelineBinaryGlobalKey());
     const auto checked = [&](const std::string& name) {

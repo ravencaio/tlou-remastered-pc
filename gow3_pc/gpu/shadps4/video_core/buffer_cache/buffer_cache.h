@@ -333,9 +333,17 @@ public:
 
 
     /// Finds a buffer for the specified region.
+    /// `copy`: a small range the GPU has not written is copied (to an offset aligned for a uniform
+    /// buffer) even where the arena holds it.
     [[nodiscard]] std::pair<const Buffer*, u64> ObtainBuffer(VAddr device_addr, u32 size,
                                                              bool is_written,
-                                                             bool is_texel_buffer = false);
+                                                             bool is_texel_buffer = false,
+                                                             bool copy = false);
+
+    /// gow3 24 Dec 2026: a GPU copy of part of a buffer at an aligned offset (constants a shader
+    /// wrote, read as a uniform block). Ends the render pass; the reader needs a barrier.
+    [[nodiscard]] std::pair<const Buffer*, u64> CopyAligned(const Buffer* source, u64 offset,
+                                                            u32 size, u64 alignment);
 
     /// gow3 24 Dec 2026: ObtainBuffer for memory the CPU wrote once and that is read many times (a
     /// mesh): always the arena's own copy, however small, so its address holds as long as ArenaEpoch

@@ -314,10 +314,26 @@ inline bool& FlatbufUniform() {
     static bool on = false;
     return on;
 }
-/// gow3 6 Dec 2026 (experiment, GOW3_CONST_UBO=1): guest buffers read only by scalar constant
-/// loads become uniform blocks too (with FlatbufUniform). A bound buffer over 64 KiB is only
-/// reported (BindBuffers): reads past it return 0.
+/// gow3 24 Dec 2026 (native renderer plan, S2; experiment since 6 Dec; GOW3_CONST_UBO=0: off): the
+/// game's own constant buffers as uniform blocks too, where FlatbufUniform is on: guest buffers a
+/// shader reads with scalar constant loads (s_buffer_load), and in those the reads by index as
+/// well (a shader that indexes a constant array). Their data always starts at the descriptor's
+/// offset (Rasterizer::BindBuffers sees to it), so a constant read has a constant address, as in
+/// a PC shader. A PS4 constant buffer holds at most 64 KiB, as a uniform block does; a larger one
+/// is reported when it is bound: reads past that return 0.
 inline bool& ConstBufferUniform() {
+    static bool on = false;
+    return on;
+}
+/// NVIDIA's cards bind 15 uniform buffers a shader stage: the flat buffer and this many of the
+/// game's. A shader that reads more (none seen) keeps the others in storage buffers.
+inline constexpr u32 MaxConstBuffers = 14;
+/// gow3 24 Dec 2026 (native renderer plan, S2; GOW3_SAMPLE_SHADING_1X): pixel shader inputs are
+/// interpolated at the pixel's center, not at each sample. The Last of Us asks for sample
+/// interpolation in nearly every pixel shader (persp_sample_ena) and draws with one sample, where
+/// both are the same place, but a PC driver then sets the pipeline up for sample shading. Set by
+/// the pipeline cache; binaries get their own cache name.
+inline bool& PixelCenterInputs() {
     static bool on = false;
     return on;
 }
