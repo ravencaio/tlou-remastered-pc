@@ -22,6 +22,7 @@
 #include "runtime_mouselook.h"
 #include "runtime_gamesettings.h"
 #include "runtime_render_settings.h"
+#include "runtime_jobs.h"
 #include "runtime_start_task.h"
 #include "runtime_post_effects.h"
 #include "runtime_ndgi_trace.h"
@@ -327,6 +328,7 @@ static LONG fatal_exception(EXCEPTION_POINTERS *info) {
     }
     if (image && (uintptr_t)c->Rip-(uintptr_t)image<0x20000000) {
         fflush(stderr);
+        runtime_jobs_report();
         dump_other_threads();
     }
     fflush(NULL);
@@ -802,6 +804,7 @@ static void fault(int sig, siginfo_t *info, void *context) {
         const char head[]="Thread stacks at the fault (guest offsets: image-relative):\n";
         { ssize_t written_=write(2,head,sizeof(head)-1); (void)written_; }
         dump_frames(uc);
+        runtime_jobs_report();
         dump_other_threads();
     }
     _exit(128 + sig);
@@ -2115,6 +2118,29 @@ static void install_goto_task(Segment *segments, uint64_t count, uint64_t size) 
     at[11] = 0xe0;
     puts("Go to task: ready (play commands from the task graph update; GOW3_GOTO_TASK)");
 }
+/* The signals between the game's jobs (runtime_jobs.h): one call in the worker's loop. */
+static void install_job_signals(Segment *segments, uint64_t count, uint64_t size) {
+    if (!mapped(segments, count, 0xc87000, 0x3000) || !runtime_jobs_code_matches(image, size)) {
+        puts("Job system: signals as the game sends them (not The Last of Us Remastered 1.11)");
+        return;
+    }
+    if (!runtime_jobs_signals_wanted() && !getenv("GOW3_JOB_SIGNAL_DELAY")) return;
+    unsigned char *stub = allocate_near_image(size);
+    if (!stub) {
+        puts("Job system: signals as the game sends them (no stub page in range)");
+        return;
+    }
+    const uint64_t at = runtime_jobs_build_stub(stub, image);
+    protect(stub, page_size, 5);
+    const int64_t delta = (int64_t)(uintptr_t)stub - (int64_t)(uintptr_t)(image + at + 5);
+    if (delta < INT32_MIN || delta > INT32_MAX) {
+        puts("Job system: signals as the game sends them (stub out of range)");
+        return;
+    }
+    const int32_t relative = (int32_t)delta;
+    memcpy(image + at + 1, &relative, 4);
+    if (runtime_jobs_signals_wanted()) puts("Job system: signals between jobs cannot reach a later frame");
+}
 static void install_post_effects(Segment *segments, uint64_t count, uint64_t size) {
     const RenderSettingsSite *site = &post_effects_site;
     /* The slots' base in the updater's caller chain is checked too: lea r13, [rip -> 0x1A85E50]
@@ -2859,6 +2885,7 @@ int main(int argc, char **argv) {
 #ifndef _WIN32
     calibrate_guest_tsc(image, segments, ns);
 #endif
+    install_job_signals(segments, ns, size);
     if (gpu_enabled) install_mouse_look(segments, ns, size);
     if (gpu_enabled) install_stick_boost(segments, ns, size);
     if (gpu_enabled) install_menu_exit(segments, ns, size);
