@@ -528,6 +528,157 @@ def package_login_batch_patch():
     ]
 
 
+def above_60_fps_patch():
+    """Code that only works at the PS4's 60 FPS, corrected for shorter frames (#154).
+
+    25 Dec 2026: the game's clocks follow the real frame time, so above 60 FPS it keeps its speed,
+    but some code compares an amount per frame with a constant, or applies a constant per frame.
+    A frame of 1/60 s or longer keeps the game's own behaviour. TLOU_ABOVE_60_FIXES=0: off.
+
+    Pushed and pulled objects (player-push-object.cpp; the dumpsters, carts and floating pallets):
+    each frame the stick gives a turn of at most 45 degrees/s * frame time and a step of
+    stick * frame time, used only for their direction and to see whether the player wants to move
+    the object: the object turns if the turn is above 0.01 rad (0x2e25a0) and moves if the step is
+    above 0.01 m, while the player's animation starts from 0.005 rad (0x4c5360). At 60 FPS the
+    largest turn is 0.0131 rad, at 120 FPS 0.0065: above 78 FPS no object ever turned and Joel
+    played the turn against an object standing still; at 240 FPS the push failed too. The
+    turn (0x4773b0 and 0x477520) and the step (0x4c53c0) now use at least 1/60 s, so the constants
+    mean what they do at 60 FPS; the forces have the real frame time as a separate factor.
+    The same object loses a fifth of its rotation each frame while pushed straight (0x2e34a0): that
+    fifth now shrinks with the frame time (the physics' own, 0x1698860).
+
+    Slow physics objects (Havok's deactivation classes, in the world at +0x314): below about
+    0.1 rad/s a body keeps 98.4% of its speed each step (97.6, 97 and 96.8 in the other classes),
+    so at 240 FPS it lost four times as much per second. The torque on a pushed object is little
+    above the floor's friction, so it stood still: a constant torque that turned a dumpster 16
+    degrees in 0.8 s at 60 FPS turned it 0.2 at 240. The loss now shrinks with the frame time, set
+    where the game takes the step's time (0x9341c0); the game itself does the same for the
+    solver's tau and damping (0x9342c0).
+
+    The player's turn towards the camera while strafing, that is, with a ladder or plank in hand or
+    while aiming (ground-move-update-for-strafe-move.cpp): a spring gives each frame's new facing,
+    but a turn below 0.081 degrees (a cosine above 0.999999) counts as none, and the spring's speed
+    is read back from the turn that was made. From rest the first turn grows with the square of the
+    frame time, so at 120 FPS it stayed below the limit, the speed went back to 0 and Joel never
+    turned, whatever the camera did. The limit now shrinks with that square, for the three places
+    that have it (0x53b7e0, 0x53bb00 and 0x53c490).
+
+    Water ripples (rain-mgr.cpp, 0xc11ac0): the simulation advanced 1/60 s per frame whatever the
+    frame time, so the ripples sped up with the frame rate; now the smaller of the two (the fix of
+    the Uncharted port's #414, which has the same code).
+    """
+    import struct
+    cave = 0x1453580  # Zeros up to 0x1473db8 at the end of the code segment.
+    frame, sixty, one = cave, cave + 4, cave + 8  # 1/60, 60.0 and 1.0
+
+    def assemble(at, *parts):
+        """Hex code; a (bytes, target) part is an instruction ending in a rel32 to target."""
+        code = b""
+        for part in parts:
+            if isinstance(part, tuple):
+                opcode = bytes.fromhex(part[0])
+                code += opcode + struct.pack("<i", part[1] - (at + len(code) + len(opcode) + 4))
+            else:
+                code += bytes.fromhex(part)
+        return code
+
+    def turn(at, back):
+        return assemble(at, "C5FA104818",            # vmovss xmm1, [rax+0x18] (the frame time)
+                        "C5E857D2" "C5F82ECA",       # vxorps xmm2; vucomiss xmm1, xmm2
+                        "7608", ("C5F25F0D", frame),  # jbe +8 (paused); vmaxss xmm1, xmm1, [1/60]
+                        "C5FA59C1", ("E9", back))    # vmulss xmm0, xmm0, xmm1; back
+
+    def step(at, back):
+        return assemble(at, "C5F057C9" "C5F82EC1",   # vxorps xmm1; vucomiss xmm0, xmm1
+                        "7608", ("C5FA5F05", frame),  # jbe +8 (paused); vmaxss xmm0, xmm0, [1/60]
+                        "C5F970C000", ("E9", back))  # vpshufd xmm0, xmm0, 0 (as before); back
+
+    def damping(at, back):
+        return assemble(at, ("C5FA100D", 0x1698860),  # vmovss xmm1, [physics frame time]
+                        ("C5F2590D", sixty), ("C5F25D0D", one),  # * 60, at most 1
+                        "C4E37904C900" "C5F859C1",   # vpermilps xmm1, xmm1, 0; vmulps xmm0, xmm1
+                        ("C5F85905", 0x10C4EF0), ("E9", back))   # vmulps xmm0, [0.2] (as before)
+
+    def small_turn(at, constants):
+        """xmm0 = the rotation from direction xmm5 to xmm2, below the game's limit; frame time xmm0."""
+        limit, eighth, half, identity = (constants + n for n in (0, 4, 16, 32))
+        same = ("C5F81005", identity), "C3"                 # vmovups xmm0, [identity]; ret
+        turned = (("C5E2591D", eighth), ("C5FA1025", one),  # vmulss xmm3, [1/8]; vmovss xmm4, [1]
+                  "C5DA5CDB",                               # vsubss xmm3, xmm4, xmm3 (the cosine)
+                  ("C5F0590D", half),                       # vmulps xmm1, xmm1, [1/2] (the sine)
+                  "C4E37121C330" "C3")                      # vinsertps xmm0, xmm1, xmm3, 0x30; ret
+        skip = len(assemble(0, *turned))
+        cross = (("C5FA5905", sixty), "C5FA59C0" * 2,       # vmulss xmm0, [60]; squared twice
+                 ("C5FA5905", limit),                       # vmulss xmm0, [limit]
+                 "C4E37904E209" "C4E37904CD09",             # vpermilps xmm4, xmm2, 9; xmm1, xmm5, 9
+                 "C5D059E4" "C5F059CA" "C5D85CC9",          # vmulps xmm4, xmm5; xmm1, xmm2; vsubps
+                 "C4E37904C909" "C4E37140D971",             # vpermilps xmm1, 9; vdpps xmm3, xmm1, xmm1
+                 "C5F82ED8", f"76{skip:02X}")               # vucomiss xmm3, xmm0; jbe same
+        skip += len(assemble(0, *cross))
+        return assemble(at, ("C5F82E05", frame), f"73{skip + 10:02X}",  # vucomiss [1/60]; jae same
+                        "C5E057DB" "C5F82EC3", f"76{skip:02X}",         # xmm3 = 0; jbe same (paused)
+                        *cross, *turned, *same)
+
+    def turn_a(at, back):
+        return assemble(at, ("E8", frame_time), "C5F81055C0" "C5F8286DB0",  # to, from
+                        ("E8", small), ("E9", back))
+
+    def turn_b(at, back):
+        return assemble(at, ("E8", frame_time), "C5F8109530FFFFFF" "C5F828ADF0FEFFFF",
+                        ("E8", small), "C5F8118560FFFFFF",  # vmovups [rbp-0xa0], xmm0
+                        "C5F828BDE0FEFFFF", ("E9", back))   # vmovaps xmm7, [rbp-0x120]
+
+    def turn_c(at, back):
+        return assemble(at, "4883EC20" "C5F8111424", ("E8", frame_time),  # from, kept on the stack
+                        "C5F8102C24" "4883C420" "C5F81055C0" "C578284DB0",  # to; xmm9 [rbp-0x50]
+                        ("E8", small), ("E9", back))
+
+    changes = [(cave, "00" * 16, struct.pack("<4f", 1 / 60, 60, 1, 0).hex()),
+               (0xC11BF3, "C5FA100DB9D85700", "C5FA5D0DB9D85700"),  # vmovss xmm1 -> vminss xmm1, xmm0
+               (0x118F4B4, "8988883C", None), (0x10C4EF0, "CDCC4C3E" * 4, None)]
+    at = cave + 16
+    for site, original, build in ((0x4774F4, "C5FA594018", turn), (0x4775D4, "C5FA594018", turn),
+                                  (0x4C554E, "C5F970C000", step),
+                                  (0x2E3547, "C5F85905A119DE00", damping)):
+        size = len(original) // 2
+        code = build(at, site + size)
+        jump = assemble(site, ("E9", at)) + b"\x90" * (size - 5)
+        changes += [(site, original, jump.hex()), (at, "00" * len(code), code.hex())]
+        at += (len(code) + 15) & ~15
+
+    frame_time = 0xA74FE0  # GetProcessDeltaTime
+    # The limit is the game's: 1 - cosine = 1e-6, as the square of the sine.
+    constants = struct.pack("<12f", 2e-6, 0.125, 0, 0, 0.5, 0.5, 0.5, 0.5, 0, 0, 0, 1)
+    small = at + len(constants)
+    for code in (constants, small_turn(small, at)):
+        changes.append((at, "00" * len(code), code.hex()))
+        at += (len(code) + 15) & ~15
+    # What the slow objects of classes 2 to 5 lose in a step of 1/60 s; the game's own constants.
+    kept = struct.unpack("<4f", bytes.fromhex("6DE77B3F" "FAF9793F" "EB51783F" "D9CE773F"))
+    losses, ones = at, at + 16
+    constants = struct.pack("<8f", *(1 - k for k in kept), 1, 1, 1, 1)
+    changes.append((at, "00" * len(constants), constants.hex()))
+    at += len(constants)
+    store = ("C5FA11905C030000" "C4E3791790" "7C03000001" "C4E3791790" "9C03000002"  # vmovss and
+             "C4E3791790" "BC03000003")                                  # vextractps [rax+...], xmm2
+    code = assemble(at, "C5FA1183A0050000" "488B83E0040000" "4885C0",    # as before; rax = the world
+                    f"74{42 + len(store) // 2:02X}", ("C5FA5915", sixty), ("C5EA5D15", one),
+                    "C4E37904D200", ("C5E85915", losses),                # vpermilps; vmulps xmm2
+                    ("C5F8101D", ones), "C5E05CD2", store, ("E9", 0x934253))  # vsubps xmm2, xmm3, xmm2
+    changes += [(0x93424B, "C5FA1183A0050000", (assemble(0x93424B, ("E9", at)) + b"\x90" * 3).hex()),
+                (at, "00" * len(code), code.hex())]
+    at += (len(code) + 15) & ~15
+    # Each jbe to the end of the game's own computation, taken when the turn is below the limit.
+    for site, original, end, build in ((0x53B978, "0F8607010000", 0x53BA85, turn_a),
+                                       (0x53C0E9, "0F8617010000", 0x53C206, turn_b),
+                                       (0x53C773, "0F86FA000000", 0x53C873, turn_c)):
+        code = build(at, end)
+        changes += [(site, original, assemble(site, ("0F86", at)).hex()),
+                    (at, "00" * len(code), code.hex())]
+        at += (len(code) + 15) & ~15
+    return changes
+
+
 # Fixes, on in every run.
 FIXES = {
     # 23 Oct 2026 (the house, after the autosave before the basement): the renderer's frame
@@ -838,6 +989,8 @@ def main():
     patches = dict(FIXES) if fixes_enabled else {}
     if fixes_enabled and os.environ.get("TLOU_FAST_LOADING") != "0":
         patches["package-login-batch"] = package_login_batch_patch()
+    if fixes_enabled and os.environ.get("TLOU_ABOVE_60_FIXES") != "0":
+        patches["above-60-fps"] = above_60_fps_patch()
     if os.environ.get("TLOU_JOB_SLEEP") != "0":
         patches["job-sleep"] = JOB_SLEEP + job_sleep_wait_patch()
     if os.environ.get("TLOU_PRO_SHADOWS") == "1":
