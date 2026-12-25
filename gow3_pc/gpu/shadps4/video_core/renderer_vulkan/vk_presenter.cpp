@@ -16,6 +16,7 @@
 #include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/renderer_vulkan/vk_low_vram.h"
 #include "gow3_overlay.h"
+#include "gow3_profiler.h"
 #include "gow3_settings.h"
 #include "gow3_graphics.h"
 #include "video_core/renderer_vulkan/vk_temporal_upscaler.h"
@@ -142,6 +143,85 @@ static vk::Rect2D FitImage(s32 frame_width, s32 frame_height, s32 swapchain_widt
 
 // gow3: screenshot capture and ImGui overlays removed; the port presents directly.
 
+std::string Presenter::GpuState() {
+    const auto done_by = [&](Scheduler& scheduler) {
+        return instance.GetDevice().getSemaphoreCounterValue(scheduler.GetWorkSemaphore()->Handle());
+    };
+    const auto [result, drawn] = done_by(draw_scheduler);
+    const u64 shown = done_by(present_scheduler).value;
+    const u64 draws = draw_scheduler.SubmittedTick(), shows = present_scheduler.SubmittedTick();
+    const u64 waits_for = shown_tick.load(std::memory_order_acquire);
+    const auto queues = rasterizer->GetBufferCache().GetQueueState();
+    // The graphics queue runs what it is given in order, so the first unfinished item holds it. A
+    // presentation comes after the drawing it shows, so one that holds the queue has only the
+    // display to wait for.
+    std::string at = "it has finished all it was given";
+    u64 first = ~u64{0};
+    const auto consider = [&](u64 given, u64 finished, u64 place, const char* what) {
+        if (finished < given && place < first) {
+            first = place;
+            at = fmt::format("it is at {} {}", what, finished + 1);
+        }
+    };
+    consider(draws, drawn, draw_scheduler.queue_order.Of(drawn + 1), "drawing");
+    consider(shows, shown, present_scheduler.queue_order.Of(shown + 1),
+             "the display (an image to draw on) for presentation");
+    consider(queues.binds_given, queues.binds_done, queues.bind_place, "memory binding");
+    if (result != vk::Result::eSuccess) {
+        at = "the device is lost";
+    }
+    const bool vram = instance.CanReportMemoryUsage();
+    return fmt::format(
+        "graphics queue: {} (drawing: {} recorded, {} given, {} finished; presentation: {} given, {} "
+        "finished, the last one waits for drawing {}; memory binding: {} given, {} finished); second "
+        "queue: {} copies given, {} finished, the last one waits for drawing {}; video memory {} of "
+        "{} MiB",
+        at, draw_scheduler.GetWorkSemaphore()->CurrentTick() - 1, draws, drawn, shows, shown,
+        waits_for, queues.binds_given, queues.binds_done, queues.copies_given, queues.copies_done,
+        queues.copy_waits_for, vram ? instance.GetDeviceMemoryUsage() >> 20 : 0,
+        vram ? instance.GetDeviceMemoryBudgetNow() >> 20 : 0);
+}
+
+/// TEST KNOB (default off): GOW3_TEST_STALL_QUEUE=<presentation>:<seconds>: the graphics queue
+/// stands still for that long from that presentation on, waiting for a semaphore (which no
+/// watchdog of the driver or of Windows ends).
+static void StallQueueForTest(const Instance& instance) {
+    static const auto test = [] {
+        std::pair<u64, int> value{};
+        if (const char* env = std::getenv("GOW3_TEST_STALL_QUEUE")) {
+            unsigned long long at = 0;
+            std::sscanf(env, "%llu:%d", &at, &value.second);
+            value.first = at;
+        }
+        return value;
+    }();
+    static u64 presentations = 0;
+    if (!test.first || ++presentations != test.first) {
+        return;
+    }
+    const vk::StructureChain timeline{
+        vk::SemaphoreCreateInfo{},
+        vk::SemaphoreTypeCreateInfo{.semaphoreType = vk::SemaphoreType::eTimeline}};
+    const vk::Device device = instance.GetDevice();
+    const vk::Semaphore gate = Check(device.createSemaphore(timeline.get()));
+    static constexpr u64 value = 1;
+    static constexpr vk::PipelineStageFlags stage = vk::PipelineStageFlagBits::eAllCommands;
+    const vk::TimelineSemaphoreSubmitInfo values{.waitSemaphoreValueCount = 1,
+                                                 .pWaitSemaphoreValues = &value};
+    {
+        std::scoped_lock lock{Scheduler::submit_mutex};
+        Check(instance.GetGraphicsQueue().submit(vk::SubmitInfo{.pNext = &values,
+                                                                .waitSemaphoreCount = 1,
+                                                                .pWaitSemaphores = &gate,
+                                                                .pWaitDstStageMask = &stage}));
+    }
+    std::printf("Test: the graphics queue stands still for %d s\n", test.second);
+    std::thread{[device, gate] {
+        std::this_thread::sleep_for(std::chrono::seconds(test.second));
+        Check(device.signalSemaphore(vk::SemaphoreSignalInfo{.semaphore = gate, .value = value}));
+    }}.detach();
+}
+
 Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_)
     : window{window_}, liverpool{liverpool_},
       instance{window, EmulatorSettings.GetGpuId(), EmulatorSettings.IsVkValidationEnabled(),
@@ -152,6 +232,7 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
       texture_cache{rasterizer->GetTextureCache()} {
     const u32 num_images = swapchain.GetImageCount();
     const vk::Device device = instance.GetDevice();
+    Gow3Profiler::gpu_state = [this] { return GpuState(); };
 
     // Create presentation frames.
     present_frames.resize(num_images);
@@ -1218,6 +1299,10 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
     info.AddWait(frame->ready_semaphore, frame->ready_tick);
     info.AddSignal(swapchain.GetPresentReadySemaphore());
     info.AddSignal(frame->present_done);
+    if (frame->ready_semaphore == draw_scheduler.GetWorkSemaphore()->Handle()) {
+        shown_tick.store(frame->ready_tick, std::memory_order_release);
+    }
+    StallQueueForTest(instance);
     scheduler.Flush(info);
 
     // Present to swapchain.

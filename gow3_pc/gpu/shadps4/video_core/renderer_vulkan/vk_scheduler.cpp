@@ -683,6 +683,9 @@ std::function<void(u64)> g_describe_gpu_address;
 void DescribeBoundAddress(u64 address);
 void DumpTracedDispatches(); // vk_rasterizer.cpp, GOW3_TRACE_DISPATCH
 void DumpDeviceFault(const Instance& instance) {
+    if (Gow3Profiler::gpu_state) {
+        std::fprintf(stderr, "GPU state at the loss: %s\n", Gow3Profiler::gpu_state().c_str());
+    }
     DumpTracedDispatches();
     if (!instance.HasDeviceFault()) return;
     const auto device=instance.GetDevice();
@@ -1106,6 +1109,8 @@ void Scheduler::SubmitExecution(SubmitInfo& info) {
     // NVIDIA driver, kernel calls), with the images registered since the previous slow one.
     const auto submit_start = std::chrono::steady_clock::now();
     auto submit_result = SubmitCommands(current_cmdbuf, info, signal_value);
+    queue_order.Note(signal_value);
+    submitted_tick.store(signal_value, std::memory_order_release);
     if (const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
                                                                    submit_start)
                               .count();
@@ -1211,7 +1216,9 @@ void Scheduler::RecorderSubmit(vk::CommandBuffer cmdbuf, SubmitInfo& info, u64 s
     {
         std::scoped_lock lk{submit_mutex};
         submit_result = SubmitCommands(cmdbuf, info, signal_value);
+        queue_order.Note(signal_value);
     }
+    submitted_tick.store(signal_value, std::memory_order_release);
     if (submit_result == vk::Result::eErrorDeviceLost) {
         ReportCheckpoints();
         DumpDeviceFault(instance);

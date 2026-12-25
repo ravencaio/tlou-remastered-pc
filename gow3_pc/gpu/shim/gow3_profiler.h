@@ -3,6 +3,9 @@
 // (gow3_profiler.cpp).
 #pragma once
 
+#include <functional>
+#include <string>
+
 namespace Gow3Profiler {
 
 /// Samples the thread (a Windows thread id) for as long as the process runs.
@@ -18,5 +21,9 @@ void NoteStall(double frame_ms);
 /// GOW3_HANG_WATCH=<seconds>, default 10, 0: off): when no frame comes for that long, every
 /// thread's stack goes to the log, so a freeze reports where each thread waits.
 void HangBeat();
+
+/// What the GPU was given and has finished, in words: for the hang report and a lost device (the
+/// presenter sets it before the first frame; any thread).
+inline std::function<std::string()> gpu_state;
 
 } // namespace Gow3Profiler

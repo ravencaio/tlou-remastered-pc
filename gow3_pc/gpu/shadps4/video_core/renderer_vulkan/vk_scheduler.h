@@ -1011,6 +1011,13 @@ public:
 
     static std::mutex submit_mutex;
 
+    /// The newest tick handed to the queue (with GOW3_ASYNC_SUBMIT it is numbered before).
+    [[nodiscard]] u64 SubmittedTick() const noexcept {
+        return submitted_tick.load(std::memory_order_acquire);
+    }
+
+    QueueOrder queue_order; ///< (submit_mutex to note)
+
     /// gow3 12 Nov 2026: guest occlusion queries (ZPASS_DONE events) as Vulkan occlusion
     /// queries. BeginOcclusionQuery() ends rendering and records a reset and begin on a free
     /// slot (false: no query pool); EndOcclusionQuery() ends rendering, records the end and
@@ -1050,6 +1057,7 @@ private:
                         u64 host_copies);
     /// Submissions handed to the recording thread since the last synchronous one.
     bool async_submits_queued = false;
+    std::atomic<u64> submitted_tick{0};
 
     void PriorityPendingOpsThread(std::stop_token stoken);
 

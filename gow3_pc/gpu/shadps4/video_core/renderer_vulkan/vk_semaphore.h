@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <thread>
@@ -14,6 +15,23 @@ namespace Vulkan {
 
 class Instance;
 class Scheduler;
+
+/// gow3 25 Dec 2026: the place of each numbered item (submission, memory binding) among all that
+/// went to the graphics queue, noted with Scheduler::submit_mutex held: the unfinished one with the
+/// lowest place is where the queue stands (Presenter::GpuState).
+class QueueOrder {
+public:
+    void Note(u64 number) noexcept {
+        places[number % places.size()].store(++last_place, std::memory_order_relaxed);
+    }
+    [[nodiscard]] u64 Of(u64 number) const noexcept {
+        return places[number % places.size()].load(std::memory_order_relaxed);
+    }
+
+private:
+    static inline u64 last_place = 0; ///< (Scheduler::submit_mutex)
+    std::array<std::atomic<u64>, 4096> places{};
+};
 
 class Semaphore {
 public:

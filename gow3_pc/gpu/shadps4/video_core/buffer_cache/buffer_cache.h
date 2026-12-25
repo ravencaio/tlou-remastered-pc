@@ -420,6 +420,13 @@ public:
     /// Commits pending sparse buffer memory binds. Must be called before every scheduler submit.
     void SubmitPendingArenaBinds(Vulkan::SubmitInfo& info);
 
+    /// Memory bindings and second-queue copies: given to the GPU, finished by it (Presenter's GPU
+    /// state for the hang report; any thread).
+    struct QueueState {
+        u64 binds_given, binds_done, bind_place, copies_given, copies_done, copy_waits_for;
+    };
+    [[nodiscard]] QueueState GetQueueState() const;
+
     /// gow3 20 Oct 2026 (GitHub #95): gives back the arena memory of 1 MiB windows the game has
     /// not used for a while, once the arenas hold more than their limit; called per submission
     /// (does its work every 2 s).
@@ -639,6 +646,7 @@ private:
     /// Windows driver vkResetFences is a kernel call, ~6% of the command thread).
     vk::UniqueSemaphore urgent_timeline;
     u64 urgent_value = 0;
+    std::atomic<u64> urgent_given{0}, urgent_wait_tick{0}; ///< GetQueueState
     void GpuRangesSubtract(VAddr address, u64 size) {
         std::unique_lock lock{gpu_ranges_mutex};
         gpu_modified_ranges.Subtract(address, size);
@@ -661,6 +669,7 @@ private:
     std::deque<Buffer> arenas;
     std::vector<ArenaBinds> pending_binds;
     Vulkan::Semaphore memory_semaphore;
+    Vulkan::QueueOrder bind_order; ///< GetQueueState
 
     struct Backing : public Interval {
         vk::DeviceMemory memory;

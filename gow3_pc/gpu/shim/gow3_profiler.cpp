@@ -447,6 +447,18 @@ void ReportThreads(double seconds, int report) {
     std::printf("Hang watch: no game frame for %.0f s (report %d); %zu threads, stacks innermost "
                 "first:\n",
                 seconds, report, count);
+    // gow3 25 Dec 2026: a freeze with every thread of the port asleep, waiting for the GPU: whether
+    // the GPU had been given the work, and what memory was left.
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof(memory);
+    GlobalMemoryStatusEx(&memory);
+    std::printf("Hang state: %s; system memory: %llu of %llu MiB free, %llu of %llu MiB of commit "
+                "left\n",
+                gpu_state ? gpu_state().c_str() : "no GPU state",
+                static_cast<unsigned long long>(memory.ullAvailPhys >> 20),
+                static_cast<unsigned long long>(memory.ullTotalPhys >> 20),
+                static_cast<unsigned long long>(memory.ullAvailPageFile >> 20),
+                static_cast<unsigned long long>(memory.ullTotalPageFile >> 20));
     for (size_t i = 0; i < count; ++i) {
         const Sample& sample = samples[i];
         std::printf("Hang thread %lu '%s':", sample.id,

@@ -129,6 +129,7 @@ private:
     Scheduler draw_scheduler;
     std::deque<u64> recent_frame_ticks; ///< gow3: GOW3_FRAMES_AHEAD bound (PrepareFrame)
     Scheduler present_scheduler;
+    std::atomic<u64> shown_tick{0}; ///< the drawing the last presentation waits for (GpuState)
     Scheduler flip_scheduler;
     Swapchain swapchain;
     Runtime runtime;
@@ -142,6 +143,11 @@ private:
     std::condition_variable free_cv;
     std::condition_variable_any frame_cv;
     std::vector<VAddr> vo_buffers_addr;
+
+    /// gow3 25 Dec 2026: what each queue was given and has finished, and what the graphics queue
+    /// stands at if it is not done: a freeze with every thread of the port waiting for the GPU
+    /// said nothing about why the GPU was not moving (GTX 750 Ti: 140 s, then a lost device).
+    [[nodiscard]] std::string GpuState();
 };
 
 } // namespace Vulkan

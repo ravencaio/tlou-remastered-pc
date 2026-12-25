@@ -4867,6 +4867,8 @@ bool BufferCache::SideQueueFetch(std::span<const std::pair<VAddr, u64>> pieces, 
         return false;
     }
     urgent_value = done_value;
+    urgent_wait_tick.store(wait_tick, std::memory_order_relaxed);
+    urgent_given.store(done_value, std::memory_order_release);
     const vk::SemaphoreWaitInfo wait_info = {
         .semaphoreCount = 1,
         .pSemaphores = &done,
@@ -6483,6 +6485,22 @@ bool BufferCache::SynchronizeMemoryFromImage(const Buffer* arena, VAddr device_a
     return true;
 }
 
+BufferCache::QueueState BufferCache::GetQueueState() const {
+    const auto done = [&](vk::Semaphore semaphore) -> u64 {
+        return semaphore ? instance.GetDevice().getSemaphoreCounterValue(semaphore).value : 0;
+    };
+    const u64 copies = urgent_given.load(std::memory_order_acquire);
+    const u64 binds = done(memory_semaphore.Handle());
+    return {
+        .binds_given = memory_semaphore.CurrentTick() - 1,
+        .binds_done = binds,
+        .bind_place = bind_order.Of(binds + 1),
+        .copies_given = copies,
+        .copies_done = copies ? done(*urgent_timeline) : 0,
+        .copy_waits_for = urgent_wait_tick.load(std::memory_order_relaxed),
+    };
+}
+
 void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
     if (pending_binds.empty()) {
         return;
@@ -6517,6 +6535,7 @@ void BufferCache::SubmitPendingArenaBinds(Vulkan::SubmitInfo& info) {
 
     info.AddWait(signal_sema, signal_tick);
     auto submit_result = instance.GetSparseQueue().bindSparse(sparse_info);
+    bind_order.Note(signal_tick);
     if (submit_result == vk::Result::eErrorDeviceLost) {
         Vulkan::DumpGpuCheckpoints(instance);
         Vulkan::DumpDeviceFault(instance);
