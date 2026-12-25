@@ -274,6 +274,8 @@ Narrower screens (16:10, 4:3, 5:4: 1920x1200, 1440x1080) get the camera alone (t
 view, less at the sides) and the interface keeps the whole screen. `TLOU_ASPECT=0` leaves the image
 stretched (the aim reticle stays in the middle).
 
+The launcher has two looks, chosen in **Launcher look** beside its language: tabs, with a light and a dark
+theme, or the classic single column, where Controls, Folders and Debug are windows of their own.
 The launcher sets the display, frame limit and folders, in nine languages; its Debug menu switches
 each optimization off, some of them while the game runs. The in-game menu (Insert; a controller shortcut
 can be set in its Controls page) holds the graphics, controls and frame rate settings.
