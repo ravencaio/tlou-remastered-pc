@@ -27,6 +27,7 @@ KEEP = {"analysis", "update"}
 # The files the installed package put there (relative, "/"), written after each update: the next
 # update leaves out the ones its package dropped and carries over everything else.
 MANIFEST = "installed-files.txt"
+BUSY = "in-progress"   # in update\: this process's number, so that no launcher cleans the folder (updater.py)
 TITLE = "The Last of Us Remastered"
 
 
@@ -210,6 +211,12 @@ def main():
     args = parser.parse_args()
     root = Path(args.root).resolve()
     staged = Path(__file__).resolve().parent.parent
+    note = root / "update" / BUSY
+    try:
+        note.parent.mkdir(exist_ok=True)
+        note.write_text(str(os.getpid()), encoding="ascii")
+    except OSError as error:
+        print(f"Could not write {note}: {error}", file=sys.stderr, flush=True)
     window = label = None
     if not args.quiet:
         import tkinter as tk
@@ -245,6 +252,10 @@ def main():
             messagebox.showerror(TITLE, message)
     if window:
         window.destroy()
+    try:
+        note.unlink(missing_ok=True)   # done: the launcher started below removes update\
+    except OSError:
+        pass
     if not args.no_restart:
         starter = root / ("TLOU Launcher.exe" if sys.platform == "win32" else "TLOU-Launcher")
         try:

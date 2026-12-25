@@ -210,6 +210,34 @@ class LauncherUITests(unittest.TestCase):
         self.assertEqual([saved[key] for key in ("look", "theme", "reduced_motion", "later")], ["new", "light", True, 7])
         self.assertEqual([mod.read_ini()[key] for key in ("fps_limit", "later")], ["45", "1"])
 
+    def test_opens_without_the_old_look_file(self):
+        """The old look chosen, and classic_look.py gone or damaged: the new look opens and offers only itself."""
+        self._need_display()
+        mod = self.mod
+        mod.USER.mkdir(parents=True, exist_ok=True)
+        looks = []
+
+        class Look(mod.Launcher):
+            def _choice_row(self, parent, row, label, values, *args, **kwargs):
+                if label == self.t("look"):
+                    looks.append([type(self).__name__, len(values)])
+                return super()._choice_row(parent, row, label, values, *args, **kwargs)
+
+        damaged = self.tmp / "damaged"
+        damaged.mkdir()
+        (damaged / "classic_look.py").write_text("class Launcher(", encoding="utf-8")
+        for modules, path in (({"classic_look": None}, sys.path), ({}, [str(damaged), *sys.path])):
+            mod.SWITCHES.write_text(json.dumps({"look": "classic"}), encoding="utf-8")
+            with mock.patch.dict(sys.modules, modules), mock.patch.object(sys, "path", path), \
+                    mock.patch.object(mod, "Launcher", Look), mock.patch.object(mod, "game_running", lambda: False), \
+                    mock.patch.object(sys, "argv", ["tlou_launcher", "--close-after", "1"]):
+                if not modules:
+                    sys.modules.pop("classic_look", None)
+                mod.main()
+            self.assertEqual(looks.pop(), ["Look", 1])
+            self.assertEqual(mod.read_look(), "classic")   # back to it once the file is
+        self.assertIsNotNone(mod.classic_launcher())
+
     def test_look_texts_in_every_language(self):
         for language in self.mod.UI_LANGUAGES:
             texts = self.mod.TEXTS[language]

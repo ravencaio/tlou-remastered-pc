@@ -5892,7 +5892,8 @@ class Launcher(tk.Tk):
                          command=self.change_language, compact=compact)
         self._choice_row(lang_body, 1, self.t("system_language"), list(self.system_labels), self.system_language,
                          info_key="system_language", compact=compact)
-        self._choice_row(lang_body, 2, self.t("look"), [self.t("look_new"), self.t("look_classic")], self.look,
+        looks = [self.t("look_new")] + ([self.t("look_classic")] if classic_launcher() else [])
+        self._choice_row(lang_body, 2, self.t("look"), looks, self.look,
                          command=self.change_look, info_key="look", compact=compact)
 
         disp_card, disp_body = self._card(left, self.t("section_display"), icon="video")
@@ -7320,6 +7321,16 @@ class Launcher(tk.Tk):
             show_custom_dialog(self, self.t("log"), f"{self.t('log')}: {LOG}", kind="info")
 
 
+def classic_launcher():
+    """The old look's window class, or None when its file is missing or damaged (a partial copy, an
+    antivirus): the launcher then opens in the new look, and only offers that one."""
+    try:
+        import classic_look
+        return classic_look.launcher(globals())
+    except Exception:
+        return None
+
+
 def close_window(window):
     """Closes a look's window with nothing left to run: its timers would go on in the next one's loop."""
     for job in window.tk.splitlist(window.tk.call("after", "info")):
@@ -7346,9 +7357,9 @@ def main():
     close_after = int(sys.argv[sys.argv.index("--close-after") + 1]) * 1000 if "--close-after" in sys.argv else 0
     windows = []   # kept until the end: Tk's windows must not be freed by the threads that look for the game
     while not windows or windows[-1].next_look:
-        if read_look() == "classic":
-            import classic_look
-            app = classic_look.launcher(globals())(seconds)
+        classic = classic_launcher() if read_look() == "classic" else None
+        if classic:
+            app = classic(seconds)
         else:
             app = Launcher(seconds, theme=theme, size=size, initial_tab=tab)
         if windows:   # the other look was open: the game it started goes on

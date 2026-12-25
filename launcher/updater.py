@@ -10,8 +10,11 @@ copy run from the source tree has none and is never updated. An update:
   4. start_apply(): the new version's own Python runs its tools\\apply_update.py, which waits for
      this launcher to close, swaps the program folders (rolling back on any error) and starts
      the new launcher. Saves, settings, logs and the shader cache (analysis\\) are not touched.
+While that goes on update\\in-progress holds the number of the process at work, and no launcher's
+cleanup() touches the folder.
 TLOU_UPDATE_API points the check at another releases list (tests; http only on 127.0.0.1).
 """
+import ctypes
 import hashlib
 import http.client
 import json
@@ -20,6 +23,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -27,6 +31,7 @@ import zipfile
 from pathlib import Path
 
 REPOSITORY = "ravencaio/tlou-remastered-pc"
+BUSY = "in-progress"   # in update\: who is at work there (tools/apply_update.py writes it too)
 RELEASES_PAGE = f"https://github.com/{REPOSITORY}/releases"
 API = f"https://api.github.com/repos/{REPOSITORY}/releases?per_page=20"
 USER_AGENT = "TLOU-Remastered-Launcher"
@@ -113,6 +118,39 @@ def update_dir(root):
     return Path(root) / "update"
 
 
+_folder_lock = threading.Lock()   # update\: a cleanup that has begun ends before an update starts
+
+
+def running(pid):
+    if sys.platform == "win32":
+        kernel32 = ctypes.windll.kernel32
+        SYNCHRONIZE, WAIT_TIMEOUT = 0x00100000, 0x102
+        handle = kernel32.OpenProcess(SYNCHRONIZE, False, pid)
+        if not handle:
+            return False
+        try:
+            return kernel32.WaitForSingleObject(handle, 0) == WAIT_TIMEOUT
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        pass   # there, but owned by another user
+    return True
+
+
+def busy(root):
+    """True while a launcher downloads or installs an update here (a note left by one that was
+    closed or crashed does not count)."""
+    try:
+        pid = int((update_dir(root) / BUSY).read_text(encoding="ascii"))
+    except (OSError, ValueError):
+        return False
+    return pid > 0 and running(pid)
+
+
 def download(release, root, progress=None, cancelled=None, attempts=8, timeout=60, pause=2.0):
     """Downloads the release's zip into update\\ and checks its size and SHA-256. A connection that
     stalls or breaks is opened again and the download goes on where it stopped (HTTP Range),
@@ -120,7 +158,9 @@ def download(release, root, progress=None, cancelled=None, attempts=8, timeout=6
     if not allowed_url(release["url"]):
         raise UpdateError(f"Refusing a non-HTTPS download: {release['url']}")
     folder = update_dir(root)
-    folder.mkdir(exist_ok=True)
+    with _folder_lock:
+        folder.mkdir(exist_ok=True)
+        (folder / BUSY).write_text(str(os.getpid()), encoding="ascii")
     target = folder / ASSET
     partial = folder / (ASSET + ".part")
     digest = hashlib.sha256()
@@ -220,28 +260,34 @@ def start_apply(root, staged):
         python = staged / "python" / "bin" / "python3"
         flags = 0
     script = staged / "tools" / "apply_update.py"
-    subprocess.Popen([str(python), "-I", str(script), "--root", str(root), "--wait-pid", str(os.getpid())],
-                     cwd=str(staged), creationflags=flags, close_fds=True)
+    process = subprocess.Popen([str(python), "-I", str(script), "--root", str(root), "--wait-pid", str(os.getpid())],
+                               cwd=str(staged), creationflags=flags, close_fds=True)
+    try:   # the folder is the installer's from here on, before it has even opened
+        (update_dir(root) / BUSY).write_text(str(process.pid), encoding="ascii")
+    except OSError:
+        pass
 
 
 def cleanup(root):
-    """Removes what an applied or abandoned update left (best effort: files may still be in use)."""
+    """Removes what an applied or abandoned update left (best effort: files may still be in use),
+    never those of one under way, in this launcher or another."""
     folder = update_dir(root)
-    if not folder.exists():
-        return
-    for name in ("old", "staged", ASSET, ASSET + ".part"):
-        path = folder / name
-        if path.is_dir():
-            shutil.rmtree(path, ignore_errors=True)
-        else:
-            try:
-                path.unlink(missing_ok=True)
-            except OSError:
-                pass
-    try:
-        folder.rmdir()
-    except OSError:
-        pass
+    with _folder_lock:
+        if not folder.exists() or busy(root):
+            return
+        for name in ("old", "staged", ASSET, ASSET + ".part", BUSY):
+            path = folder / name
+            if path.is_dir():
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        try:
+            folder.rmdir()
+        except OSError:
+            pass
 
 
 if __name__ == "__main__":  # python launcher/updater.py: what the launcher would find
