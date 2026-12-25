@@ -1,4 +1,5 @@
 /* NDGI call trace (see runtime_ndgi_trace.h). */
+#define _GNU_SOURCE
 #include "runtime_ndgi_trace.h"
 #include <stdatomic.h>
 #include <stdio.h>

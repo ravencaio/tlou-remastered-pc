@@ -1231,7 +1231,7 @@ void Runtime::SyncAheadTick() {
     main_read_memo.fill({});
     for (auto& lane : ahead_barriers) {
         lane.tracker.Clear();
-        lane.barrier = {};
+        lane.barrier = vk::MemoryBarrier2{};
     }
 }
 
@@ -1570,7 +1570,7 @@ void Runtime::FlushBarriers() {
             });
         }
         lane.tracker.Clear();
-        lane.barrier = {};
+        lane.barrier = vk::MemoryBarrier2{};
         return;
     }
     BeforeImageAccess();

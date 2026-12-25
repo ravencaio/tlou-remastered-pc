@@ -107,7 +107,8 @@ vk::Pipeline Skinning::PipelineFor(u32 kind) {
         const std::array<u32, 3> values{kind >> 1, kind & 1, u32(verify)};
         std::array<vk::SpecializationMapEntry, 3> map{};
         for (u32 i = 0; i < map.size(); ++i) {
-            map[i] = {.constantID = i, .offset = i * u32(sizeof(u32)), .size = sizeof(u32)};
+            map[i] = vk::SpecializationMapEntry{
+                .constantID = i, .offset = i * u32(sizeof(u32)), .size = sizeof(u32)};
         }
         const vk::SpecializationInfo specialization{
             .mapEntryCount = static_cast<u32>(map.size()),
