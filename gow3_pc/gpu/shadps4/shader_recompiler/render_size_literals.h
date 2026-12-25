@@ -19,6 +19,12 @@
 // their edges. Every cache built before the launcher's Resolution changed the render size (11 Nov
 // 2026) was a 1080p cache. Shader metas now record the render size whose literals the shader holds
 // (RenderSizeLiterals) and a cached shader translated for another size compiles again.
+//
+// gow3 25 Dec 2026: only when its translation still holds them. QuarterGridPass reads the grid
+// from the texture, so the SPIR-V is the same for every size (all 31,582 variants of the shipped
+// shader list, at 1920x1080, 1280x720 and 848x480). Until then a shader preparation counted for
+// one render size: at another resolution, or with an upscaler, these shaders were translated again
+// while playing, and up to 17,000 of the 40,000 pipelines were left out of the compile before play.
 
 #pragma once
 
@@ -48,5 +54,8 @@ u32 WriteRenderSizeLiterals(std::span<u32> code);
 /// literals of another render size (the 1080p ones, or a pair of q and 1/q that are not
 /// width / 4 or height / 4 of the current size).
 bool HoldsOtherRenderSizeLiterals(std::span<const u32> spv);
+
+/// Whether a SPIR-V binary holds one of the four literals of `size` (width | height << 16).
+bool HoldsLiteralsOf(std::span<const u32> spv, u32 size);
 
 } // namespace Shader

@@ -945,7 +945,8 @@ std::string StoredBinaryName(u64 pgm_hash, size_t perm_idx) {
 /// (every cache before 11 Nov 2026 was translated at 1080p), and in a pixel shader for this
 /// size's too: they are the ambient shadows' grid as fixed numbers, which QuarterGridPass now
 /// reads from the texture (drawn at half size by tools/probe_tlou.py). Such a shader compiles
-/// again.
+/// again. gow3 25 Dec 2026: not a pixel shader whose binary holds none of the recorded size's
+/// literals: it takes the grid from the texture and serves every size.
 bool StaleRenderSize(const Shader::Info& info, const std::vector<u32>& spv) {
     // GOW3_RENDER_SIZE_CACHE=0 (diagnostics): cached shaders load whatever size they were
     // translated for, as before.
@@ -967,8 +968,11 @@ bool StaleRenderSize(const Shader::Info& info, const std::vector<u32>& spv) {
             return std::ranges::find(words, word) != words.end();
         });
     };
+    const u32 made_for = info.render_size_literals;
     const bool stale = info.render_size_record
-                           ? info.render_size_literals != 0 && info.render_size_literals != size
+                           ? made_for != 0 && made_for != size &&
+                                 (info.sw_stage != Shader::SwStage::Fragment ||
+                                  Shader::HoldsLiteralsOf(spv, made_for))
                            : Shader::HoldsOtherRenderSizeLiterals(spv) || fixed_grid();
     if (stale) {
         static std::atomic<u32> count{0};

@@ -92,6 +92,10 @@ u32 RenderSizeLiterals(std::span<const u32> code) {
     return Holds(code, LiteralWords(size)) ? size : 0;
 }
 
+bool HoldsLiteralsOf(std::span<const u32> spv, u32 size) {
+    return Holds(spv, LiteralWords(size));
+}
+
 bool HoldsOtherRenderSizeLiterals(std::span<const u32> spv) {
     const u32 size = GameRenderSize();
     if (size != Default && Holds(spv, LiteralWords(Default))) {

@@ -8,7 +8,22 @@
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
+#include "common/logging/log.h"
 #include "shader_recompiler/render_size_literals.h"
+
+// The instruction decoder's (WriteRenderSizeLiterals), not reached here.
+void assert_fail_impl() {
+    std::abort();
+}
+[[noreturn]] void unreachable_impl() {
+    std::abort();
+}
+namespace Common::Log {
+bool ShouldLog(Level) {
+    return false;
+}
+void Write(std::string_view, Level, const char*, int, const char*, std::string&&) {}
+} // namespace Common::Log
 
 static u32 F(float value) {
     return std::bit_cast<u32>(value);
@@ -49,6 +64,12 @@ int main() {
     assert(!HoldsOtherRenderSizeLiterals(textures)); // powers of two: texture sizes
     const std::vector<u32> lone{F(960.0f), F(100.0f)};
     assert(!HoldsOtherRenderSizeLiterals(lone)); // no inverse: not a grid
+
+    // A cached binary made at another size: only one that still holds that size's literals counts.
+    const u32 at_1080 = 1920u | 1080u << 16, at_720 = 1280u | 720u << 16;
+    assert(HoldsLiteralsOf(grid_1080, at_1080) && !HoldsLiteralsOf(grid_1080, at_720));
+    assert(!HoldsLiteralsOf(plain, at_1080)); // its grid comes from the texture
+    assert(HoldsLiteralsOf(std::vector<u32>{F(1.0f / 180.0f)}, at_720));
 
     std::printf("render size literals: ok\n");
     return 0;
