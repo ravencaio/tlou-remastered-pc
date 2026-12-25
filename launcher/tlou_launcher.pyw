@@ -209,7 +209,7 @@ DEBUG_TEXT = {
         'Память',
         'メモリ'),
     'Threads e gravação': (
-        'Threads and recording',
+        'Threads and Recording',
         'Hilos y grabación',
         'Threads et enregistrement',
         'Threads und Aufzeichnung',
@@ -218,7 +218,7 @@ DEBUG_TEXT = {
         'Потоки и запись',
         'スレッドと記録'),
     'Cópias e sincronização': (
-        'Copies and synchronization',
+        'Copies and Synchronization',
         'Copias y sincronización',
         'Copies et synchronisation',
         'Kopien und Synchronisierung',
@@ -227,7 +227,7 @@ DEBUG_TEXT = {
         'Копирование и синхронизация',
         'コピーと同期'),
     'Texturas e estado': (
-        'Textures and state',
+        'Textures and State',
         'Texturas y estado',
         'Textures et état',
         'Texturen und Zustand',
@@ -245,7 +245,7 @@ DEBUG_TEXT = {
         'Потоки',
         'スレッド'),
     'Memória e leitura da GPU': (
-        'Memory and GPU readback',
+        'Memory and GPU Readback',
         'Memoria y lectura de la GPU',
         'Mémoire et relecture GPU',
         'Speicher und GPU-Rücklesen',
@@ -254,7 +254,7 @@ DEBUG_TEXT = {
         'Память и чтение из GPU',
         'メモリと GPU リードバック'),
     'Shaders e proteção': (
-        'Shaders and protection',
+        'Shaders and Protection',
         'Shaders y protección',
         'Shaders et protection',
         'Shader und Schutz',
@@ -263,7 +263,7 @@ DEBUG_TEXT = {
         'Шейдеры и защита',
         'シェーダーと保護'),
     'Cache de regiões de memória': (
-        'Memory region cache',
+        'Memory Region Cache',
         'Caché de regiones de memoria',
         'Cache des régions mémoire',
         'Speicherregionen-Cache',
@@ -272,7 +272,7 @@ DEBUG_TEXT = {
         'Кэш областей памяти',
         'メモリ領域キャッシュ'),
     'Saída rápida do rastreio de páginas': (
-        'Fast exit from page tracking',
+        'Fast Exit From Page Tracking',
         'Salida rápida del rastreo de páginas',
         'Sortie rapide du suivi des pages',
         'Schneller Ausstieg aus der Seitenverfolgung',
@@ -281,7 +281,7 @@ DEBUG_TEXT = {
         'Быстрый выход из отслеживания страниц',
         'ページ追跡の高速終了'),
     'Limite de consulta de operações pendentes': (
-        'Pending operations query limit',
+        'Pending Operations Query Limit',
         'Límite de consulta de operaciones pendientes',
         'Limite de requêtes des opérations en attente',
         'Abfragelimit für ausstehende Operationen',
@@ -290,7 +290,7 @@ DEBUG_TEXT = {
         'Лимит запросов ожидающих операций',
         '保留中の操作の照会制限'),
     'Leitura rastreada por página': (
-        'Tracked read per page',
+        'Tracked Read per Page',
         'Lectura rastreada por página',
         'Lecture suivie par page',
         'Verfolgtes Lesen pro Seite',
@@ -299,7 +299,7 @@ DEBUG_TEXT = {
         'Отслеживаемое чтение по страницам',
         'ページ単位の追跡読み取り'),
     'Páginas quentes': (
-        'Hot pages',
+        'Hot Pages',
         'Páginas calientes',
         'Pages chaudes',
         'Heiße Seiten',
@@ -308,7 +308,7 @@ DEBUG_TEXT = {
         'Горячие страницы',
         'ホットページ'),
     'Janela em torno da falha de escrita': (
-        'Window around the write fault',
+        'Window Around the Write Fault',
         'Ventana alrededor del fallo de escritura',
         "Fenêtre autour de la faute d'écriture",
         'Fenster um den Schreibfehler',
@@ -317,7 +317,7 @@ DEBUG_TEXT = {
         'Окно вокруг ошибки записи',
         '書き込みフォールト周辺のウィンドウ'),
     'Escritas de memória na gravação de draws': (
-        'Memory writes while recording draws',
+        'Memory Writes While Recording Draws',
         'Escrituras de memoria al grabar draws',
         "Écritures mémoire pendant l'enregistrement des draws",
         'Speicherschreibvorgänge bei der Draw-Aufzeichnung',
@@ -326,7 +326,7 @@ DEBUG_TEXT = {
         'Запись в память при записи draw',
         'ドロー記録中のメモリ書き込み'),
     'Escritas do jogo em ordem': (
-        'Game writes in order',
+        'Game Writes in Order',
         'Escrituras del juego en orden',
         "Écritures du jeu dans l'ordre",
         'Spiel-Schreibvorgänge in Reihenfolge',
@@ -335,7 +335,7 @@ DEBUG_TEXT = {
         'Запись игры по порядку',
         'ゲームの書き込みを順序どおりに'),
     'Pipeline de draws em dois estágios': (
-        'Two-stage draw pipeline',
+        'Two-Stage Draw Pipeline',
         'Pipeline de draws en dos etapas',
         'Pipeline de draws à deux étages',
         'Zweistufige Draw-Pipeline',
@@ -344,7 +344,7 @@ DEBUG_TEXT = {
         'Двухэтапный конвейер draw',
         '2 段階のドローパイプライン'),
     'Dispatches na thread de draws': (
-        'Dispatches on the draw thread',
+        'Dispatches on the Draw Thread',
         'Dispatches en el hilo de draws',
         'Dispatches sur le thread de draws',
         'Dispatches im Draw-Thread',
@@ -353,7 +353,7 @@ DEBUG_TEXT = {
         'Dispatch в потоке draw',
         'ドロースレッドでのディスパッチ'),
     'Draws indiretos na thread de draws': (
-        'Indirect draws on the draw thread',
+        'Indirect Draws on the Draw Thread',
         'Draws indirectos en el hilo de draws',
         'Draws indirects sur le thread de draws',
         'Indirekte Draws im Draw-Thread',
@@ -362,7 +362,7 @@ DEBUG_TEXT = {
         'Косвенные draw в потоке draw',
         'ドロースレッドでの間接ドロー'),
     'Tarefas na thread de draws': (
-        'Tasks on the draw thread',
+        'Tasks on the Draw Thread',
         'Tareas en el hilo de draws',
         'Tâches sur le thread de draws',
         'Aufgaben im Draw-Thread',
@@ -371,7 +371,7 @@ DEBUG_TEXT = {
         'Задачи в потоке draw',
         'ドロースレッドでのタスク'),
     'Gravação Vulkan em thread própria': (
-        'Vulkan recording on its own thread',
+        'Vulkan Recording on Its Own Thread',
         'Grabación Vulkan en su propio hilo',
         'Enregistrement Vulkan sur son propre thread',
         'Vulkan-Aufzeichnung in eigenem Thread',
@@ -380,7 +380,7 @@ DEBUG_TEXT = {
         'Запись Vulkan в отдельном потоке',
         '専用スレッドでの Vulkan 記録'),
     'Preparação de draws em workers': (
-        'Draw preparation on workers',
+        'Draw Preparation on Workers',
         'Preparación de draws en workers',
         'Préparation des draws sur les workers',
         'Draw-Vorbereitung auf Workern',
@@ -389,7 +389,7 @@ DEBUG_TEXT = {
         'Подготовка draw в рабочих потоках',
         'ワーカーでのドロー準備'),
     'Recursos preparados nos workers': (
-        'Resources prepared on workers',
+        'Resources Prepared on Workers',
         'Recursos preparados en los workers',
         'Ressources préparées sur les workers',
         'Auf Workern vorbereitete Ressourcen',
@@ -398,7 +398,7 @@ DEBUG_TEXT = {
         'Ресурсы, подготовленные в рабочих потоках',
         'ワーカーで準備されたリソース'),
     'Entradas de draw adiantadas': (
-        'Draw inputs ahead of time',
+        'Draw Inputs Ahead of Time',
         'Entradas de draw adelantadas',
         'Entrées de draw anticipées',
         'Vorgezogene Draw-Eingaben',
@@ -407,7 +407,7 @@ DEBUG_TEXT = {
         'Опережающие входные данные draw',
         'ドロー入力の先行処理'),
     'Ajudante de texturas (causou bugs gráficos)': (
-        'Texture helper (caused graphics bugs)',
+        'Texture Helper (Caused Graphics Bugs)',
         'Ayudante de texturas (causó errores gráficos)',
         'Assistant de textures (a causé des bugs graphiques)',
         'Textur-Helfer (verursachte Grafikfehler)',
@@ -416,7 +416,7 @@ DEBUG_TEXT = {
         'Помощник текстур (вызывал графические ошибки)',
         'テクスチャヘルパー(グラフィックバグの原因)'),
     'Prefetch de gravação': (
-        'Recording prefetch',
+        'Recording Prefetch',
         'Prefetch de grabación',
         "Prefetch d'enregistrement",
         'Aufzeichnungs-Prefetch',
@@ -425,7 +425,7 @@ DEBUG_TEXT = {
         'Предвыборка записи',
         '記録のプリフェッチ'),
     'Uploads na thread de gravação': (
-        'Uploads on the recording thread',
+        'Uploads on the Recording Thread',
         'Subidas en el hilo de grabación',
         "Envois sur le thread d'enregistrement",
         'Uploads im Aufzeichnungs-Thread',
@@ -434,7 +434,7 @@ DEBUG_TEXT = {
         'Загрузки в потоке записи',
         '記録スレッドでのアップロード'),
     'Cópias curtas na thread de gravação': (
-        'Short copies on the recording thread',
+        'Short Copies on the Recording Thread',
         'Copias cortas en el hilo de grabación',
         "Copies courtes sur le thread d'enregistrement",
         'Kurze Kopien im Aufzeichnungs-Thread',
@@ -443,7 +443,7 @@ DEBUG_TEXT = {
         'Короткие копии в потоке записи',
         '記録スレッドでの短いコピー'),
     'Cópias grandes em threads paralelas': (
-        'Large copies on parallel threads',
+        'Large Copies on Parallel Threads',
         'Copias grandes en hilos paralelos',
         'Grandes copies sur des threads parallèles',
         'Große Kopien in parallelen Threads',
@@ -452,7 +452,7 @@ DEBUG_TEXT = {
         'Большие копии в параллельных потоках',
         '並列スレッドでの大きなコピー'),
     'Cópias curtas em lote': (
-        'Short copies in batches',
+        'Short Copies in Batches',
         'Copias cortas por lotes',
         'Copies courtes par lots',
         'Kurze Kopien im Stapel',
@@ -461,7 +461,7 @@ DEBUG_TEXT = {
         'Короткие копии пакетами',
         '短いコピーのバッチ処理'),
     'Fences assíncronas': (
-        'Asynchronous fences',
+        'Asynchronous Fences',
         'Fences asíncronas',
         'Fences asynchrones',
         'Asynchrone Fences',
@@ -470,7 +470,7 @@ DEBUG_TEXT = {
         'Асинхронные fence',
         '非同期フェンス'),
     'Esperas de fence adiadas': (
-        'Deferred fence waits',
+        'Deferred Fence Waits',
         'Esperas de fence aplazadas',
         'Attentes de fence différées',
         'Verzögertes Warten auf Fences',
@@ -479,7 +479,7 @@ DEBUG_TEXT = {
         'Отложенное ожидание fence',
         'フェンス待機の遅延'),
     'Fences na thread Vulkan': (
-        'Fences on the Vulkan thread',
+        'Fences on the Vulkan Thread',
         'Fences en el hilo Vulkan',
         'Fences sur le thread Vulkan',
         'Fences im Vulkan-Thread',
@@ -488,7 +488,7 @@ DEBUG_TEXT = {
         'Fence в потоке Vulkan',
         'Vulkan スレッドでのフェンス'),
     'Upload sem trava': (
-        'Lock-free upload',
+        'Lock-Free Upload',
         'Subida sin bloqueo',
         'Envoi sans verrou',
         'Upload ohne Sperre',
@@ -497,7 +497,7 @@ DEBUG_TEXT = {
         'Загрузка без блокировки',
         'ロックなしアップロード'),
     'Anel de constantes': (
-        'Constant ring',
+        'Constant Ring',
         'Anillo de constantes',
         'Anneau de constantes',
         'Konstanten-Ring',
@@ -506,7 +506,7 @@ DEBUG_TEXT = {
         'Кольцо констант',
         '定数リング'),
     'Shader de cópia múltipla': (
-        'Multi-copy shader',
+        'Multi-Copy Shader',
         'Shader de copia múltiple',
         'Shader de copie multiple',
         'Mehrfachkopie-Shader',
@@ -515,7 +515,7 @@ DEBUG_TEXT = {
         'Шейдер множественного копирования',
         'マルチコピーシェーダー'),
     'Cache de fetch shaders': (
-        'Fetch shader cache',
+        'Fetch Shader Cache',
         'Caché de fetch shaders',
         'Cache des fetch shaders',
         'Fetch-Shader-Cache',
@@ -524,7 +524,7 @@ DEBUG_TEXT = {
         'Кэш fetch-шейдеров',
         'フェッチシェーダーキャッシュ'),
     'Cache de descritores de textura': (
-        'Texture descriptor cache',
+        'Texture Descriptor Cache',
         'Caché de descriptores de textura',
         'Cache des descripteurs de texture',
         'Texturdeskriptor-Cache',
@@ -533,7 +533,7 @@ DEBUG_TEXT = {
         'Кэш дескрипторов текстур',
         'テクスチャ記述子キャッシュ'),
     'Cache de busca de imagens': (
-        'Image lookup cache',
+        'Image Lookup Cache',
         'Caché de búsqueda de imágenes',
         "Cache de recherche d'images",
         'Bildsuch-Cache',
@@ -542,7 +542,7 @@ DEBUG_TEXT = {
         'Кэш поиска изображений',
         '画像検索キャッシュ'),
     'Memo de barreiras': (
-        'Barrier memo',
+        'Barrier Memo',
         'Memo de barreras',
         'Mémo des barrières',
         'Barrieren-Memo',
@@ -551,7 +551,7 @@ DEBUG_TEXT = {
         'Мемо барьеров',
         'バリアのメモ'),
     'Memo de bind de texturas': (
-        'Texture bind memo',
+        'Texture Bind Memo',
         'Memo de bind de texturas',
         'Mémo des binds de textures',
         'Textur-Bind-Memo',
@@ -560,7 +560,7 @@ DEBUG_TEXT = {
         'Мемо привязки текстур',
         'テクスチャバインドのメモ'),
     'Memo de views de textura': (
-        'Texture view memo',
+        'Texture View Memo',
         'Memo de vistas de textura',
         'Mémo des vues de texture',
         'Texturansicht-Memo',
@@ -569,7 +569,7 @@ DEBUG_TEXT = {
         'Мемо представлений текстур',
         'テクスチャビューのメモ'),
     'Memo de estado de render': (
-        'Render state memo',
+        'Render State Memo',
         'Memo de estado de render',
         "Mémo de l'état de rendu",
         'Renderzustand-Memo',
@@ -578,7 +578,7 @@ DEBUG_TEXT = {
         'Мемо состояния рендера',
         'レンダー状態のメモ'),
     'Memo de conjuntos de textura': (
-        'Texture set memo',
+        'Texture Set Memo',
         'Memo de conjuntos de textura',
         'Mémo des ensembles de textures',
         'Textursatz-Memo',
@@ -587,7 +587,7 @@ DEBUG_TEXT = {
         'Мемо наборов текстур',
         'テクスチャセットのメモ'),
     'Caminho rápido de UpdateImage': (
-        'UpdateImage fast path',
+        'UpdateImage Fast Path',
         'Ruta rápida de UpdateImage',
         "Chemin rapide d'UpdateImage",
         'Schneller UpdateImage-Pfad',
@@ -596,7 +596,7 @@ DEBUG_TEXT = {
         'Быстрый путь UpdateImage',
         'UpdateImage の高速パス'),
     'Pipeline de draws': (
-        'Draw pipeline',
+        'Draw Pipeline',
         'Pipeline de draws',
         'Pipeline de draws',
         'Draw-Pipeline',
@@ -605,7 +605,7 @@ DEBUG_TEXT = {
         'Конвейер draw',
         'ドローパイプライン'),
     'Prioridade alta nas threads da GPU': (
-        'High priority on GPU threads',
+        'High Priority on GPU Threads',
         'Prioridad alta en los hilos de la GPU',
         'Priorité élevée pour les threads GPU',
         'Hohe Priorität für GPU-Threads',
@@ -614,7 +614,7 @@ DEBUG_TEXT = {
         'Высокий приоритет потоков GPU',
         'GPU スレッドの高優先度'),
     'Fixar threads da GPU em núcleos': (
-        'Pin GPU threads to CPU cores',
+        'Pin GPU Threads to CPU Cores',
         'Fijar los hilos de la GPU a núcleos de CPU',
         'Épingler les threads GPU sur des cœurs CPU',
         'GPU-Threads auf CPU-Kerne fixieren',
@@ -623,7 +623,7 @@ DEBUG_TEXT = {
         'Закрепить потоки GPU за ядрами CPU',
         'GPU スレッドを CPU コアに固定'),
     'Prioridades das threads do jogo': (
-        "Game thread priorities",
+        'Game Thread Priorities',
         'Prioridades de los hilos del juego',
         'Priorités des threads du jeu',
         'Prioritäten der Spiel-Threads',
@@ -632,7 +632,7 @@ DEBUG_TEXT = {
         'Приоритеты потоков игры',
         'ゲームスレッドの優先度'),
     'Quadros em andamento': (
-        'Frames in flight',
+        'Frames in Flight',
         'Fotogramas en curso',
         'Images en cours',
         'Frames in Bearbeitung',
@@ -641,7 +641,7 @@ DEBUG_TEXT = {
         'Кадры в обработке',
         '処理中のフレーム'),
     'Menos esperas entre estágios': (
-        'Fewer waits between stages',
+        'Fewer Waits Between Stages',
         'Menos esperas entre etapas',
         "Moins d'attentes entre étages",
         'Weniger Wartezeiten zwischen Stufen',
@@ -650,7 +650,7 @@ DEBUG_TEXT = {
         'Меньше ожиданий между этапами',
         'ステージ間の待機を削減'),
     'Busca de dados sem bloquear': (
-        'Non-blocking data fetch',
+        'Non-Blocking Data Fetch',
         'Búsqueda de datos sin bloqueo',
         'Lecture de données non bloquante',
         'Datenabruf ohne Blockieren',
@@ -659,7 +659,7 @@ DEBUG_TEXT = {
         'Получение данных без блокировки',
         'ブロックしないデータ取得'),
     'Timer de 1 ms': (
-        '1 ms timer',
+        '1 ms Timer',
         'Temporizador de 1 ms',
         'Minuteur de 1 ms',
         '1-ms-Timer',
@@ -668,7 +668,7 @@ DEBUG_TEXT = {
         'Таймер 1 мс',
         '1 ms タイマー'),
     'Sem limitação de energia': (
-        'No power throttling',
+        'No Power Throttling',
         'Sin limitación de energía',
         "Sans limitation d'énergie",
         'Keine Energiedrosselung',
@@ -677,7 +677,7 @@ DEBUG_TEXT = {
         'Без ограничения питания',
         '電力制限なし'),
     'Condition variables rápidas': (
-        'Fast condition variables',
+        'Fast Condition Variables',
         'Condition variables rápidas',
         'Condition variables rapides',
         'Schnelle Condition Variables',
@@ -686,7 +686,7 @@ DEBUG_TEXT = {
         'Быстрые условные переменные',
         '高速条件変数'),
     'Reaproveitar buffers de draws': (
-        'Reuse draw buffers',
+        'Reuse Draw Buffers',
         'Reutilizar buffers de draws',
         'Réutiliser les tampons de draws',
         'Draw-Puffer wiederverwenden',
@@ -695,7 +695,7 @@ DEBUG_TEXT = {
         'Повторное использование буферов draw',
         'ドローバッファの再利用'),
     'Economias por draw': (
-        'Per-draw savings',
+        'Per-Draw Savings',
         'Ahorros por draw',
         'Économies par draw',
         'Einsparungen pro Draw',
@@ -704,7 +704,7 @@ DEBUG_TEXT = {
         'Экономия на draw',
         'ドローごとの節約'),
     'Escritas ao lado de dados da GPU sem espera': (
-        'Writes beside GPU data without waiting',
+        'Writes Beside GPU Data Without Waiting',
         'Escrituras junto a datos de la GPU sin espera',
         'Écritures à côté des données GPU sans attente',
         'Schreiben neben GPU-Daten ohne Warten',
@@ -713,7 +713,7 @@ DEBUG_TEXT = {
         'Запись рядом с данными GPU без ожидания',
         'GPU データ隣接の書き込みを待機なしで'),
     'Resultados de DMA no fim do pipe': (
-        'DMA results at end of pipe',
+        'DMA Results at End of Pipe',
         'Resultados de DMA al final del pipe',
         'Résultats DMA en fin de pipe',
         'DMA-Ergebnisse am Pipe-Ende',
@@ -722,7 +722,7 @@ DEBUG_TEXT = {
         'Результаты DMA в конце конвейера',
         'パイプ終端での DMA 結果'),
     'Cópia de imagens minúsculas (foco da mira)': (
-        'Tiny image copy (aim focus)',
+        'Tiny Image Copy (Aim Focus)',
         'Copia de imágenes diminutas (enfoque de la mira)',
         'Copie des toutes petites images (mise au point de la visée)',
         'Kopie winziger Bilder (Zielfokus)',
@@ -731,7 +731,7 @@ DEBUG_TEXT = {
         'Копия крошечных изображений (фокус прицела)',
         '極小画像のコピー(照準フォーカス)'),
     'Leitura das cópias da GPU (NPCs pulando)': (
-        'GPU copy readback (NPCs jumping)',
+        'GPU Copy Readback (NPCs Jumping)',
         'Lectura de las copias de la GPU (NPC saltando)',
         'Relecture des copies GPU (PNJ qui sautent)',
         'Rücklesen der GPU-Kopien (springende NPCs)',
@@ -740,7 +740,7 @@ DEBUG_TEXT = {
         'Обратное чтение копий GPU (прыгающие NPC)',
         'GPU コピーの読み戻し (NPC が跳ねる)'),
     'Juntas do tecido em todos os tamanhos': (
-        'Cloth joints for every cloth size',
+        'Cloth Joints for Every Cloth Size',
         'Articulaciones de la tela en todos los tamaños',
         'Articulations du tissu pour toutes les tailles',
         'Stoffgelenke für alle Stoffgrößen',
@@ -749,7 +749,7 @@ DEBUG_TEXT = {
         'Суставы ткани для всех размеров',
         'すべてのサイズの布のジョイント'),
     'Acesso direto à memória': (
-        'Direct memory access',
+        'Direct Memory Access',
         'Acceso directo a la memoria',
         'Accès direct à la mémoire',
         'Direkter Speicherzugriff',
@@ -767,7 +767,7 @@ DEBUG_TEXT = {
         'Нативный TSC',
         'ネイティブ TSC'),
     'Buffer grande de staging reservado': (
-        'Large reserved staging buffer',
+        'Large Reserved Staging Buffer',
         'Búfer grande de staging reservado',
         'Grand tampon de staging réservé',
         'Großer reservierter Staging-Puffer',
@@ -776,7 +776,7 @@ DEBUG_TEXT = {
         'Большой зарезервированный staging-буфер',
         '予約済みの大きなステージングバッファ'),
     'Cache de pipelines': (
-        'Pipeline cache',
+        'Pipeline Cache',
         'Caché de pipelines',
         'Cache des pipelines',
         'Pipeline-Cache',
@@ -785,7 +785,7 @@ DEBUG_TEXT = {
         'Кэш конвейеров',
         'パイプラインキャッシュ'),
     'Binários de pipeline': (
-        'Pipeline binaries',
+        'Pipeline Binaries',
         'Binarios de pipeline',
         'Binaires de pipeline',
         'Pipeline-Binärdateien',
@@ -794,7 +794,7 @@ DEBUG_TEXT = {
         'Двоичные файлы конвейеров',
         'パイプラインバイナリ'),
     'Prefetch de pipelines': (
-        'Pipeline prefetch',
+        'Pipeline Prefetch',
         'Prefetch de pipelines',
         'Prefetch des pipelines',
         'Pipeline-Prefetch',
@@ -803,7 +803,7 @@ DEBUG_TEXT = {
         'Предвыборка конвейеров',
         'パイプラインのプリフェッチ'),
     'Proteção da red zone': (
-        'Red zone protection',
+        'Red Zone Protection',
         'Protección de la red zone',
         'Protection de la red zone',
         'Red-Zone-Schutz',
@@ -812,7 +812,7 @@ DEBUG_TEXT = {
         'Защита red zone',
         'レッドゾーン保護'),
     'Correção da chuva branca': (
-        'White rain fix',
+        'White Rain Fix',
         'Corrección de la lluvia blanca',
         'Correction de la pluie blanche',
         'Korrektur des weißen Regens',
@@ -821,7 +821,7 @@ DEBUG_TEXT = {
         'Исправление белого дождя',
         '白い雨の修正'),
     'Contorno do tecido na GTX 900/10 (evita crash)': (
-        'Cloth workaround on GTX 900/10 (avoids a crash)',
+        'Cloth Workaround on GTX 900/10 (Avoids a Crash)',
         'Solución de la tela en GTX 900/10 (evita un cierre)',
         'Contournement du tissu sur GTX 900/10 (évite un plantage)',
         'Stoff-Umgehung auf GTX 900/10 (verhindert Absturz)',
@@ -839,7 +839,7 @@ DEBUG_TEXT = {
         'Экран',
         '画面'),
     'Camadas do HUD até as bordas (ultrawide)': (
-        'HUD layers reach the screen edges (ultrawide)',
+        'HUD Layers Reach the Screen Edges (Ultrawide)',
         'Capas del HUD hasta los bordes (ultrawide)',
         "Calques de l'interface jusqu'aux bords (ultrawide)",
         'HUD-Ebenen bis zum Bildrand (Ultrawide)',
@@ -848,7 +848,7 @@ DEBUG_TEXT = {
         'Слои HUD до краёв экрана (ultrawide)',
         'HUDのレイヤーを画面端まで表示 (ウルトラワイド)'),
     'Menu do jogo': (
-        "Game menu",
+        'Game Menu',
         "Menú del juego",
         "Menu du jeu",
         "Spielmenü",
@@ -857,7 +857,7 @@ DEBUG_TEXT = {
         "Меню игры",
         "ゲームのメニュー"),
     'Hooks do menu do jogo (botão Sair, Configurações de PC, lista de saves)': (
-        "Game menu hooks (Quit button, PC Settings, save list)",
+        'Game Menu Hooks (Quit Button, PC Settings, Save List)',
         "Hooks del menú del juego (botón Salir, Configuración de PC, lista de partidas)",
         "Hooks du menu du jeu (bouton Quitter, Paramètres PC, liste des sauvegardes)",
         "Hooks im Spielmenü (Beenden-Taste, PC-Einstellungen, Spielstandliste)",
@@ -866,7 +866,7 @@ DEBUG_TEXT = {
         "Хуки меню игры (кнопка выхода, настройки ПК, список сохранений)",
         "ゲームメニューのフック (終了ボタン、PC設定、セーブ一覧)"),
     'Página Configurações de PC': (
-        "PC Settings page",
+        'PC Settings Page',
         "Página Configuración de PC",
         "Page Paramètres PC",
         "Seite PC-Einstellungen",
@@ -875,7 +875,7 @@ DEBUG_TEXT = {
         "Страница настроек ПК",
         "PC設定のページ"),
     'Lista de saves no menu do jogo': (
-        "Save list in the game's menu",
+        'Save List in the Game’s Menu',
         "Lista de partidas en el menú del juego",
         "Liste des sauvegardes dans le menu du jeu",
         "Spielstandliste im Spielmenü",
@@ -884,7 +884,7 @@ DEBUG_TEXT = {
         "Список сохранений в меню игры",
         "ゲームのメニューでのセーブ一覧"),
     'Otimizações recentes': (
-        'Recent optimizations',
+        'Recent Optimizations',
         'Optimizaciones recientes',
         'Optimisations récentes',
         'Neue Optimierungen',
@@ -893,7 +893,7 @@ DEBUG_TEXT = {
         'Новые оптимизации',
         '最近の最適化'),
     'Page watchers sob demanda (512 MiB a menos de RAM)': (
-        'Page watchers on demand (512 MiB less RAM)',
+        'Page Watchers on Demand (512 MiB Less RAM)',
         'Vigilantes de páginas bajo demanda (512 MiB menos de RAM)',
         'Surveillance des pages à la demande (512 Mio de RAM en moins)',
         'Seitenwächter bei Bedarf (512 MiB weniger RAM)',
@@ -902,7 +902,7 @@ DEBUG_TEXT = {
         'Отслеживание страниц по запросу (на 512 МиБ меньше ОЗУ)',
         'ページ監視をオンデマンドで確保 (RAMを512 MiB削減)'),
     'Lock rápido da tabela de memória': (
-        'Fast memory table lock',
+        'Fast Memory Table Lock',
         'Bloqueo rápido de la tabla de memoria',
         'Verrou rapide de la table mémoire',
         'Schnelle Sperre der Speichertabelle',
@@ -911,7 +911,7 @@ DEBUG_TEXT = {
         'Быстрая блокировка таблицы памяти',
         'メモリテーブルの高速ロック'),
     'Busca rápida de locks, semáforos e threads': (
-        'Fast lookup of locks, semaphores and threads',
+        'Fast Lookup of Locks, Semaphores and Threads',
         'Búsqueda rápida de bloqueos, semáforos e hilos',
         'Recherche rapide des verrous, sémaphores et threads',
         'Schnelle Suche nach Sperren, Semaphoren und Threads',
@@ -920,7 +920,7 @@ DEBUG_TEXT = {
         'Быстрый поиск блокировок, семафоров и потоков',
         'ロック・セマフォ・スレッドの高速検索'),
     'Busca direta de fences adiados': (
-        'Direct lookup of deferred fences',
+        'Direct Lookup of Deferred Fences',
         'Búsqueda directa de fences diferidos',
         'Recherche directe des fences différés',
         'Direkte Suche verzögerter Fences',
@@ -929,7 +929,7 @@ DEBUG_TEXT = {
         'Прямой поиск отложенных fence',
         '遅延フェンスの直接検索'),
     'Busca de imagens só na primeira página': (
-        'Image lookup in the first page only',
+        'Image Lookup in the First Page Only',
         'Búsqueda de imágenes solo en la primera página',
         'Recherche d’images dans la première page seulement',
         'Bildsuche nur auf der ersten Seite',
@@ -938,7 +938,7 @@ DEBUG_TEXT = {
         'Поиск изображений только на первой странице',
         '最初のページのみで画像を検索'),
     'Staging das cópias do tamanho da cópia': (
-        'Copy staging sized to the copy',
+        'Copy Staging Sized to the Copy',
         'Staging de copias del tamaño de la copia',
         'Tampon des copies à la taille de la copie',
         'Kopierpuffer in Kopiergröße',
@@ -947,7 +947,7 @@ DEBUG_TEXT = {
         'Буфер копирования по размеру копии',
         'コピーサイズに合わせたステージング'),
     'Ritmo de quadros estável após engasgos': (
-        'Even frame pacing after hitches',
+        'Even Frame Pacing After Hitches',
         'Ritmo de fotogramas estable tras tirones',
         'Rythme d’images régulier après les saccades',
         'Gleichmäßiges Frame-Pacing nach Rucklern',
@@ -956,7 +956,7 @@ DEBUG_TEXT = {
         'Ровный темп кадров после подтормаживаний',
         'カクつき後のフレーム間隔を安定化'),
     'Aquecer só os 1.000 shaders mais recentes (menos RAM)': (
-        'Warm up only the 1,000 most recent shaders (less RAM)',
+        'Warm Up Only the 1,000 Most Recent Shaders (Less RAM)',
         'Precargar solo los 1.000 shaders más recientes (menos RAM)',
         'Préchauffer seulement les 1 000 shaders les plus récents (moins de RAM)',
         'Nur die 1.000 neuesten Shader vorladen (weniger RAM)',
@@ -965,7 +965,7 @@ DEBUG_TEXT = {
         'Прогревать только 1000 последних шейдеров (меньше ОЗУ)',
         '最近の1,000個のシェーダーのみ事前読み込み (RAM削減)'),
     'Duas threads no aquecimento de shaders (NVIDIA)': (
-        'Two threads for the shader warm-up (NVIDIA)',
+        'Two Threads for the Shader Warm-Up (NVIDIA)',
         'Dos hilos para la precarga de shaders (NVIDIA)',
         'Deux threads pour le préchauffage des shaders (NVIDIA)',
         'Zwei Threads für das Shader-Vorladen (NVIDIA)',
@@ -974,7 +974,7 @@ DEBUG_TEXT = {
         'Два потока для прогрева шейдеров (NVIDIA)',
         'シェーダー事前読み込みに2スレッド (NVIDIA)'),
     'Workers de jobs ociosos esperam 1 ms (não 10)': (
-        'Idle job workers wait 1 ms (not 10)',
+        'Idle Job Workers Wait 1 ms (Not 10)',
         'Los workers de trabajos inactivos esperan 1 ms (no 10)',
         'Les workers de tâches inactifs attendent 1 ms (pas 10)',
         'Untätige Job-Worker warten 1 ms (nicht 10)',
@@ -983,7 +983,7 @@ DEBUG_TEXT = {
         'Простаивающие обработчики задач ждут 1 мс (не 10)',
         '待機中のジョブワーカーは1 ms待機 (10 msではなく)'),
     'Envios à GPU pela thread de gravação Vulkan': (
-        'GPU submissions on the Vulkan recording thread',
+        'GPU Submissions on the Vulkan Recording Thread',
         'Envíos a la GPU desde el hilo de grabación de Vulkan',
         'Envois au GPU par le thread d’enregistrement Vulkan',
         'GPU-Übermittlungen durch den Vulkan-Aufnahme-Thread',
@@ -992,7 +992,7 @@ DEBUG_TEXT = {
         'Отправка в GPU из потока записи Vulkan',
         'Vulkan記録スレッドからのGPU送信'),
     'Telas de loading sem limite de FPS (carrega mais rápido)': (
-        'Loading screens without the FPS limit (faster loads)',
+        'Loading Screens Without the FPS Limit (Faster Loads)',
         'Pantallas de carga sin límite de FPS (carga más rápida)',
         'Écrans de chargement sans limite de FPS (chargement plus rapide)',
         'Ladebildschirme ohne FPS-Limit (schnelleres Laden)',
@@ -1001,7 +1001,7 @@ DEBUG_TEXT = {
         'Экраны загрузки без ограничения FPS (быстрее загрузка)',
         'ロード画面で FPS 制限を解除 (ロードが速くなる)'),
     'Login de pacotes em lote no loading (carrega mais rápido)': (
-        'Batched package login on loading screens (faster loads)',
+        'Batched Package Login on Loading Screens (Faster Loads)',
         'Login de paquetes por lotes en la carga (carga más rápida)',
         'Connexion des paquets par lots au chargement (chargement plus rapide)',
         'Paket-Login gebündelt beim Laden (schnelleres Laden)',
@@ -1010,7 +1010,7 @@ DEBUG_TEXT = {
         'Пакетный вход пакетов при загрузке (быстрее загрузка)',
         'ロード中にパッケージのログインを一括処理 (ロードが速くなる)'),
     'Enviar o quadro à GPU quando ela fica sem trabalho (exceto AMD)': (
-        'Send the frame to the GPU when it runs out of work (not on AMD)',
+        'Send the Frame to the GPU When It Runs Out of Work (Not on AMD)',
         'Enviar el fotograma a la GPU cuando se queda sin trabajo (excepto AMD)',
         'Envoyer l’image à la GPU quand elle n’a plus de travail (sauf AMD)',
         'Bild an die GPU senden, wenn sie keine Arbeit mehr hat (außer AMD)',
@@ -1170,13 +1170,12 @@ LINUX_CHAR_SC = frozenset({
     ",", ".", "/",
 })
 CONTROL_TEXT = {
-    'Teclado e mouse': ('Keyboard and mouse', 'Teclado y ratón', 'Clavier et souris', 'Tastatur und Maus',
+    'Teclado e mouse': ('Keyboard and Mouse', 'Teclado y ratón', 'Clavier et souris', 'Tastatur und Maus',
                         'Tastiera e mouse', 'Klawiatura i mysz', 'Клавиатура и мышь', 'キーボードとマウス'),
     'Mouse': ('Mouse', 'Ratón', 'Souris', 'Maus', 'Mouse', 'Mysz', 'Мышь', 'マウス'),
     'Clique numa caixa e pressione a tecla ou o botão do mouse. Esc cancela, Delete limpa.\n'
     'Movimento e câmera aceitam só teclas. Vale na próxima vez que o jogo abrir.': (
-        'Click a box and press the key or mouse button. Esc cancels, Delete clears.\n'
-        'Movement and camera take keys only. Takes effect the next time the game starts.',
+        'Click a Box and Press the Key or Mouse Button. Esc Cancels, Delete Clears.\nMovement and Camera Take Keys Only. Takes Effect the Next Time the Game Starts.',
         'Haz clic en una casilla y pulsa la tecla o el botón del ratón. Esc cancela, Supr borra.\n'
         'Movimiento y cámara solo aceptan teclas. Se aplica la próxima vez que se abra el juego.',
         'Cliquez sur une case puis appuyez sur la touche ou le bouton de la souris. Échap annule, Suppr efface.\n'
@@ -1192,43 +1191,43 @@ CONTROL_TEXT = {
         '枠をクリックしてキーかマウスボタンを押してください。Esc で取り消し、Delete で解除。\n'
         '移動とカメラはキーのみ。次回ゲーム起動時に反映されます。'),
     'Vale na próxima vez que o jogo abrir.': (
-        'Takes effect the next time the game starts.', 'Se aplica la próxima vez que se abra el juego.',
+        'Takes Effect the Next Time the Game Starts.', 'Se aplica la próxima vez que se abra el juego.',
         'S\'applique au prochain lancement du jeu.', 'Gilt beim nächsten Spielstart.',
         'Vale al prossimo avvio del gioco.', 'Działa od następnego uruchomienia gry.',
         'Действует при следующем запуске игры.', '次回ゲーム起動時に反映されます。'),
-    'Pressione...': ('Press...', 'Pulsa...', 'Appuyez...', 'Taste drücken...', 'Premi...', 'Naciśnij...',
+    'Pressione...': ('Press Key or Button', 'Pulsa...', 'Appuyez...', 'Taste drücken...', 'Premi...', 'Naciśnij...',
                      'Нажмите...', '入力待ち...'),
     'Movimento': ('Movement', 'Movimiento', 'Déplacement', 'Bewegung', 'Movimento', 'Ruch', 'Движение', '移動'),
     'Câmera': ('Camera', 'Cámara', 'Caméra', 'Kamera', 'Telecamera', 'Kamera', 'Камера', 'カメラ'),
     'Botões': ('Buttons', 'Botones', 'Boutons', 'Tasten', 'Pulsanti', 'Przyciski', 'Кнопки', 'ボタン'),
-    'Direcional': ('D-pad', 'Cruceta', 'Croix directionnelle', 'Steuerkreuz', 'Croce direzionale', 'Krzyżak',
+    'Direcional': ('D-Pad', 'Cruceta', 'Croix directionnelle', 'Steuerkreuz', 'Croce direzionale', 'Krzyżak',
                    'Крестовина', '方向キー'),
-    'Andar para frente': ('Move forward', 'Avanzar', 'Avancer', 'Vorwärts', 'Avanti', 'Do przodu', 'Вперёд', '前進'),
-    'Andar para trás': ('Move back', 'Retroceder', 'Reculer', 'Rückwärts', 'Indietro', 'Do tyłu', 'Назад', '後退'),
-    'Andar para a esquerda': ('Move left', 'Moverse a la izquierda', 'Aller à gauche', 'Nach links', 'Sinistra',
+    'Andar para frente': ('Move Forward', 'Avanzar', 'Avancer', 'Vorwärts', 'Avanti', 'Do przodu', 'Вперёд', '前進'),
+    'Andar para trás': ('Move Back', 'Retroceder', 'Reculer', 'Rückwärts', 'Indietro', 'Do tyłu', 'Назад', '後退'),
+    'Andar para a esquerda': ('Move Left', 'Moverse a la izquierda', 'Aller à gauche', 'Nach links', 'Sinistra',
                               'W lewo', 'Влево', '左へ移動'),
-    'Andar para a direita': ('Move right', 'Moverse a la derecha', 'Aller à droite', 'Nach rechts', 'Destra',
+    'Andar para a direita': ('Move Right', 'Moverse a la derecha', 'Aller à droite', 'Nach rechts', 'Destra',
                              'W prawo', 'Вправо', '右へ移動'),
     'Andar devagar': ('Walk', 'Caminar', 'Marcher', 'Gehen', 'Camminare', 'Chód', 'Шагом', '歩く'),
-    'Tecla de andar': ('Walk key', 'Tecla de caminar', 'Touche de marche', 'Geh-Taste', 'Tasto per camminare',
+    'Tecla de andar': ('Walk Key', 'Tecla de caminar', 'Touche de marche', 'Geh-Taste', 'Tasto per camminare',
                        'Klawisz chodu', 'Клавиша ходьбы', '歩きキー'),
-    'Segurar a tecla': ('Hold the key', 'Mantener la tecla', 'Maintenir la touche', 'Taste halten',
+    'Segurar a tecla': ('Hold the Key', 'Mantener la tecla', 'Maintenir la touche', 'Taste halten',
                         'Tieni premuto il tasto', 'Przytrzymaj klawisz', 'Удерживать клавишу', 'キーを押し続ける'),
-    'Alternar ao apertar': ('Toggle on press', 'Alternar al pulsar', 'Basculer à chaque appui', 'Bei Druck umschalten',
+    'Alternar ao apertar': ('Toggle on Press', 'Alternar al pulsar', 'Basculer à chaque appui', 'Bei Druck umschalten',
                             'Alterna alla pressione', 'Przełącz naciśnięciem', 'Переключать нажатием',
                             '押すたびに切り替え'),
     'Velocidade ao andar (quanto o analógico esquerdo vai)': (
-        'Walk speed (how far the left stick goes)', 'Velocidad al caminar (cuánto se mueve el stick izquierdo)',
+        'Walk Speed (How Far the Left Stick Goes)', 'Velocidad al caminar (cuánto se mueve el stick izquierdo)',
         'Vitesse de marche (course du stick gauche)', 'Gehtempo (wie weit der linke Stick geht)',
         'Velocità camminando (quanto va lo stick sinistro)', 'Prędkość chodu (wychylenie lewej gałki)',
         'Скорость шага (отклонение левого стика)', '歩く速さ (左スティックの倒し具合)'),
-    'Olhar para cima': ('Look up', 'Mirar arriba', 'Regarder en haut', 'Nach oben schauen', 'Guarda su',
+    'Olhar para cima': ('Look Up', 'Mirar arriba', 'Regarder en haut', 'Nach oben schauen', 'Guarda su',
                         'Patrz w górę', 'Смотреть вверх', '上を見る'),
-    'Olhar para baixo': ('Look down', 'Mirar abajo', 'Regarder en bas', 'Nach unten schauen', 'Guarda giù',
+    'Olhar para baixo': ('Look Down', 'Mirar abajo', 'Regarder en bas', 'Nach unten schauen', 'Guarda giù',
                          'Patrz w dół', 'Смотреть вниз', '下を見る'),
-    'Olhar para a esquerda': ('Look left', 'Mirar a la izquierda', 'Regarder à gauche', 'Nach links schauen',
+    'Olhar para a esquerda': ('Look Left', 'Mirar a la izquierda', 'Regarder à gauche', 'Nach links schauen',
                               'Guarda a sinistra', 'Patrz w lewo', 'Смотреть влево', '左を見る'),
-    'Olhar para a direita': ('Look right', 'Mirar a la derecha', 'Regarder à droite', 'Nach rechts schauen',
+    'Olhar para a direita': ('Look Right', 'Mirar a la derecha', 'Regarder à droite', 'Nach rechts schauen',
                              'Guarda a destra', 'Patrz w prawo', 'Смотреть вправо', '右を見る'),
     'Xis (×)': ('Cross (×)', 'Equis (×)', 'Croix (×)', 'Kreuz (×)', 'Croce (×)', 'Krzyżyk (×)', 'Крест (×)', 'バツ (×)'),
     'Círculo (○)': ('Circle (○)', 'Círculo (○)', 'Rond (○)', 'Kreis (○)', 'Cerchio (○)', 'Kółko (○)', 'Круг (○)',
@@ -1237,19 +1236,19 @@ CONTROL_TEXT = {
                      'Квадрат (□)', 'シカク (□)'),
     'Triângulo (△)': ('Triangle (△)', 'Triángulo (△)', 'Triangle (△)', 'Dreieck (△)', 'Triangolo (△)',
                       'Trójkąt (△)', 'Треугольник (△)', 'サンカク (△)'),
-    'L2 (mirar)': ('L2 (aim)', 'L2 (apuntar)', 'L2 (viser)', 'L2 (zielen)', 'L2 (mirare)', 'L2 (celowanie)',
+    'L2 (mirar)': ('L2 (Aim)', 'L2 (apuntar)', 'L2 (viser)', 'L2 (zielen)', 'L2 (mirare)', 'L2 (celowanie)',
                    'L2 (прицел)', 'L2 (構える)'),
-    'R2 (atirar)': ('R2 (fire)', 'R2 (disparar)', 'R2 (tirer)', 'R2 (schießen)', 'R2 (sparare)', 'R2 (strzał)',
+    'R2 (atirar)': ('R2 (Fire)', 'R2 (disparar)', 'R2 (tirer)', 'R2 (schießen)', 'R2 (sparare)', 'R2 (strzał)',
                     'R2 (выстрел)', 'R2 (撃つ)'),
-    'Options (pausa)': ('Options (pause)', 'Options (pausa)', 'Options (pause)', 'Options (Pause)', 'Options (pausa)',
+    'Options (pausa)': ('Options (Pause)', 'Options (pausa)', 'Options (pause)', 'Options (Pause)', 'Options (pausa)',
                         'Options (pauza)', 'Options (пауза)', 'OPTIONS (ポーズ)'),
-    'Touchpad, lado esquerdo': ('Touchpad, left side', 'Panel táctil, lado izquierdo', 'Pavé tactile, côté gauche',
+    'Touchpad, lado esquerdo': ('Touchpad, Left Side', 'Panel táctil, lado izquierdo', 'Pavé tactile, côté gauche',
                                 'Touchpad, linke Seite', 'Touchpad, lato sinistro', 'Touchpad, lewa strona',
                                 'Сенсорная панель, слева', 'タッチパッド左'),
-    'Touchpad, lado direito': ('Touchpad, right side', 'Panel táctil, lado derecho', 'Pavé tactile, côté droit',
+    'Touchpad, lado direito': ('Touchpad, Right Side', 'Panel táctil, lado derecho', 'Pavé tactile, côté droit',
                                'Touchpad, rechte Seite', 'Touchpad, lato destro', 'Touchpad, prawa strona',
                                'Сенсорная панель, справа', 'タッチパッド右'),
-    'Agitar o controle (lanterna)': ('Shake the controller (flashlight)', 'Agitar el mando (linterna)',
+    'Agitar o controle (lanterna)': ('Shake the Controller (Flashlight)', 'Agitar el mando (linterna)',
                                      'Secouer la manette (lampe)', 'Controller schütteln (Taschenlampe)',
                                      'Scuoti il controller (torcia)', 'Potrząśnij padem (latarka)',
                                      'Встряхнуть геймпад (фонарик)', 'コントローラーを振る (ライト)'),
@@ -1257,43 +1256,42 @@ CONTROL_TEXT = {
     'Baixo': ('Down', 'Abajo', 'Bas', 'Unten', 'Giù', 'Dół', 'Вниз', '下'),
     'Esquerda': ('Left', 'Izquierda', 'Gauche', 'Links', 'Sinistra', 'Lewo', 'Влево', '左'),
     'Direita': ('Right', 'Derecha', 'Droite', 'Rechts', 'Destra', 'Prawo', 'Вправо', '右'),
-    'Usar o mouse': ('Use the mouse', 'Usar el ratón', 'Utiliser la souris', 'Maus verwenden', 'Usa il mouse',
+    'Usar o mouse': ('Use the Mouse', 'Usar el ratón', 'Utiliser la souris', 'Maus verwenden', 'Usa il mouse',
                      'Używaj myszy', 'Использовать мышь', 'マウスを使う'),
-    'Sensibilidade do mouse': ('Mouse sensitivity', 'Sensibilidad del ratón', 'Sensibilité de la souris',
+    'Sensibilidade do mouse': ('Mouse Sensitivity', 'Sensibilidad del ratón', 'Sensibilité de la souris',
                                'Mausempfindlichkeit', 'Sensibilità del mouse', 'Czułość myszy',
                                'Чувствительность мыши', 'マウス感度'),
-    'Sensibilidade ao mirar': ('Aim sensitivity', 'Sensibilidad al apuntar', 'Sensibilité en visée',
+    'Sensibilidade ao mirar': ('Aim Sensitivity', 'Sensibilidad al apuntar', 'Sensibilité en visée',
                                'Empfindlichkeit beim Zielen', 'Sensibilità in mira', 'Czułość podczas celowania',
                                'Чувствительность при прицеливании', 'エイム時の感度'),
-    'Sensibilidade própria com luneta': ('Separate scope sensitivity', 'Sensibilidad propia con mira telescópica',
+    'Sensibilidade própria com luneta': ('Separate Scope Sensitivity', 'Sensibilidad propia con mira telescópica',
                                          'Sensibilité de lunette séparée', 'Eigene Zielfernrohr-Empfindlichkeit',
                                          'Sensibilità mirino separata', 'Osobna czułość z lunetą',
                                          'Отдельная чувствительность с прицелом', 'スコープ専用の感度'),
     'Desligada: a luneta usa a mesma sensibilidade de quando se mira.': (
-        'Off: scopes use the same sensitivity as aiming.', 'Desactivada: la mira telescópica usa la misma sensibilidad que al apuntar.',
+        'Off: Scopes Use the Same Sensitivity As Aiming.', 'Desactivada: la mira telescópica usa la misma sensibilidad que al apuntar.',
         'Désactivée : la lunette utilise la même sensibilité que la visée.',
         'Aus: Zielfernrohre nutzen dieselbe Empfindlichkeit wie beim Zielen.',
         'Disattivata: il mirino usa la stessa sensibilità della mira.',
         'Wyłączona: luneta używa tej samej czułości co celowanie.',
         'Выключено: прицел использует ту же чувствительность, что и прицеливание.',
         'オフ：スコープはエイム時と同じ感度を使います。'),
-    'Sensibilidade com luneta': ('Scope sensitivity', 'Sensibilidad con mira telescópica', 'Sensibilité avec lunette',
+    'Sensibilidade com luneta': ('Scope Sensitivity', 'Sensibilidad con mira telescópica', 'Sensibilité avec lunette',
                                  'Empfindlichkeit mit Zielfernrohr', 'Sensibilità con mirino', 'Czułość z lunetą',
                                  'Чувствительность с прицелом', 'スコープ時の感度'),
-    'Inverter eixo vertical': ('Invert vertical axis', 'Invertir eje vertical', "Inverser l'axe vertical",
+    'Inverter eixo vertical': ('Invert Vertical Axis', 'Invertir eje vertical', "Inverser l'axe vertical",
                                'Vertikale Achse umkehren', 'Inverti asse verticale', 'Odwróć oś pionową',
                                'Инвертировать вертикальную ось', '上下を反転'),
-    'Inverter eixo horizontal': ('Invert horizontal axis', 'Invertir eje horizontal', "Inverser l'axe horizontal",
+    'Inverter eixo horizontal': ('Invert Horizontal Axis', 'Invertir eje horizontal', "Inverser l'axe horizontal",
                                  'Horizontale Achse umkehren', 'Inverti asse orizzontale', 'Odwróć oś poziomą',
                                  'Инвертировать горизонтальную ось', '左右を反転'),
     'Direção antiga de pallets e lixeiras': (
-        'Old pallet and dumpster steering', 'Dirección antigua de palés y contenedores',
+        'Old Pallet and Dumpster Steering', 'Dirección antigua de palés y contenedores',
         'Ancienne direction des palettes et bennes', 'Alte Steuerung für Paletten und Container',
         'Vecchio controllo di pallet e cassonetti', 'Stare sterowanie paletami i kontenerami',
         'Старое управление поддонами и мусорными баками', '旧式のパレット・ゴミ箱操作'),
     'Ligada: ao empurrar, o mouse vira o objeto e a câmera o segue (como antes). Desligada: a câmera fica livre e o objeto vira para onde ela olha, como no Part I.': (
-        'On: while pushing, the mouse turns the object and the camera follows it (as before). Off: the camera '
-        'stays free and the object turns where it looks, as in Part I.',
+        'On: While Pushing, the Mouse Turns the Object and the Camera Follows It (As Before). Off: The Camera Stays Free and the Object Turns Where It Looks, As in Part I.',
         'Activada: al empujar, el ratón gira el objeto y la cámara lo sigue (como antes). Desactivada: la cámara '
         'queda libre y el objeto gira hacia donde mira, como en Part I.',
         "Activée : en poussant, la souris tourne l'objet et la caméra le suit (comme avant). Désactivée : la "
@@ -1321,28 +1319,28 @@ CONTROL_TEXT = {
                      '左Alt'),
     'Alt direito': ('Right Alt', 'Alt derecho', 'Alt droit', 'Alt rechts', 'Alt destro', 'Prawy Alt', 'Правый Alt',
                     '右Alt'),
-    'Botão esquerdo do mouse': ('Left mouse button', 'Botón izquierdo del ratón', 'Bouton gauche de la souris',
+    'Botão esquerdo do mouse': ('Left Mouse Button', 'Botón izquierdo del ratón', 'Bouton gauche de la souris',
                                 'Linke Maustaste', 'Tasto sinistro del mouse', 'Lewy przycisk myszy',
                                 'Левая кнопка мыши', 'マウス左ボタン'),
-    'Botão direito do mouse': ('Right mouse button', 'Botón derecho del ratón', 'Bouton droit de la souris',
+    'Botão direito do mouse': ('Right Mouse Button', 'Botón derecho del ratón', 'Bouton droit de la souris',
                                'Rechte Maustaste', 'Tasto destro del mouse', 'Prawy przycisk myszy',
                                'Правая кнопка мыши', 'マウス右ボタン'),
-    'Botão do meio do mouse': ('Middle mouse button', 'Botón central del ratón', 'Bouton du milieu de la souris',
+    'Botão do meio do mouse': ('Middle Mouse Button', 'Botón central del ratón', 'Bouton du milieu de la souris',
                                'Mittlere Maustaste', 'Tasto centrale del mouse', 'Środkowy przycisk myszy',
                                'Средняя кнопка мыши', 'マウス中ボタン'),
-    'Botão lateral 1 do mouse': ('Mouse side button 1', 'Botón lateral 1 del ratón', 'Bouton latéral 1 de la souris',
+    'Botão lateral 1 do mouse': ('Mouse Side Button 1', 'Botón lateral 1 del ratón', 'Bouton latéral 1 de la souris',
                                  'Maus-Seitentaste 1', 'Tasto laterale 1 del mouse', 'Boczny przycisk myszy 1',
                                  'Боковая кнопка мыши 1', 'マウスサイドボタン1'),
-    'Botão lateral 2 do mouse': ('Mouse side button 2', 'Botón lateral 2 del ratón', 'Bouton latéral 2 de la souris',
+    'Botão lateral 2 do mouse': ('Mouse Side Button 2', 'Botón lateral 2 del ratón', 'Bouton latéral 2 de la souris',
                                  'Maus-Seitentaste 2', 'Tasto laterale 2 del mouse', 'Boczny przycisk myszy 2',
                                  'Боковая кнопка мыши 2', 'マウスサイドボタン2'),
-    'Roda do mouse para cima': ('Mouse wheel up', 'Rueda del ratón arriba', 'Molette vers le haut', 'Mausrad hoch',
+    'Roda do mouse para cima': ('Mouse Wheel Up', 'Rueda del ratón arriba', 'Molette vers le haut', 'Mausrad hoch',
                                 'Rotella su', 'Kółko myszy w górę', 'Колесо мыши вверх', 'ホイール上'),
-    'Roda do mouse para baixo': ('Mouse wheel down', 'Rueda del ratón abajo', 'Molette vers le bas', 'Mausrad runter',
+    'Roda do mouse para baixo': ('Mouse Wheel Down', 'Rueda del ratón abajo', 'Molette vers le bas', 'Mausrad runter',
                                  'Rotella giù', 'Kółko myszy w dół', 'Колесо мыши вниз', 'ホイール下'),
     'Controle': ('Controller', 'Mando', 'Manette', 'Controller', 'Controller', 'Pad', 'Геймпад', 'コントローラー'),
     'Mexa no controle ou aperte as teclas e os botões do mouse configurados: o desenho mostra cada comando.': (
-        'Move the controller or press the bound keys and mouse buttons: the drawing shows each input.',
+        'Move the Controller or Press the Bound Keys and Mouse Buttons: The Drawing Shows Each Input.',
         'Mueve el mando o pulsa las teclas y botones del ratón asignados: el dibujo muestra cada entrada.',
         'Bougez la manette ou appuyez sur les touches et boutons de souris assignés : le dessin montre chaque commande.',
         'Bewege den Controller oder drücke die belegten Tasten und Maustasten: die Zeichnung zeigt jede Eingabe.',
@@ -1350,15 +1348,15 @@ CONTROL_TEXT = {
         'Porusz padem lub naciśnij przypisane klawisze i przyciski myszy: rysunek pokazuje każde wejście.',
         'Подвигайте геймпад или нажмите назначенные клавиши и кнопки мыши: рисунок показывает каждое нажатие.',
         'コントローラーを動かすか、割り当てたキーやマウスボタンを押すと、図に入力が表示されます。'),
-    'Controle conectado: {}': ('Controller connected: {}', 'Mando conectado: {}', 'Manette connectée : {}',
+    'Controle conectado: {}': ('Controller Connected: {}', 'Mando conectado: {}', 'Manette connectée : {}',
                                'Controller verbunden: {}', 'Controller collegato: {}', 'Pad podłączony: {}',
                                'Геймпад подключён: {}', 'コントローラー接続中: {}'),
-    'Nenhum controle conectado.': ('No controller connected.', 'Ningún mando conectado.', 'Aucune manette connectée.',
+    'Nenhum controle conectado.': ('No Controller Connected.', 'Ningún mando conectado.', 'Aucune manette connectée.',
                                    'Kein Controller verbunden.', 'Nessun controller collegato.',
                                    'Brak podłączonego pada.', 'Геймпад не подключён.',
                                    'コントローラーが接続されていません。'),
     'Leitura do controle indisponível (SDL3.dll não encontrado).': (
-        'Controller reading unavailable (SDL3.dll not found).',
+        'Controller Reading Unavailable (SDL3.dll Not Found).',
         'Lectura del mando no disponible (no se encontró SDL3.dll).',
         'Lecture de la manette indisponible (SDL3.dll introuvable).',
         'Controller kann nicht gelesen werden (SDL3.dll nicht gefunden).',
@@ -1367,7 +1365,7 @@ CONTROL_TEXT = {
         'Чтение геймпада недоступно (SDL3.dll не найден).',
         'コントローラーを読み取れません (SDL3.dll が見つかりません)。'),
     'Leitura do controle indisponível (biblioteca SDL3 não encontrada).': (
-        'Controller reading unavailable (the SDL3 library was not found).',
+        'Controller Reading Unavailable (the SDL3 Library Was Not Found).',
         'Lectura del mando no disponible (no se encontró la biblioteca SDL3).',
         'Lecture de la manette indisponible (bibliothèque SDL3 introuvable).',
         'Controller kann nicht gelesen werden (SDL3-Bibliothek nicht gefunden).',
@@ -1375,18 +1373,18 @@ CONTROL_TEXT = {
         'Odczyt pada niedostępny (nie znaleziono biblioteki SDL3).',
         'Чтение геймпада недоступно (библиотека SDL3 не найдена).',
         'コントローラーを読み取れません (SDL3 ライブラリが見つかりません)。'),
-    'Vibração do controle': ('Controller vibration', 'Vibración del mando', 'Vibration de la manette',
+    'Vibração do controle': ('Controller Vibration', 'Vibración del mando', 'Vibration de la manette',
                              'Controller-Vibration', 'Vibrazione del controller', 'Wibracje pada',
                              'Вибрация геймпада', 'コントローラーの振動'),
     'Vibração': ('Vibration', 'Vibración', 'Vibration', 'Vibration', 'Vibrazione', 'Wibracje', 'Вибрация', '振動'),
-    'Testar vibração': ('Test vibration', 'Probar vibración', 'Tester la vibration', 'Vibration testen',
+    'Testar vibração': ('Test Vibration', 'Probar vibración', 'Tester la vibration', 'Vibration testen',
                         'Prova vibrazione', 'Testuj wibracje', 'Проверить вибрацию', '振動をテスト'),
     'Mira': ('Aiming', 'Puntería', 'Visée', 'Zielen', 'Mira', 'Celowanie', 'Прицеливание', '照準'),
-    'Assistência de mira': ('Aim assist', 'Asistencia de apuntado', 'Aide à la visée', 'Zielhilfe',
+    'Assistência de mira': ('Aim Assist', 'Asistencia de apuntado', 'Aide à la visée', 'Zielhilfe',
                             'Assistenza alla mira', 'Wspomaganie celowania', 'Помощь в прицеливании',
                             'エイムアシスト'),
     'Desligada: o jogo não ajuda a mira a seguir os inimigos. Vale na próxima vez que o jogo abrir.': (
-        'Off: the game does not help the crosshair follow enemies. Applies the next time the game starts.',
+        'Off: The Game Does Not Help the Crosshair Follow Enemies. Applies the Next Time the Game Starts.',
         'Desactivada: el juego no ayuda a la mira a seguir a los enemigos. Se aplica la próxima vez que se abra '
         'el juego.',
         "Désactivée : le jeu n'aide pas le réticule à suivre les ennemis. S'applique au prochain lancement du jeu.",
@@ -1397,12 +1395,11 @@ CONTROL_TEXT = {
         'オフ: 照準が敵を追うのをゲームが補助しません。次回のゲーム起動時から有効です。'),
     'Lanterna': ('Flashlight', 'Linterna', 'Lampe torche', 'Taschenlampe', 'Torcia', 'Latarka', 'Фонарик',
                  '懐中電灯'),
-    'Lanterna nunca falha': ('Flashlight never flickers', 'La linterna nunca falla', 'La lampe ne faiblit jamais',
+    'Lanterna nunca falha': ('Flashlight Never Flickers', 'La linterna nunca falla', 'La lampe ne faiblit jamais',
                              'Taschenlampe flackert nie', 'La torcia non si guasta mai', 'Latarka nigdy nie migocze',
                              'Фонарик никогда не мигает', '懐中電灯がちらつかない'),
     'Ligada: a lanterna não pisca nem apaga, sem precisar agitar o controle. Vale na próxima vez que o jogo abrir.': (
-        'On: the flashlight does not flicker or go out, with no need to shake the controller. Applies the next time '
-        'the game starts.',
+        'On: The Flashlight Does Not Flicker or Go Out, With No Need to Shake the Controller. Applies the Next Time the Game Starts.',
         'Activada: la linterna no parpadea ni se apaga, sin necesidad de agitar el mando. Se aplica la próxima vez '
         'que se abra el juego.',
         "Activée : la lampe ne clignote pas et ne s'éteint pas, sans secouer la manette. S'applique au prochain "
@@ -1414,22 +1411,21 @@ CONTROL_TEXT = {
         'Włączone: latarka nie migocze ani nie gaśnie, bez potrząsania padem. Działa od następnego uruchomienia gry.',
         'Вкл.: фонарик не мигает и не гаснет, трясти геймпад не нужно. Действует со следующего запуска игры.',
         'オン: コントローラーを振らなくても懐中電灯がちらついたり消えたりしません。次回のゲーム起動時から有効です。'),
-    'Controle DirectInput': ('DirectInput controller', 'Mando DirectInput', 'Manette DirectInput',
+    'Controle DirectInput': ('DirectInput Controller', 'Mando DirectInput', 'Manette DirectInput',
                              'DirectInput-Controller', 'Controller DirectInput', 'Pad DirectInput',
                              'Геймпад DirectInput', 'DirectInput コントローラー'),
-    'Só controles não reconhecidos': ('Unrecognized controllers only', 'Solo mandos no reconocidos',
+    'Só controles não reconhecidos': ('Unrecognized Controllers Only', 'Solo mandos no reconocidos',
                                       'Manettes non reconnues seulement', 'Nur nicht erkannte Controller',
                                       'Solo controller non riconosciuti', 'Tylko nierozpoznane pady',
                                       'Только нераспознанные', '認識されないコントローラーのみ'),
-    'Todos os controles': ('All controllers', 'Todos los mandos', 'Toutes les manettes', 'Alle Controller',
+    'Todos os controles': ('All Controllers', 'Todos los mandos', 'Toutes les manettes', 'Alle Controller',
                            'Tutti i controller', 'Wszystkie pady', 'Все геймпады', 'すべてのコントローラー'),
     'Desligado': ('Off', 'Desactivado', 'Désactivé', 'Aus', 'Disattivato', 'Wyłączone', 'Выкл.', 'オフ'),
     'Remapear…': ('Remap…', 'Reasignar…', 'Réassigner…', 'Neu belegen…', 'Rimappa…', 'Zmień przypisanie…',
                   'Переназначить…', '割り当て…'),
     'Para controles que o jogo não reconhece. "Todos os controles" usa este mapeamento também nos reconhecidos '
     '(sem vibração). Vale na próxima vez que o jogo abrir.': (
-        'For controllers the game does not recognize. "All controllers" uses this mapping for recognized ones too '
-        '(without vibration). Applies the next time the game starts.',
+        'For Controllers the Game Does Not Recognize. “All Controllers” Uses This Mapping for Recognized Ones Too (Without Vibration). Applies the Next Time the Game Starts.',
         'Para mandos que el juego no reconoce. "Todos los mandos" usa esta asignación también en los reconocidos '
         '(sin vibración). Se aplica la próxima vez que se abra el juego.',
         'Pour les manettes que le jeu ne reconnaît pas. « Toutes les manettes » utilise cette assignation aussi '
@@ -1444,14 +1440,13 @@ CONTROL_TEXT = {
         '(без вибрации). Действует со следующего запуска игры.',
         'ゲームが認識しないコントローラー用です。「すべてのコントローラー」は認識されるものにもこの割り当てを使います '
         '(振動なし)。次回のゲーム起動時から有効です。'),
-    'Remapear controle DirectInput': ('Remap DirectInput controller', 'Reasignar mando DirectInput',
+    'Remapear controle DirectInput': ('Remap DirectInput Controller', 'Reasignar mando DirectInput',
                                       'Réassigner la manette DirectInput', 'DirectInput-Controller neu belegen',
                                       'Rimappa controller DirectInput', 'Przypisz pad DirectInput',
                                       'Переназначить геймпад DirectInput', 'DirectInput コントローラーの割り当て'),
     'Clique numa caixa e aperte o botão do controle, ou mova o stick. Esc cancela, Delete limpa. O direcional do '
     'controle é sempre o direcional.': (
-        "Click a box and press the controller's button, or move the stick. Esc cancels, Delete clears. The "
-        "controller's d-pad is always the d-pad.",
+        'Click a Box and Press the Controller’s Button, or Move the Stick. Esc Cancels, Delete Clears. The Controller’s D-Pad Is Always the D-Pad.',
         'Haz clic en una casilla y pulsa el botón del mando, o mueve el stick. Esc cancela, Supr borra. La cruceta '
         'del mando es siempre la cruceta.',
         'Cliquez sur une case et appuyez sur le bouton de la manette, ou bougez le stick. Échap annule, Suppr '
@@ -1466,20 +1461,19 @@ CONTROL_TEXT = {
         'Крестовина геймпада всегда остаётся крестовиной.',
         '枠をクリックしてコントローラーのボタンを押すか、スティックを動かします。Escで取り消し、Deleteで消去。'
         '方向パッドは常に方向パッドです。'),
-    'Aperte um botão…': ('Press a button…', 'Pulsa un botón…', 'Appuyez sur un bouton…', 'Taste drücken…',
+    'Aperte um botão…': ('Press a Button…', 'Pulsa un botón…', 'Appuyez sur un bouton…', 'Taste drücken…',
                          'Premi un pulsante…', 'Naciśnij przycisk…', 'Нажмите кнопку…', 'ボタンを押して…'),
-    'Mova o stick…': ('Move the stick…', 'Mueve el stick…', 'Bougez le stick…', 'Stick bewegen…',
+    'Mova o stick…': ('Move the Stick…', 'Mueve el stick…', 'Bougez le stick…', 'Stick bewegen…',
                       'Muovi lo stick…', 'Porusz gałką…', 'Сдвиньте стик…', 'スティックを動かして…'),
     'Botão {}': ('Button {}', 'Botón {}', 'Bouton {}', 'Taste {}', 'Pulsante {}', 'Przycisk {}', 'Кнопка {}',
                  'ボタン {}'),
     'Eixo {}': ('Axis {}', 'Eje {}', 'Axe {}', 'Achse {}', 'Asse {}', 'Oś {}', 'Ось {}', '軸 {}'),
     'Sticks': ('Sticks', 'Sticks', 'Sticks', 'Sticks', 'Stick', 'Gałki', 'Стики', 'スティック'),
-    'Direcional (hat)': ('D-pad (hat)', 'Cruceta (hat)', 'Croix (hat)', 'Steuerkreuz (Hat)', 'Croce (hat)',
+    'Direcional (hat)': ('D-Pad (Hat)', 'Cruceta (hat)', 'Croix (hat)', 'Steuerkreuz (Hat)', 'Croce (hat)',
                          'Krzyżak (hat)', 'Крестовина (hat)', '方向パッド (ハット)'),
     'Sensor de movimento funcionando: agitar o controle já conserta a lanterna no jogo, sem mapear nada (menos '
     'com "Todos os controles").': (
-        'Motion sensor working: shaking the controller already fixes the flashlight in the game, with nothing to '
-        'map (except with "All controllers").',
+        'Motion Sensor Working: Shaking the Controller Already Fixes the Flashlight in the Game, With Nothing to Map (Except With “All Controllers”).',
         'Sensor de movimiento funcionando: agitar el mando ya arregla la linterna en el juego, sin asignar nada '
         '(salvo con "Todos los mandos").',
         "Capteur de mouvement actif : secouer la manette répare déjà la lampe dans le jeu, sans rien assigner "
@@ -1494,33 +1488,33 @@ CONTROL_TEXT = {
         '(кроме режима «Все геймпады»).',
         'モーションセンサー動作中: コントローラーを振るだけでゲーム内の懐中電灯が直ります。割り当ては不要です '
         '(「すべてのコントローラー」以外)。'),
-    'Aperte um botão ou mexa o eixo…': ('Press a button or move the axis…', 'Pulsa un botón o mueve el eje…',
+    'Aperte um botão ou mexa o eixo…': ('Press a Button or Move the Axis…', 'Pulsa un botón o mueve el eje…',
                                         "Appuyez sur un bouton ou bougez l'axe…", 'Taste drücken oder Achse bewegen…',
                                         "Premi un pulsante o muovi l'asse…", 'Naciśnij przycisk lub porusz oś…',
                                         'Нажмите кнопку или сдвиньте ось…', 'ボタンを押すか軸を動かして…'),
-    'Aperte um botão ou gatilho…': ('Press a button or trigger…', 'Pulsa un botón o gatillo…',
+    'Aperte um botão ou gatilho…': ('Press a Button or Trigger…', 'Pulsa un botón o gatillo…',
                                     'Appuyez sur un bouton ou une gâchette…', 'Taste oder Trigger drücken…',
                                     'Premi un pulsante o grilletto…', 'Naciśnij przycisk lub spust…',
                                     'Нажмите кнопку или курок…', 'ボタンかトリガーを押して…'),
-    'Stick esquerdo, horizontal': ('Left stick, horizontal', 'Stick izquierdo, horizontal',
+    'Stick esquerdo, horizontal': ('Left Stick, Horizontal', 'Stick izquierdo, horizontal',
                                    'Stick gauche, horizontal', 'Linker Stick, horizontal',
                                    'Stick sinistro, orizzontale', 'Lewa gałka, poziomo', 'Левый стик, по горизонтали',
                                    '左スティック、横'),
-    'Stick esquerdo, vertical': ('Left stick, vertical', 'Stick izquierdo, vertical', 'Stick gauche, vertical',
+    'Stick esquerdo, vertical': ('Left Stick, Vertical', 'Stick izquierdo, vertical', 'Stick gauche, vertical',
                                  'Linker Stick, vertikal', 'Stick sinistro, verticale', 'Lewa gałka, pionowo',
                                  'Левый стик, по вертикали', '左スティック、縦'),
-    'Stick direito, horizontal': ('Right stick, horizontal', 'Stick derecho, horizontal', 'Stick droit, horizontal',
+    'Stick direito, horizontal': ('Right Stick, Horizontal', 'Stick derecho, horizontal', 'Stick droit, horizontal',
                                   'Rechter Stick, horizontal', 'Stick destro, orizzontale', 'Prawa gałka, poziomo',
                                   'Правый стик, по горизонтали', '右スティック、横'),
-    'Stick direito, vertical': ('Right stick, vertical', 'Stick derecho, vertical', 'Stick droit, vertical',
+    'Stick direito, vertical': ('Right Stick, Vertical', 'Stick derecho, vertical', 'Stick droit, vertical',
                                 'Rechter Stick, vertikal', 'Stick destro, verticale', 'Prawa gałka, pionowo',
                                 'Правый стик, по вертикали', '右スティック、縦'),
-    'Nenhum controle conectado.': ('No controller connected.', 'Ningún mando conectado.', 'Aucune manette connectée.',
+    'Nenhum controle conectado.': ('No Controller Connected.', 'Ningún mando conectado.', 'Aucune manette connectée.',
                                    'Kein Controller verbunden.', 'Nessun controller collegato.',
                                    'Brak podłączonego pada.', 'Геймпад не подключён.',
                                    'コントローラーが接続されていません。'),
     'O jogo reconhece este controle: o mapeamento só vale para ele com "Todos os controles".': (
-        'The game recognizes this controller: the mapping applies to it only with "All controllers".',
+        'The Game Recognizes This Controller: The Mapping Applies to It Only With “All Controllers”.',
         'El juego reconoce este mando: la asignación solo se aplica con "Todos los mandos".',
         'Le jeu reconnaît cette manette : l\'assignation ne s\'applique qu\'avec « Toutes les manettes ».',
         'Das Spiel erkennt diesen Controller: Die Belegung gilt nur mit „Alle Controller“.',
@@ -1528,21 +1522,20 @@ CONTROL_TEXT = {
         'Gra rozpoznaje ten pad: przypisanie działa tylko z „Wszystkie pady”.',
         'Игра распознаёт этот геймпад: раскладка действует только с «Все геймпады».',
         'このコントローラーはゲームが認識します: 割り当ては「すべてのコントローラー」の時のみ有効です。'),
-    'eixos': ('axes', 'ejes', 'axes', 'Achsen', 'assi', 'osie', 'осей', '軸'),
-    'botões': ('buttons', 'botones', 'boutons', 'Tasten', 'pulsanti', 'przyciski', 'кнопок', 'ボタン'),
-    'Apertados agora: {}': ('Pressed now: {}', 'Pulsados ahora: {}', 'Appuyés : {}', 'Gerade gedrückt: {}',
+    'eixos': ('Axes', 'ejes', 'axes', 'Achsen', 'assi', 'osie', 'осей', '軸'),
+    'botões': ('Buttons', 'botones', 'boutons', 'Tasten', 'pulsanti', 'przyciski', 'кнопок', 'ボタン'),
+    'Apertados agora: {}': ('Pressed Now: {}', 'Pulsados ahora: {}', 'Appuyés : {}', 'Gerade gedrückt: {}',
                             'Premuti ora: {}', 'Wciśnięte teraz: {}', 'Нажаты сейчас: {}', '押されているボタン: {}'),
-    'Ícones dos botões': ('Button icons', 'Iconos de los botones', 'Icônes des boutons', 'Tastensymbole',
+    'Ícones dos botões': ('Button Icons', 'Iconos de los botones', 'Icônes des boutons', 'Tastensymbole',
                           'Icone dei pulsanti', 'Ikony przycisków', 'Значки кнопок', 'ボタンアイコン'),
     'Automático': ('Automatic', 'Automático', 'Automatique', 'Automatisch', 'Automatico', 'Automatycznie',
                    'Автоматически', '自動'),
-    'Do controle conectado': ('Connected controller', 'Del mando conectado', 'De la manette connectée',
+    'Do controle conectado': ('Connected Controller', 'Del mando conectado', 'De la manette connectée',
                               'Vom verbundenen Controller', 'Del controller collegato', 'Podłączonego pada',
                               'Подключённого геймпада', '接続中のコントローラー'),
     'Automático troca entre teclado e controle conforme o que você usa. "Do controle conectado" segue o tipo '
     'do controle (letras da Nintendo, por exemplo). Vale na próxima vez que o jogo abrir.': (
-        'Automatic switches between keyboard and controller as you play. "Connected controller" follows the '
-        "controller's type (Nintendo letters, for example). Applies the next time the game starts.",
+        'Automatic Switches Between Keyboard and Controller As You Play. “Connected Controller” Follows the Controller’s Type (Nintendo Letters, for Example). Applies the Next Time the Game Starts.',
         'Automático cambia entre teclado y mando según lo que uses. "Del mando conectado" sigue el tipo de mando '
         '(letras de Nintendo, por ejemplo). Se aplica la próxima vez que se abra el juego.',
         'Automatique passe du clavier à la manette selon ce que vous utilisez. « De la manette connectée » suit '
@@ -1574,8 +1567,8 @@ KEYS = ("subtitle video game language ui_language display resolution fps upscale
 TEXT_TABLE = {
     "pt": ["Port para PC", "Vídeo", "Jogo", "Idioma", "Idioma do launcher", "Modo de tela", "Resolução",
            "Limite de FPS", "Upscaler", "Qualidade do upscaler", "VSync", "Mostrar FPS no jogo", "Motion blur",
-           "Reduzir uso de CPU ocioso", "Gravar perfil de desempenho (cerca de 10% menos FPS)", "JOGAR", "EM EXECUÇÃO",
-           "INICIANDO...", "Pronto", "Debug", "Abrir log", "Jogo não encontrado em {}",
+           "Reduzir uso de CPU ocioso", "Gravar perfil de desempenho (cerca de 10% menos FPS)", "Jogar", "Em execução",
+           "Iniciando", "Pronto", "Debug", "Abrir log", "Jogo não encontrado em {}",
            "Executável não encontrado: rode gow3_pc/build.sh", "Sem borda", "Tela cheia", "Janela", "Desligado", "Nativo",
            "Qualidade", "Equilibrado", "Desempenho", "Ultra desempenho",
            "Para diagnóstico. Algumas opções podem travar o jogo ou causar bugs gráficos.", "Ao vivo", "Ao iniciar",
@@ -1585,32 +1578,32 @@ TEXT_TABLE = {
            "Arquivos do jogo",
            "Saves",
            "Cache de shaders",
-           "Procurar",
+           "Procurar…",
            "Padrão",
            "A atualização é procurada ao lado da pasta do jogo, com '-patch' no nome. Mudar a pasta de saves ou de cache não move os arquivos: o jogo começa sem saves, ou recompila os shaders.",
            "Esta pasta não tem eboot.bin",
            "Compilar shaders em segundo plano", "Controles", "Sombras do PS4 Pro (maior resolução)"],
-    "en": ["PC port", "Video", "Game", "Language", "Launcher language", "Display mode", "Resolution",
-           "FPS limit", "Upscaler", "Upscaler quality", "VSync", "Show FPS in game", "Motion blur",
-           "Reduce idle CPU use", "Record a performance profile (about 10% fewer FPS)", "PLAY", "RUNNING", "STARTING...",
-           "Ready", "Debug", "Open log", "Game not found in {}", "Executable not found: run gow3_pc/build.sh", "Borderless",
-           "Fullscreen", "Windowed", "Off", "Native", "Quality", "Balanced", "Performance", "Ultra performance",
-           "For diagnostics. Some options may hang the game or cause graphics bugs.", "Live", "At start",
-           "Apply at once, with the game open, for this run only.", "Apply the next time the game opens.",
-           "Restore defaults",
+    "en": ["PC Port", "Video", "Game", "Language", "Launcher Language", "Display Mode", "Resolution",
+           "FPS Limit", "Upscaler", "Upscaler Quality", "VSync", "Show FPS in Game", "Motion Blur",
+           "Reduce Idle CPU Use", "Record Performance Profile (About 10% Fewer FPS)", "Launch Game", "Game Running", "Starting Game",
+           "Ready", "Diagnostics", "Open Log", "Game Not Found in {}", "Executable Not Found: Run gow3_pc/build.sh", "Borderless",
+           "Fullscreen", "Windowed", "Off", "Native", "Quality", "Balanced", "Performance", "Ultra Performance",
+           "For Diagnostics. Some Options May Hang the Game or Cause Graphics Bugs.", "Live", "At Start",
+           "Apply at Once, With the Game Open, for This Run Only.", "Apply the Next Time the Game Opens.",
+           "Restore Defaults",
            "Folders",
-           "Game files",
+           "Game Files",
            "Saves",
-           "Shader cache",
-           "Browse",
+           "Shader Cache",
+           "Browse…",
            "Default",
-           "The update is looked for beside the game folder, with '-patch' in its name. Changing the saves or cache folder does not move the files: the game starts with no saves, or compiles its shaders again.",
-           "This folder has no eboot.bin",
-           "Compile shaders in the background", "Controls", "PS4 Pro shadows (higher resolution)"],
+           "The Update Is Looked for Beside the Game Folder, With ‘-patch’ in Its Name. Changing the Saves or Cache Folder Does Not Move Files: The Game Starts With No Saves or Recompiles Shaders.",
+           "This Folder Has No eboot.bin.",
+           "Compile Shaders in the Background", "Controls", "PS4 Pro Shadows (Higher Resolution)"],
     "es": ["Port para PC", "Vídeo", "Juego", "Idioma", "Idioma del launcher", "Modo de pantalla",
            "Resolución", "Límite de FPS", "Upscaler", "Calidad del upscaler", "VSync", "Mostrar FPS en el juego",
            "Desenfoque de movimiento", "Reducir el uso de CPU inactiva",
-           "Grabar perfil de rendimiento (cerca de 10% menos FPS)", "JUGAR", "EN EJECUCIÓN", "INICIANDO...", "Listo", "Debug",
+           "Grabar perfil de rendimiento (cerca de 10% menos FPS)", "Jugar", "En ejecución", "Iniciando", "Listo", "Debug",
            "Abrir registro", "Juego no encontrado en {}", "Ejecutable no encontrado: ejecuta gow3_pc/build.sh", "Sin bordes",
            "Pantalla completa", "Ventana", "Desactivado", "Nativo", "Calidad", "Equilibrado", "Rendimiento",
            "Ultra rendimiento", "Para diagnóstico. Algunas opciones pueden bloquear el juego o causar errores gráficos.",
@@ -1620,15 +1613,15 @@ TEXT_TABLE = {
            "Archivos del juego",
            "Partidas guardadas",
            "Caché de shaders",
-           "Examinar",
+           "Examinar…",
            "Predeterminada",
            "La actualización se busca junto a la carpeta del juego, con '-patch' en el nombre. Cambiar la carpeta de partidas o de caché no mueve los archivos: el juego empieza sin partidas o vuelve a compilar los shaders.",
            "Esta carpeta no tiene eboot.bin",
            "Compilar shaders en segundo plano", "Controles", "Sombras de PS4 Pro (mayor resolución)"],
     "fr": ["Portage PC", "Vidéo", "Jeu", "Langue", "Langue du launcher", "Mode d'affichage", "Résolution",
            "Limite d'IPS", "Upscaler", "Qualité de l'upscaler", "VSync", "Afficher les IPS en jeu", "Flou de mouvement",
-           "Réduire l'usage du CPU au repos", "Enregistrer un profil de performance (environ 10 % d'IPS en moins)", "JOUER",
-           "EN COURS", "DÉMARRAGE...", "Prêt", "Debug", "Ouvrir le journal", "Jeu introuvable dans {}",
+           "Réduire l'usage du CPU au repos", "Enregistrer un profil de performance (environ 10 % d'IPS en moins)", "Jouer",
+           "En cours", "Démarrage", "Prêt", "Debug", "Ouvrir le journal", "Jeu introuvable dans {}",
            "Exécutable introuvable : lancez gow3_pc/build.sh", "Sans bordure", "Plein écran", "Fenêtré", "Désactivé", "Natif",
            "Qualité", "Équilibré", "Performance", "Ultra performance",
            "Pour le diagnostic. Certaines options peuvent bloquer le jeu ou causer des bugs graphiques.", "En direct",
@@ -1638,15 +1631,15 @@ TEXT_TABLE = {
            "Fichiers du jeu",
            "Sauvegardes",
            "Cache des shaders",
-           "Parcourir",
+           "Parcourir…",
            "Par défaut",
            "La mise à jour est cherchée à côté du dossier du jeu, avec '-patch' dans son nom. Changer le dossier des sauvegardes ou du cache ne déplace pas les fichiers : le jeu démarre sans sauvegardes ou recompile ses shaders.",
            "Ce dossier ne contient pas eboot.bin",
            "Compiler les shaders en arrière-plan", "Commandes", "Ombres de la PS4 Pro (meilleure résolution)"],
     "de": ["PC-Port", "Video", "Spiel", "Sprache", "Launcher-Sprache", "Anzeigemodus", "Auflösung", "FPS-Limit",
            "Upscaler", "Upscaler-Qualität", "VSync", "FPS im Spiel anzeigen", "Bewegungsunschärfe",
-           "CPU-Last im Leerlauf senken", "Leistungsprofil aufzeichnen (etwa 10 % weniger FPS)", "SPIELEN", "LÄUFT",
-           "STARTET...", "Bereit", "Debug", "Log öffnen", "Spiel nicht gefunden in {}",
+           "CPU-Last im Leerlauf senken", "Leistungsprofil aufzeichnen (etwa 10 % weniger FPS)", "Spielen", "Läuft",
+           "Startet", "Bereit", "Debug", "Log öffnen", "Spiel nicht gefunden in {}",
            "Programmdatei nicht gefunden: gow3_pc/build.sh ausführen", "Randlos", "Vollbild", "Fenster", "Aus", "Nativ",
            "Qualität", "Ausgewogen", "Leistung", "Ultra-Leistung",
            "Zur Diagnose. Manche Optionen können das Spiel einfrieren oder Grafikfehler verursachen.", "Live", "Beim Start",
@@ -1656,7 +1649,7 @@ TEXT_TABLE = {
            "Spieldateien",
            "Spielstände",
            "Shader-Cache",
-           "Durchsuchen",
+           "Durchsuchen…",
            "Standard",
            "Das Update wird neben dem Spielordner gesucht, mit '-patch' im Namen. Ein anderer Ordner für Spielstände oder Cache verschiebt die Dateien nicht: Das Spiel startet ohne Spielstände oder kompiliert die Shader neu.",
            "Dieser Ordner enthält keine eboot.bin",
@@ -1664,7 +1657,7 @@ TEXT_TABLE = {
     "it": ["Port per PC", "Video", "Gioco", "Lingua", "Lingua del launcher", "Modalità schermo",
            "Risoluzione", "Limite FPS", "Upscaler", "Qualità dell'upscaler", "VSync", "Mostra FPS in gioco",
            "Sfocatura di movimento", "Riduci l'uso della CPU inattiva",
-           "Registra profilo prestazioni (circa 10% di FPS in meno)", "GIOCA", "IN ESECUZIONE", "AVVIO...", "Pronto", "Debug",
+           "Registra profilo prestazioni (circa 10% di FPS in meno)", "Gioca", "In esecuzione", "Avvio", "Pronto", "Debug",
            "Apri log", "Gioco non trovato in {}", "Eseguibile non trovato: esegui gow3_pc/build.sh", "Senza bordi",
            "Schermo intero", "Finestra", "Disattivato", "Nativo", "Qualità", "Bilanciato", "Prestazioni", "Ultra prestazioni",
            "Per la diagnostica. Alcune opzioni possono bloccare il gioco o causare errori grafici.", "Dal vivo", "All'avvio",
@@ -1674,14 +1667,14 @@ TEXT_TABLE = {
            "File del gioco",
            "Salvataggi",
            "Cache degli shader",
-           "Sfoglia",
+           "Sfoglia…",
            "Predefinita",
            "L'aggiornamento viene cercato accanto alla cartella del gioco, con '-patch' nel nome. Cambiare la cartella dei salvataggi o della cache non sposta i file: il gioco parte senza salvataggi o ricompila gli shader.",
            "Questa cartella non contiene eboot.bin",
            "Compila gli shader in background", "Comandi", "Ombre di PS4 Pro (risoluzione più alta)"],
     "pl": ["Port na PC", "Obraz", "Gra", "Język", "Język launchera", "Tryb ekranu", "Rozdzielczość", "Limit FPS",
            "Upscaler", "Jakość upscalera", "VSync", "Pokazuj FPS w grze", "Rozmycie ruchu", "Mniejsze użycie CPU w bezczynności",
-           "Nagrywaj profil wydajności (około 10% mniej FPS)", "GRAJ", "URUCHOMIONO", "URUCHAMIANIE...", "Gotowe", "Debug",
+           "Nagrywaj profil wydajności (około 10% mniej FPS)", "Graj", "Uruchomiono", "Uruchamianie", "Gotowe", "Debug",
            "Otwórz log", "Nie znaleziono gry w {}", "Nie znaleziono pliku wykonywalnego: uruchom gow3_pc/build.sh",
            "Bez ramek", "Pełny ekran", "Okno", "Wyłączone", "Natywna", "Jakość", "Zrównoważona", "Wydajność", "Ultra wydajność",
            "Do diagnostyki. Niektóre opcje mogą zawiesić grę lub powodować błędy grafiki.", "Na żywo", "Przy starcie",
@@ -1691,15 +1684,15 @@ TEXT_TABLE = {
            "Pliki gry",
            "Zapisy",
            "Pamięć podręczna shaderów",
-           "Przeglądaj",
+           "Przeglądaj…",
            "Domyślny",
            "Aktualizacja jest szukana obok folderu gry, z '-patch' w nazwie. Zmiana folderu zapisów lub pamięci podręcznej nie przenosi plików: gra zacznie bez zapisów albo ponownie skompiluje shadery.",
            "Ten folder nie zawiera eboot.bin",
            "Kompiluj shadery w tle", "Sterowanie", "Cienie z PS4 Pro (wyższa rozdzielczość)"],
     "ru": ["Порт для ПК", "Видео", "Игра", "Язык", "Язык лаунчера", "Режим экрана", "Разрешение", "Лимит FPS",
            "Апскейлер", "Качество апскейлера", "VSync", "Показывать FPS в игре", "Размытие в движении",
-           "Снизить нагрузку на ЦП в простое", "Записывать профиль производительности (примерно на 10% меньше FPS)", "ИГРАТЬ",
-           "ЗАПУЩЕНО", "ЗАПУСК...", "Готово", "Отладка", "Открыть журнал", "Игра не найдена в {}",
+           "Снизить нагрузку на ЦП в простое", "Записывать профиль производительности (примерно на 10% меньше FPS)", "Играть",
+           "Запущено", "Запуск", "Готово", "Отладка", "Открыть журнал", "Игра не найдена в {}",
            "Исполняемый файл не найден: запустите gow3_pc/build.sh", "Без рамки", "Полный экран", "В окне", "Выключено",
            "Родное", "Качество", "Баланс", "Производительность", "Ультрапроизводительность",
            "Для диагностики. Некоторые параметры могут привести к зависанию или графическим ошибкам.", "На лету", "При запуске",
@@ -1709,14 +1702,14 @@ TEXT_TABLE = {
            "Файлы игры",
            "Сохранения",
            "Кэш шейдеров",
-           "Обзор",
+           "Обзор…",
            "По умолчанию",
            "Обновление ищется рядом с папкой игры, с '-patch' в имени. Смена папки сохранений или кэша не переносит файлы: игра начнётся без сохранений или заново скомпилирует шейдеры.",
            "В этой папке нет eboot.bin",
            "Компилировать шейдеры в фоне", "Управление", "Тени PS4 Pro (более высокое разрешение)"],
     "ja": ["PC移植版", "映像", "ゲーム", "言語", "ランチャーの言語", "表示モード", "解像度", "FPS上限", "アップスケーラー",
            "アップスケーラーの品質", "VSync", "ゲーム内にFPSを表示", "モーションブラー", "待機時のCPU使用を減らす",
-           "パフォーマンスプロファイルを記録(FPSが約10%低下)", "プレイ", "実行中", "起動中...", "準備完了", "デバッグ", "ログを開く",
+           "パフォーマンスプロファイルを記録(FPSが約10%低下)", "プレイ", "実行中", "起動中", "準備完了", "デバッグ", "ログを開く",
            "ゲームが見つかりません: {}", "実行ファイルが見つかりません: gow3_pc/build.sh を実行してください", "ボーダーレス", "フルスクリーン",
            "ウィンドウ", "オフ", "ネイティブ", "品質", "バランス", "パフォーマンス", "ウルトラパフォーマンス",
            "診断用です。一部のオプションはゲームの停止や表示の不具合を起こす場合があります。", "ライブ", "起動時",
@@ -1725,7 +1718,7 @@ TEXT_TABLE = {
            "ゲームファイル",
            "セーブデータ",
            "シェーダーキャッシュ",
-           "参照",
+           "参照…",
            "既定",
            "アップデートはゲームフォルダーの隣にある名前に「-patch」が付いたフォルダーから探します。セーブやキャッシュのフォルダーを変更してもファイルは移動しません。セーブなしで始まるか、シェーダーが再コンパイルされます。",
            "このフォルダーには eboot.bin がありません",
@@ -1738,9 +1731,9 @@ CLEAR_TABLE = {
     "pt": ["Limpar", "Mover o cache de shaders para a Lixeira? O jogo compila os shaders de novo e terá pausas curtas até terminar.",
            "Cache movido para a Lixeira.", "O cache já está vazio.", "Feche o jogo antes de limpar o cache.",
            "Não foi possível mover o cache para a Lixeira."],
-    "en": ["Clear", "Move the shader cache to the Recycle Bin? The game compiles its shaders again, with short pauses until it is done.",
-           "Cache moved to the Recycle Bin.", "The cache is already empty.", "Close the game before clearing the cache.",
-           "The cache could not be moved to the Recycle Bin."],
+    "en": ["Clear Cache", "Move the Shader Cache to the Recycle Bin? The Game Compiles Its Shaders Again, With Short Pauses Until It Is Done.",
+           "Cache Moved to the Recycle Bin.", "The Cache Is Already Empty.", "Close the Game Before Clearing the Cache.",
+           "The Cache Could Not Be Moved to the Recycle Bin."],
     "es": ["Borrar", "¿Mover la caché de shaders a la Papelera? El juego vuelve a compilar los shaders, con pausas cortas hasta terminar.",
            "Caché movida a la Papelera.", "La caché ya está vacía.", "Cierra el juego antes de borrar la caché.",
            "No se pudo mover la caché a la Papelera."],
@@ -1768,7 +1761,7 @@ for _code, _values in CLEAR_TABLE.items():
 # The ambient shadows' size (Video section; tools/probe_tlou.py AMBIENT_SHADOWS_HALF, #66).
 AMBIENT_TEXT = {
     "pt": "Sombras de contato em meia resolução (menos contorno)",
-    "en": "Contact shadows at half resolution (less outline)",
+    "en": "Contact Shadows at Half Resolution (Less Outline)",
     "es": "Sombras de contacto a media resolución (menos contorno)",
     "fr": "Ombres de contact en demi-résolution (moins de contour)",
     "de": "Kontaktschatten in halber Auflösung (weniger Umriss)",
@@ -1783,7 +1776,7 @@ for _code, _value in AMBIENT_TEXT.items():
 # the farthest of each 4x4 block (GOW3_QUARTER_DEPTH, quarter_depth_pass.cpp, #5/#66).
 DEPTH_TEXT = {
     "pt": "Alinhar sombras de contato com a borda dos objetos",
-    "en": "Align contact shadows with object edges",
+    "en": "Align Contact Shadows With Object Edges",
     "es": "Alinear sombras de contacto con el borde de los objetos",
     "fr": "Aligner les ombres de contact sur le bord des objets",
     "de": "Kontaktschatten an Objektkanten ausrichten",
@@ -1798,7 +1791,7 @@ for _code, _value in DEPTH_TEXT.items():
 # renderer_vulkan/vk_volumetric_light.h, #55).
 VOLUMETRIC_TEXT = {
     "pt": "Feixes de luz sem degraus (luz volumétrica por raios)",
-    "en": "Light beams without steps (ray-traced volumetric light)",
+    "en": "Light Beams Without Steps (Ray-Traced Volumetric Light)",
     "es": "Haces de luz sin escalones (luz volumétrica por rayos)",
     "fr": "Rayons de lumière sans paliers (lumière volumétrique par rayons)",
     "de": "Lichtstrahlen ohne Stufen (volumetrisches Licht per Strahlen)",
@@ -1813,7 +1806,7 @@ for _code, _value in VOLUMETRIC_TEXT.items():
 # game's PC SETTINGS; src/probe.c submit_fire_point_light).
 EXTRA_SHADOWS_TEXT = {
     "pt": "Sombras extras do fogo e dos lampiões",
-    "en": "Extra shadows from fire and lanterns",
+    "en": "Extra Shadows From Fire and Lanterns",
     "es": "Sombras extra del fuego y los faroles",
     "fr": "Ombres supplémentaires du feu et des lanternes",
     "de": "Zusätzliche Schatten von Feuer und Laternen",
@@ -1843,7 +1836,7 @@ for _code, _value in SHADER_PREP_TEXT.items():
 # Video memory (LOW_VRAM): the label and its three choices.
 VRAM_TEXT = {
     "pt": ("Memória de vídeo", "Automático", "2-3 GB (modo econômico)", "4 GB ou mais"),
-    "en": ("Video memory", "Automatic", "2-3 GB (saving mode)", "4 GB or more"),
+    "en": ("Video Memory", "Automatic", "2-3 GB (Saving Mode)", "4 GB or More"),
     "es": ("Memoria de vídeo", "Automático", "2-3 GB (modo de ahorro)", "4 GB o más"),
     "fr": ("Mémoire vidéo", "Automatique", "2-3 Go (mode économe)", "4 Go ou plus"),
     "de": ("Videospeicher", "Automatisch", "2-3 GB (Sparmodus)", "4 GB oder mehr"),
@@ -1858,7 +1851,7 @@ for _code, (_label, _auto, _low, _normal) in VRAM_TEXT.items():
 # its Off choice (the game's own filtering); the levels are 2x-16x in every language.
 ANISO_TEXT = {
     "pt": ("Filtragem anisotrópica", "Padrão do jogo"),
-    "en": ("Anisotropic filtering", "Off (the game's own)"),
+    "en": ("Anisotropic Filtering", "Off (Game Default)"),
     "es": ("Filtrado anisotrópico", "Desactivado (del juego)"),
     "fr": ("Filtrage anisotrope", "Désactivé (celui du jeu)"),
     "de": ("Anisotrope Filterung", "Aus (Spielstandard)"),
@@ -1875,7 +1868,7 @@ ANISO_LEVELS = ("2", "4", "8", "16")
 # the two texture choices and the 100% choice (the game's own); the other percents are numbers.
 QUALITY_TEXT = {
     "pt": ("Qualidade das texturas", "Alta (padrão do jogo)", "Baixa", "Distância de detalhe", "100% (padrão do jogo)"),
-    "en": ("Texture quality", "High (the game's own)", "Low", "Object detail distance", "100% (the game's own)"),
+    "en": ("Texture Quality", "High (Game Default)", "Low", "Object Detail Distance", "100% (Game Default)"),
     "es": ("Calidad de texturas", "Alta (del juego)", "Baja", "Distancia de detalle", "100% (del juego)"),
     "fr": ("Qualité des textures", "Élevée (celle du jeu)", "Basse", "Distance des détails", "100 % (celle du jeu)"),
     "de": ("Texturqualität", "Hoch (Spielstandard)", "Niedrig", "Detaildistanz", "100 % (Spielstandard)"),
@@ -1907,13 +1900,13 @@ VSYNC_TEXT = {
            "Ligado (FIFO): uma fila, sem tearing; abaixo da taxa do monitor os quadros alternam entre 1 e 2 atualizações (engasgos). "
            "Adaptativo (FIFO Relaxed): como Ligado, mas um quadro atrasado aparece na hora com um corte em vez de esperar mais uma atualização. "
            "Mais recente (FIFO Latest Ready): como Ligado, mostrando sempre o quadro pronto mais novo."),
-    "en": (("Off (Immediate)", "No tearing (Mailbox)", "On (FIFO)", "Adaptive (FIFO Relaxed)",
+    "en": (("Off (Immediate)", "No Tearing (Mailbox)", "On (FIFO)", "Adaptive (FIFO Relaxed)",
             "Newest (FIFO Latest Ready)"),
-           "How each frame reaches the screen. Off (Immediate): at once, with tearing, the least delay. "
-           "No tearing (Mailbox): the newest frame at each monitor refresh, no tearing and no waiting for the monitor. "
-           "On (FIFO): a queue, no tearing; below the monitor's rate frames alternate between 1 and 2 refreshes (stutter). "
-           "Adaptive (FIFO Relaxed): like On, but a late frame is shown at once with a tear instead of waiting one more refresh. "
-           "Newest (FIFO Latest Ready): like On, always showing the newest finished frame."),
+           "How Each Frame Reaches the Screen. Off (Immediate): At Once, With Tearing, the Least Delay. "
+           "No Tearing (Mailbox): The Newest Frame at Each Monitor Refresh, No Tearing and No Waiting for the Monitor. "
+           "On (FIFO): A Queue, No Tearing; Below the Monitor’s Rate Frames Alternate Between 1 and 2 Refreshes (Stutter). "
+           "Adaptive (FIFO Relaxed): Like On, but a Late Frame Is Shown at Once With a Tear Instead of Waiting One More Refresh. "
+           "Newest (FIFO Latest Ready): Like On, Always Showing the Newest Finished Frame."),
     "es": (("Desactivado (Immediate)", "Sin cortes (Mailbox)", "Activado (FIFO)", "Adaptativo (FIFO Relaxed)",
             "Más reciente (FIFO Latest Ready)"),
            "Cómo llega cada fotograma a la pantalla. Desactivado (Immediate): al instante, con cortes en la imagen (tearing), el menor retraso. "
@@ -1975,9 +1968,9 @@ POST_TEXT = {
     "pt": ("Efeitos de pós-processamento...", "Marque os efeitos que o jogo deve desenhar. Também dá para mudar durante o jogo em Opções > CONFIGURAÇÕES DE PC, sem reiniciar.",
            ("Desfoque de movimento", "Profundidade de campo", "Bloom (brilho em volta das luzes)", "Reflexo de lente do sol",
             "Feixes de luz (raios de sol na tela)", "Vinheta (bordas escuras)", "Granulação de filme", "Correção de cor (LUT)")),
-    "en": ("Post-processing effects...", "Tick the effects the game should draw. They can also be changed in game in Options > PC SETTINGS, without restarting.",
-           ("Motion blur", "Depth of field", "Bloom (glow around lights)", "Sun lens flare",
-            "Light shafts (screen-space sun rays)", "Vignette (dark edges)", "Film grain", "Color grading (LUT)")),
+    "en": ("Post-Processing Effects…", "Select the Effects the Game Should Draw. They Can Also Be Changed in Game in Options > PC Settings, Without Restarting.",
+           ("Motion Blur", "Depth of Field", "Bloom (Glow Around Lights)", "Sun Lens Flare",
+            "Light Shafts (Screen-Space Sun Rays)", "Vignette (Dark Edges)", "Film Grain", "Color Grading (LUT)")),
     "es": ("Efectos de posprocesado...", "Marca los efectos que el juego debe dibujar. También se pueden cambiar durante el juego en Opciones > AJUSTES DE PC, sin reiniciar.",
            ("Desenfoque de movimiento", "Profundidad de campo", "Bloom (resplandor de las luces)", "Destello de lente del sol",
             "Rayos de luz (rayos de sol en pantalla)", "Viñeta (bordes oscuros)", "Grano de película", "Corrección de color (LUT)")),
@@ -2011,7 +2004,7 @@ for _code, (_button, _note, _names) in POST_TEXT.items():
 LIGHT_OPTIONS = ("pro_shadows", "volumetric_rays", "extra_shadows")
 LIGHT_TEXT = {
     "pt": ("Melhorias gráficas...", "Opções de sombras e iluminação além do visual do PS4. Todas pesam um pouco mais na GPU."),
-    "en": ("Graphics enhancements...", "Shadow and lighting options beyond the PS4's look. Each costs some GPU time."),
+    "en": ("Graphics Enhancements…", "Shadow and Lighting Options Beyond the PS4’s Look. Each Costs Some GPU Time."),
     "es": ("Mejoras gráficas...", "Opciones de sombras e iluminación además del aspecto de PS4. Cada una cuesta algo de GPU."),
     "fr": ("Améliorations graphiques...", "Options d'ombres et d'éclairage au-delà du rendu PS4. Chacune coûte un peu de GPU."),
     "de": ("Grafikverbesserungen...", "Schatten- und Beleuchtungsoptionen über den PS4-Look hinaus. Jede kostet etwas GPU-Leistung."),
@@ -2228,7 +2221,7 @@ SYSTEM_LANGUAGES = {"1": "English", "2": "Français", "3": "Español (España)",
                     "19": "Türkçe", "23": "Čeština", "25": "Ελληνικά"}
 SYSTEM_LANGUAGE_TEXT = {
     "pt": ("Idioma do jogo", "O idioma em que o jogo começa; depois ele pode ser trocado no menu do jogo. Coreano e chinês só aparecem no menu com eles escolhidos aqui. Dublagens além de inglês, francês, espanhol latino e português do Brasil precisam do arquivo <idioma>-sp.psarc da versão de outra região em build/ps4/main/sound1/streams/speech; sem ele essa dublagem não aparece em Diálogo."),
-    "en": ("Game language", "The language the game starts in; it can then be changed in the game's menu. Korean and Chinese appear in the menu only when chosen here. Dubs other than English, French, Latin American Spanish and Brazilian Portuguese need the <language>-sp.psarc file of another region's release in build/ps4/main/sound1/streams/speech; without it that dub is not offered under Dialogue."),
+    "en": ("Game Language", "The Language the Game Starts in; It Can Then Be Changed in the Game’s Menu. Korean and Chinese Appear in the Menu Only When Chosen Here. Dubs Other Than English, French, Latin American Spanish and Brazilian Portuguese Need the <language>-sp.psarc File of Another Region’s Release in build/ps4/main/sound1/streams/speech; Without It That Dub Is Not Offered Under Dialogue."),
     "es": ("Idioma del juego", "El idioma en que empieza el juego; después se puede cambiar en el menú del juego. El coreano y el chino solo aparecen en el menú si se eligen aquí. Los doblajes distintos de inglés, francés, español latino y portugués de Brasil necesitan el archivo <idioma>-sp.psarc de la versión de otra región en build/ps4/main/sound1/streams/speech; sin él ese doblaje no aparece en Diálogo."),
     "fr": ("Langue du jeu", "La langue dans laquelle le jeu démarre ; elle peut ensuite être changée dans le menu du jeu. Le coréen et le chinois n'apparaissent dans le menu que s'ils sont choisis ici. Les doublages autres que l'anglais, le français, l'espagnol d'Amérique latine et le portugais du Brésil demandent le fichier <langue>-sp.psarc de la version d'une autre région dans build/ps4/main/sound1/streams/speech ; sans lui ce doublage n'est pas proposé dans Dialogue."),
     "de": ("Spielsprache", "Die Sprache, in der das Spiel startet; danach lässt sie sich im Spielmenü ändern. Koreanisch und Chinesisch erscheinen im Menü nur, wenn sie hier gewählt sind. Synchronisationen außer Englisch, Französisch, lateinamerikanischem Spanisch und brasilianischem Portugiesisch brauchen die Datei <sprache>-sp.psarc der Version einer anderen Region in build/ps4/main/sound1/streams/speech; ohne sie wird diese Synchronisation unter Dialog nicht angeboten."),
@@ -2243,55 +2236,55 @@ for _code, (_label, _info) in SYSTEM_LANGUAGE_TEXT.items():
 # Updates from the GitHub releases (launcher/updater.py): {} is the version, then the size in MB.
 UPDATE_KEYS = "update_button update_available update_confirm update_downloading update_installing update_failed update_close_game".split()
 UPDATE_TABLE = {
-    "pt": ["ATUALIZAR PARA {}", "Versão {} disponível. Saves e configurações são mantidos.",
+    "pt": ["Atualizar para {}…", "Versão {} disponível. Saves e configurações são mantidos.",
            "Instalar a versão {} (download de {} MB)?\n\nSaves, configurações e o cache de shaders são mantidos. "
            "O launcher fecha, instala a atualização e abre de novo.",
-           "Baixando a atualização... {}", "Instalando a atualização...",
+           "Baixando a atualização… {}", "Instalando a atualização…",
            "Não foi possível atualizar. A versão instalada continua a mesma.\n\n{}", "Feche o jogo antes de atualizar."],
-    "en": ["UPDATE TO {}", "Version {} is available. Saves and settings are kept.",
-           "Install version {} ({} MB download)?\n\nSaves, settings and the shader cache are kept. "
-           "The launcher closes, installs the update and opens again.",
-           "Downloading the update... {}", "Installing the update...",
-           "The update could not be installed. The installed version is unchanged.\n\n{}", "Close the game before updating."],
-    "es": ["ACTUALIZAR A {}", "Versión {} disponible. Se conservan partidas y ajustes.",
+    "en": ["Update to {}…", "Version {} Is Available. Saves and Settings Are Kept.",
+           "Install Version {} ({} MB Download)?\n\nSaves, Settings and the Shader Cache Are Kept. "
+           "The Launcher Closes, Installs the Update and Opens Again.",
+           "Downloading Update… {}", "Installing Update…",
+           "The Update Could Not Be Installed. The Installed Version Is Unchanged.\n\n{}", "Close the Game Before Updating."],
+    "es": ["Actualizar a {}…", "Versión {} disponible. Se conservan partidas y ajustes.",
            "¿Instalar la versión {} (descarga de {} MB)?\n\nSe conservan las partidas, los ajustes y la caché de shaders. "
            "El launcher se cierra, instala la actualización y se abre de nuevo.",
-           "Descargando la actualización... {}", "Instalando la actualización...",
+           "Descargando la actualización… {}", "Instalando la actualización…",
            "No se pudo actualizar. La versión instalada no cambia.\n\n{}", "Cierra el juego antes de actualizar."],
-    "fr": ["METTRE À JOUR EN {}", "Version {} disponible. Sauvegardes et réglages conservés.",
+    "fr": ["Mettre à jour vers {}…", "Version {} disponible. Sauvegardes et réglages conservés.",
            "Installer la version {} (téléchargement de {} Mo) ?\n\nLes sauvegardes, les réglages et le cache des shaders "
            "sont conservés. Le launcher se ferme, installe la mise à jour et se rouvre.",
-           "Téléchargement de la mise à jour... {}", "Installation de la mise à jour...",
+           "Téléchargement de la mise à jour… {}", "Installation de la mise à jour…",
            "La mise à jour n'a pas pu être installée. La version installée reste inchangée.\n\n{}",
            "Fermez le jeu avant la mise à jour."],
-    "de": ["AUF {} AKTUALISIEREN", "Version {} ist verfügbar. Spielstände und Einstellungen bleiben erhalten.",
+    "de": ["Auf {} aktualisieren…", "Version {} ist verfügbar. Spielstände und Einstellungen bleiben erhalten.",
            "Version {} installieren ({} MB Download)?\n\nSpielstände, Einstellungen und der Shader-Cache bleiben erhalten. "
            "Der Launcher schließt sich, installiert das Update und startet neu.",
-           "Update wird heruntergeladen... {}", "Update wird installiert...",
+           "Update wird heruntergeladen… {}", "Update wird installiert…",
            "Das Update konnte nicht installiert werden. Die installierte Version bleibt unverändert.\n\n{}",
            "Schließe das Spiel vor dem Update."],
-    "it": ["AGGIORNA A {}", "Versione {} disponibile. Salvataggi e impostazioni vengono mantenuti.",
+    "it": ["Aggiorna a {}…", "Versione {} disponibile. Salvataggi e impostazioni vengono mantenuti.",
            "Installare la versione {} (download di {} MB)?\n\nSalvataggi, impostazioni e cache degli shader vengono "
            "mantenuti. Il launcher si chiude, installa l'aggiornamento e si riapre.",
-           "Download dell'aggiornamento... {}", "Installazione dell'aggiornamento...",
+           "Download dell'aggiornamento… {}", "Installazione dell'aggiornamento…",
            "Impossibile installare l'aggiornamento. La versione installata non cambia.\n\n{}",
            "Chiudi il gioco prima di aggiornare."],
-    "pl": ["AKTUALIZUJ DO {}", "Dostępna wersja {}. Zapisy i ustawienia zostaną zachowane.",
+    "pl": ["Aktualizuj do {}…", "Dostępna wersja {}. Zapisy i ustawienia zostaną zachowane.",
            "Zainstalować wersję {} (pobieranie {} MB)?\n\nZapisy, ustawienia i pamięć podręczna shaderów zostaną "
            "zachowane. Launcher zamknie się, zainstaluje aktualizację i uruchomi ponownie.",
-           "Pobieranie aktualizacji... {}", "Instalowanie aktualizacji...",
+           "Pobieranie aktualizacji… {}", "Instalowanie aktualizacji…",
            "Nie udało się zainstalować aktualizacji. Zainstalowana wersja się nie zmienia.\n\n{}",
            "Zamknij grę przed aktualizacją."],
-    "ru": ["ОБНОВИТЬ ДО {}", "Доступна версия {}. Сохранения и настройки останутся.",
+    "ru": ["Обновить до {}…", "Доступна версия {}. Сохранения и настройки останутся.",
            "Установить версию {} (загрузка {} МБ)?\n\nСохранения, настройки и кэш шейдеров останутся. "
            "Лаунчер закроется, установит обновление и откроется снова.",
-           "Загрузка обновления... {}", "Установка обновления...",
+           "Загрузка обновления… {}", "Установка обновления…",
            "Не удалось установить обновление. Установленная версия не изменилась.\n\n{}",
            "Закройте игру перед обновлением."],
-    "ja": ["{} に更新", "バージョン {} が利用可能です。セーブと設定は保持されます。",
+    "ja": ["{} に更新…", "バージョン {} が利用可能です。セーブと設定は保持されます。",
            "バージョン {} をインストールしますか?({} MB のダウンロード)\n\nセーブ、設定、シェーダーキャッシュは保持されます。"
            "ランチャーは閉じてアップデートをインストールし、再び開きます。",
-           "アップデートをダウンロード中... {}", "アップデートをインストール中...",
+           "アップデートをダウンロード中… {}", "アップデートをインストール中…",
            "アップデートをインストールできませんでした。インストール済みのバージョンは変わりません。\n\n{}",
            "アップデートの前にゲームを閉じてください。"],
 }
@@ -2303,9 +2296,7 @@ MERGED_TEXT = {
     "pt": "Os arquivos da atualização 1.11 foram mesclados nesta pasta, mas o eboot.bin ainda é o da versão 1.00, "
           "e o port só roda o executável da 1.11.\n\nCopie eboot.bin, sce_module e sce_sys da atualização por cima "
           "dos do jogo (substituindo os arquivos), ou deixe a atualização numa pasta própria ao lado do jogo ({}-patch).",
-    "en": "Update 1.11's files were merged into this folder, but its eboot.bin is still version 1.00's, and the port "
-          "only runs 1.11's executable.\n\nCopy the update's eboot.bin, sce_module and sce_sys over the game's "
-          "(replacing the files), or keep the update in its own folder next to the game ({}-patch).",
+    "en": "Update 1.11’s Files Were Merged Into This Folder, but Its eboot.bin Is Still Version 1.00’s, and the Port Only Runs 1.11’s Executable.\n\nCopy the Update’s eboot.bin, sce_module and sce_sys Over the Game’s (Replacing Files), or Keep the Update in Its Own Folder Next to the Game ({}-patch).",
     "es": "Los archivos de la actualización 1.11 se combinaron en esta carpeta, pero su eboot.bin sigue siendo el de "
           "la versión 1.00, y el port solo ejecuta el de la 1.11.\n\nCopia eboot.bin, sce_module y sce_sys de la "
           "actualización sobre los del juego (reemplazando los archivos), o deja la actualización en su propia "
@@ -2350,8 +2341,8 @@ GAME_UPDATE_KEYS = ("game_update_found", "game_update_missing")
 GAME_UPDATE_TEXT = {
     "pt": ["Jogo com atualização v1.11 achada",
            "O executável do jogo não tem a atualização v1.11, e nenhuma pasta com a atualização foi achada ao lado"],
-    "en": ["Game with update v1.11 found",
-           "The game's executable does not have update v1.11, and no folder with the update was found next to it"],
+    "en": ["Game With Update v1.11 Found.",
+           "The Game’s Executable Does Not Have Update v1.11, and No Folder With the Update Was Found Next to It."],
     "es": ["Juego con actualización v1.11 encontrado",
            "El ejecutable del juego no tiene la actualización v1.11, y no se encontró ninguna carpeta con la "
            "actualización junto a él"],
@@ -2461,8 +2452,560 @@ def game_has_update(folders):
     update = found_update(game)
     return update is not None and check_update_folder(update, game)[1] is None
 
-BG, PANEL, TEXT, MUTED, ACCENT, ACCENT_HOT = "#090909", "#141414", "#ece9e2", "#8f8f88", "#c8862a", "#e4a23f"
-DISABLED, ERROR, OK = "#2b2b2b", "#e06c5a", "#6cc070"
+THEMES = {
+    "dark": {
+        "bg": "#0c0d0c",
+        "surface": "#161816",
+        "surface_alt": "#212421",
+        "border": "#3d423d",
+        "text": "#edeae2",
+        "muted": "#a6a59b",
+        "accent": "#d49234",
+        "accent_hot": "#eab056",
+        "accent_fg": "#0c0d0c",
+        "disabled": "#272a27",
+        "disabled_fg": "#949389",
+        "danger": "#ea7665",
+        "success": "#74c978",
+        "pad_shadow": "#050605",
+        "pad_body": "#1b1d1b",
+        "pad_well": "#101210",
+        "pad_idle": "#2a2d2a",
+        "pad_label": "#b3b2a8",
+        "pad_light_bar": "#4b7bec",
+        "face_triangle": "#4fd1a5",
+        "face_circle": "#ff6b6b",
+        "face_cross": "#7fa8ff",
+        "face_square": "#e88bd7",
+        "lit_dim": "#593f19",
+    },
+    "light": {
+        "bg": "#f3f0e8",
+        "surface": "#fcfbf8",
+        "surface_alt": "#e6e1d5",
+        "border": "#8c8679",
+        "text": "#191a18",
+        "muted": "#57564e",
+        "accent": "#985708",
+        "accent_hot": "#7d4604",
+        "accent_fg": "#fcfbf8",
+        "disabled": "#ded9cc",
+        "disabled_fg": "#615f56",
+        "danger": "#b82e1f",
+        "success": "#1f6e33",
+        "pad_shadow": "#cfc9ba",
+        "pad_body": "#e6e2d8",
+        "pad_well": "#d4cfc3",
+        "pad_idle": "#f4f1ea",
+        "pad_label": "#4e4d45",
+        "pad_light_bar": "#2557d6",
+        "face_triangle": "#117a58",
+        "face_circle": "#c92a2a",
+        "face_cross": "#2356c7",
+        "face_square": "#9c278b",
+        "lit_dim": "#f0d5ab",
+    },
+}
+BG = THEMES["dark"]["bg"]
+PANEL = THEMES["dark"]["surface"]
+TEXT = THEMES["dark"]["text"]
+MUTED = THEMES["dark"]["muted"]
+ACCENT = THEMES["dark"]["accent"]
+ACCENT_HOT = THEMES["dark"]["accent_hot"]
+DISABLED = THEMES["dark"]["disabled"]
+ERROR = THEMES["dark"]["danger"]
+OK = THEMES["dark"]["success"]
+
+UI_EXTRA_TEXT = {
+    "pt": {
+        "app_title": "The Last of Us",
+        "app_edition": "Remastered",
+        "tab_video": "Vídeo",
+        "tab_game": "Jogo",
+        "tab_controls": "Controles",
+        "tab_folders": "Pastas",
+        "tab_diagnostics": "Diagnóstico",
+        "theme_toggle": "Alternar tema",
+        "theme_dark": "Modo escuro",
+        "theme_light": "Modo claro",
+        "shortcuts": "Atalhos",
+        "shortcuts_title": "Atalhos de teclado",
+        "shortcuts_note": "Navegue por qualquer aba ou janela usando apenas o teclado.",
+        "reduced_motion": "Reduzir animações",
+        "reduced_motion_info": "Desativa transições suaves de cor e movimento na interface do launcher.",
+        "appearance": "Aparência e acessibilidade",
+        "section_display": "Tela e escala",
+        "section_quality": "Qualidade de imagem e memória",
+        "section_shaders": "Shaders e desempenho",
+        "section_visuals": "Pós-processamento e iluminação",
+        "readiness": "Estado do jogo",
+        "active_profile": "Perfil ativo",
+        "game_exe_ok": "Executável encontrado",
+        "game_exe_missing": "Executável ausente",
+        "runtime_ok": "Runtime pronto",
+        "runtime_missing": "Runtime não compilado",
+        "no_art_title": "Nenhuma pasta do jogo selecionada",
+        "no_art_body": "Escolha a pasta CUSA00552 para carregar a capa e verificar o jogo.",
+        "select_game_folder": "Selecionar pasta do jogo…",
+        "close": "Fechar",
+        "cancel": "Cancelar",
+        "confirm": "Confirmar",
+        "ok": "Entendi",
+        "tip_theme": "Alterna entre os modos claro e escuro.",
+        "tip_shortcuts": "Mostra todos os atalhos de teclado disponíveis.",
+        "tip_play": "Salva as configurações atuais e inicia o jogo.",
+        "tip_update": "Baixa e instala a versão mais recente do port.",
+        "tip_open_log": "Abre o arquivo de log da última execução.",
+        "tip_reset": "Restaura as configurações padrão desta seção.",
+        "tip_clear_cache": "Move o cache de shaders para a Lixeira.",
+        "tip_browse": "Escolhe uma pasta personalizada no computador.",
+        "tip_default_folder": "Volta para a pasta padrão do launcher.",
+        "tip_remap": "Abre o assistente de mapeamento DirectInput.",
+        "tip_test_rumble": "Envia um pulso curto de vibração ao controle.",
+        "tip_info": "Mostra ou oculta a explicação desta opção.",
+        "sc_play": "Iniciar ou focar o jogo",
+        "sc_theme": "Alternar entre tema claro e escuro",
+        "sc_shortcuts": "Abrir lista de atalhos de teclado",
+        "sc_tabs": "Trocar entre as abas principais",
+        "sc_arrows": "Navegar entre abas, listas e controles",
+        "sc_activate": "Ativar botão, interruptor ou lista",
+        "sc_escape": "Fechar dica, menu ou janela modal",
+    },
+    "en": {
+        "app_title": "The Last of Us",
+        "app_edition": "Remastered",
+        "tab_video": "Video",
+        "tab_game": "Game",
+        "tab_controls": "Controls",
+        "tab_folders": "Folders",
+        "tab_diagnostics": "Diagnostics",
+        "theme_toggle": "Switch Theme",
+        "theme_dark": "Dark Mode",
+        "theme_light": "Light Mode",
+        "shortcuts": "Shortcuts",
+        "shortcuts_title": "Keyboard Shortcuts",
+        "shortcuts_note": "Navigate Every Screen, Tab, and Control Using Only the Keyboard.",
+        "reduced_motion": "Reduced Motion",
+        "reduced_motion_info": "Disables Smooth Color and Slider Transitions Across the Launcher.",
+        "appearance": "Appearance and Accessibility",
+        "section_display": "Display and Scaling",
+        "section_quality": "Image Quality and Memory",
+        "section_shaders": "Shaders and Performance",
+        "section_visuals": "Post-Processing and Lighting",
+        "readiness": "Game Readiness",
+        "active_profile": "Active Profile",
+        "game_exe_ok": "Game Files Found",
+        "game_exe_missing": "Game Files Missing",
+        "runtime_ok": "Runtime Ready",
+        "runtime_missing": "Runtime Not Built",
+        "no_art_title": "No Game Dump Selected",
+        "no_art_body": "Choose Your CUSA00552 Folder to Load Cover Art and Verify Update v1.11.",
+        "select_game_folder": "Select Game Folder…",
+        "close": "Close",
+        "cancel": "Cancel",
+        "confirm": "Confirm",
+        "ok": "Acknowledge",
+        "tip_theme": "Toggle Between Light Mode and Dark Mode.",
+        "tip_shortcuts": "Open the Complete Keyboard Shortcuts Reference.",
+        "tip_play": "Save Current Settings and Launch the Game.",
+        "tip_update": "Download and Install the Latest Port Release.",
+        "tip_open_log": "Open the Latest Boot Log File.",
+        "tip_reset": "Restore Default Values for This Section.",
+        "tip_clear_cache": "Move Compiled Shader Cache to the Recycle Bin.",
+        "tip_browse": "Choose a Custom Directory on Disk.",
+        "tip_default_folder": "Reset This Path to the Default Folder.",
+        "tip_remap": "Open the DirectInput Controller Remapping Tool.",
+        "tip_test_rumble": "Send a Short Rumble Pulse to the Connected Controller.",
+        "tip_info": "Show Detailed Explanation for This Setting.",
+        "sc_play": "Save Settings and Launch Game",
+        "sc_theme": "Toggle Light and Dark Theme",
+        "sc_shortcuts": "Open Keyboard Shortcuts Legend",
+        "sc_tabs": "Switch Main Navigation Tabs",
+        "sc_arrows": "Navigate Tabs, Options, and Sliders",
+        "sc_activate": "Activate Focused Button or Switch",
+        "sc_escape": "Dismiss Active Tooltip, Menu, or Dialog",
+    },
+    "es": {
+        "app_title": "The Last of Us",
+        "app_edition": "Remastered",
+        "tab_video": "Vídeo",
+        "tab_game": "Juego",
+        "tab_controls": "Controles",
+        "tab_folders": "Carpetas",
+        "tab_diagnostics": "Diagnóstico",
+        "theme_toggle": "Cambiar tema",
+        "theme_dark": "Modo oscuro",
+        "theme_light": "Modo claro",
+        "shortcuts": "Atajos",
+        "shortcuts_title": "Atajos de teclado",
+        "shortcuts_note": "Navega por cualquier pantalla o control usando solo el teclado.",
+        "reduced_motion": "Reducir animaciones",
+        "reduced_motion_info": "Desactiva las transiciones suaves de color y movimiento.",
+        "appearance": "Apariencia y accesibilidad",
+        "section_display": "Pantalla y escala",
+        "section_quality": "Calidad de imagen y memoria",
+        "section_shaders": "Shaders y rendimiento",
+        "section_visuals": "Posprocesado e iluminación",
+        "readiness": "Estado del juego",
+        "active_profile": "Perfil activo",
+        "game_exe_ok": "Juego encontrado",
+        "game_exe_missing": "Juego no encontrado",
+        "runtime_ok": "Runtime listo",
+        "runtime_missing": "Runtime no compilado",
+        "no_art_title": "Ninguna carpeta del juego seleccionada",
+        "no_art_body": "Elige la carpeta CUSA00552 para cargar la portada y verificar el juego.",
+        "select_game_folder": "Seleccionar carpeta del juego…",
+        "close": "Cerrar",
+        "cancel": "Cancelar",
+        "confirm": "Confirmar",
+        "ok": "Aceptar",
+        "tip_theme": "Alterna entre los modos claro y oscuro.",
+        "tip_shortcuts": "Muestra todos los atajos de teclado disponibles.",
+        "tip_play": "Guarda los ajustes actuales e inicia el juego.",
+        "tip_update": "Descarga e instala la última versión del port.",
+        "tip_open_log": "Abre el archivo de registro de arranque.",
+        "tip_reset": "Restaura los valores predeterminados de esta sección.",
+        "tip_clear_cache": "Mueve la caché de shaders a la Papelera.",
+        "tip_browse": "Elige una carpeta personalizada.",
+        "tip_default_folder": "Vuelve a la carpeta predeterminada.",
+        "tip_remap": "Abre el asistente de mapeo DirectInput.",
+        "tip_test_rumble": "Envía un pulso de vibración al mando.",
+        "tip_info": "Muestra la explicación de esta opción.",
+        "sc_play": "Guardar ajustes e iniciar el juego",
+        "sc_theme": "Alternar entre tema claro y oscuro",
+        "sc_shortcuts": "Abrir lista de atajos de teclado",
+        "sc_tabs": "Cambiar entre las pestañas principales",
+        "sc_arrows": "Navegar entre pestañas, listas y controles",
+        "sc_activate": "Activar botón o interruptor enfocado",
+        "sc_escape": "Cerrar sugerencia, menú o diálogo",
+    },
+    "fr": {
+        "app_title": "The Last of Us",
+        "app_edition": "Remastered",
+        "tab_video": "Vidéo",
+        "tab_game": "Jeu",
+        "tab_controls": "Commandes",
+        "tab_folders": "Dossiers",
+        "tab_diagnostics": "Diagnostic",
+        "theme_toggle": "Changer de thème",
+        "theme_dark": "Mode sombre",
+        "theme_light": "Mode clair",
+        "shortcuts": "Raccourcis",
+        "shortcuts_title": "Raccourcis clavier",
+        "shortcuts_note": "Naviguez dans chaque écran et contrôle uniquement au clavier.",
+        "reduced_motion": "Mouvement réduit",
+        "reduced_motion_info": "Désactive les transitions douces de couleur et de mouvement.",
+        "appearance": "Apparence et accessibilité",
+        "section_display": "Affichage et mise à l'échelle",
+        "section_quality": "Qualité d'image et mémoire",
+        "section_shaders": "Shaders et performances",
+        "section_visuals": "Post-traitement et éclairage",
+        "readiness": "État du jeu",
+        "active_profile": "Profil actif",
+        "game_exe_ok": "Jeu trouvé",
+        "game_exe_missing": "Jeu introuvable",
+        "runtime_ok": "Runtime prêt",
+        "runtime_missing": "Runtime non compilé",
+        "no_art_title": "Aucun dossier de jeu sélectionné",
+        "no_art_body": "Choisissez votre dossier CUSA00552 pour charger l'illustration et vérifier le jeu.",
+        "select_game_folder": "Sélectionner le dossier du jeu…",
+        "close": "Fermer",
+        "cancel": "Annuler",
+        "confirm": "Confirmer",
+        "ok": "Accepter",
+        "tip_theme": "Basculer entre le mode clair et le mode sombre.",
+        "tip_shortcuts": "Afficher tous les raccourcis clavier disponibles.",
+        "tip_play": "Enregistrer les réglages et lancer le jeu.",
+        "tip_update": "Télécharger et installer la dernière version.",
+        "tip_open_log": "Ouvrir le fichier journal du dernier démarrage.",
+        "tip_reset": "Rétablir les valeurs par défaut de cette section.",
+        "tip_clear_cache": "Mettre le cache des shaders à la Corbeille.",
+        "tip_browse": "Choisir un dossier personnalisé.",
+        "tip_default_folder": "Rétablir le dossier par défaut.",
+        "tip_remap": "Ouvrir l'outil de mappage DirectInput.",
+        "tip_test_rumble": "Envoyer une courte vibration à la manette.",
+        "tip_info": "Afficher l'explication détaillée de cette option.",
+        "sc_play": "Enregistrer et lancer le jeu",
+        "sc_theme": "Basculer entre thème clair et sombre",
+        "sc_shortcuts": "Ouvrir la liste des raccourcis",
+        "sc_tabs": "Changer d'onglet principal",
+        "sc_arrows": "Naviguer dans les onglets, listes et curseurs",
+        "sc_activate": "Activer le bouton ou l'interrupteur",
+        "sc_escape": "Fermer l'infobulle, le menu ou le dialogue",
+    },
+    "de": {
+        "app_title": "The Last of Us",
+        "app_edition": "Remastered",
+        "tab_video": "Video",
+        "tab_game": "Spiel",
+        "tab_controls": "Steuerung",
+        "tab_folders": "Ordner",
+        "tab_diagnostics": "Diagnose",
+        "theme_toggle": "Design wechseln",
+        "theme_dark": "Dunkelmodus",
+        "theme_light": "Hellmodus",
+        "shortcuts": "Tastenkürzel",
+        "shortcuts_title": "Tastaturkürzel",
+        "shortcuts_note": "Navigieren Sie vollständig über die Tastatur.",
+        "reduced_motion": "Bewegung reduzieren",
+        "reduced_motion_info": "Deaktiviert weiche Farb- und Bewegungsübergänge.",
+        "appearance": "Darstellung und Barrierefreiheit",
+        "section_display": "Anzeige und Skalierung",
+        "section_quality": "Bildqualität und Speicher",
+        "section_shaders": "Shader und Leistung",
+        "section_visuals": "Nachbearbeitung und Beleuchtung",
+        "readiness": "Spielstatus",
+        "active_profile": "Aktives Profil",
+        "game_exe_ok": "Spieldateien gefunden",
+        "game_exe_missing": "Spieldateien fehlen",
+        "runtime_ok": "Runtime bereit",
+        "runtime_missing": "Runtime nicht gebaut",
+        "no_art_title": "Kein Spielordner ausgewählt",
+        "no_art_body": "Wählen Sie Ihren CUSA00552-Ordner, um das Cover zu laden und das Spiel zu prüfen.",
+        "select_game_folder": "Spielordner auswählen…",
+        "close": "Schließen",
+        "cancel": "Abbrechen",
+        "confirm": "Bestätigen",
+        "ok": "Verstanden",
+        "tip_theme": "Zwischen hellem und dunklem Design wechseln.",
+        "tip_shortcuts": "Alle verfügbaren Tastaturkürzel anzeigen.",
+        "tip_play": "Aktuelle Einstellungen speichern und Spiel starten.",
+        "tip_update": "Neueste Version herunterladen und installieren.",
+        "tip_open_log": "Aktuelle Start-Logdatei öffnen.",
+        "tip_reset": "Standardwerte für diesen Bereich wiederherstellen.",
+        "tip_clear_cache": "Shader-Cache in den Papierkorb verschieben.",
+        "tip_browse": "Benutzerdefinierten Ordner auswählen.",
+        "tip_default_folder": "Auf Standardordner zurücksetzen.",
+        "tip_remap": "DirectInput-Controller-Neubelegung öffnen.",
+        "tip_test_rumble": "Kurzes Vibrationssignal an den Controller senden.",
+        "tip_info": "Detaillierte Erklärung für diese Option anzeigen.",
+        "sc_play": "Einstellungen speichern und Spiel starten",
+        "sc_theme": "Helles und dunkles Design umschalten",
+        "sc_shortcuts": "Tastaturkürzel-Übersicht öffnen",
+        "sc_tabs": "Zwischen Haupttabs wechseln",
+        "sc_arrows": "Tabs, Listen und Regler steuern",
+        "sc_activate": "Fokussiertes Element aktivieren",
+        "sc_escape": "Tooltip, Menü oder Dialog schließen",
+    },
+    "it": {
+        "app_title": "The Last of Us",
+        "app_edition": "Remastered",
+        "tab_video": "Video",
+        "tab_game": "Gioco",
+        "tab_controls": "Comandi",
+        "tab_folders": "Cartelle",
+        "tab_diagnostics": "Diagnostica",
+        "theme_toggle": "Cambia tema",
+        "theme_dark": "Modalità scura",
+        "theme_light": "Modalità chiara",
+        "shortcuts": "Scorciatoie",
+        "shortcuts_title": "Scorciatoie da tastiera",
+        "shortcuts_note": "Naviga in ogni schermata e controllo solo con la tastiera.",
+        "reduced_motion": "Movimento ridotto",
+        "reduced_motion_info": "Disattiva le transizioni fluide di colore e movimento.",
+        "appearance": "Aspetto e accessibilità",
+        "section_display": "Schermo e scala",
+        "section_quality": "Qualità immagine e memoria",
+        "section_shaders": "Shader e prestazioni",
+        "section_visuals": "Post-elaborazione e illuminazione",
+        "readiness": "Stato del gioco",
+        "active_profile": "Profilo attivo",
+        "game_exe_ok": "File di gioco trovati",
+        "game_exe_missing": "File di gioco mancanti",
+        "runtime_ok": "Runtime pronto",
+        "runtime_missing": "Runtime non compilato",
+        "no_art_title": "Nessuna cartella di gioco selezionata",
+        "no_art_body": "Scegli la cartella CUSA00552 per caricare la copertina e verificare il gioco.",
+        "select_game_folder": "Seleziona cartella del gioco…",
+        "close": "Chiudi",
+        "cancel": "Annulla",
+        "confirm": "Conferma",
+        "ok": "Capito",
+        "tip_theme": "Passa tra modalità chiara e scura.",
+        "tip_shortcuts": "Apri l'elenco delle scorciatoie da tastiera.",
+        "tip_play": "Salva le impostazioni e avvia il gioco.",
+        "tip_update": "Scarica e installa l'ultima versione.",
+        "tip_open_log": "Apri il file di log dell'ultimo avvio.",
+        "tip_reset": "Ripristina i valori predefiniti di questa sezione.",
+        "tip_clear_cache": "Sposta la cache degli shader nel Cestino.",
+        "tip_browse": "Scegli una cartella personalizzata.",
+        "tip_default_folder": "Torna alla cartella predefinita.",
+        "tip_remap": "Apri la rimappatura del controller DirectInput.",
+        "tip_test_rumble": "Invia una breve vibrazione al controller.",
+        "tip_info": "Mostra la spiegazione dettagliata di questa opzione.",
+        "sc_play": "Salva impostazioni e avvia il gioco",
+        "sc_theme": "Cambia tema chiaro e scuro",
+        "sc_shortcuts": "Apri legenda scorciatoie",
+        "sc_tabs": "Cambia scheda principale",
+        "sc_arrows": "Naviga tra schede, elenchi e cursori",
+        "sc_activate": "Attiva pulsante o interruttore",
+        "sc_escape": "Chiudi suggerimento, menu o finestra",
+    },
+    "pl": {
+        "app_title": "The Last of Us",
+        "app_edition": "Remastered",
+        "tab_video": "Obraz",
+        "tab_game": "Gra",
+        "tab_controls": "Sterowanie",
+        "tab_folders": "Foldery",
+        "tab_diagnostics": "Diagnostyka",
+        "theme_toggle": "Zmień motyw",
+        "theme_dark": "Tryb ciemny",
+        "theme_light": "Tryb jasny",
+        "shortcuts": "Skróty",
+        "shortcuts_title": "Skróty klawiszowe",
+        "shortcuts_note": "Nawiguj po całym programie wyłącznie za pomocą klawiatury.",
+        "reduced_motion": "Ograniczony ruch",
+        "reduced_motion_info": "Wyłącza płynne przejścia kolorów i suwaków.",
+        "appearance": "Wygląd i dostępność",
+        "section_display": "Ekran i skalowanie",
+        "section_quality": "Jakość obrazu i pamięć",
+        "section_shaders": "Shadery i wydajność",
+        "section_visuals": "Postprocessing i oświetlenie",
+        "readiness": "Gotowość gry",
+        "active_profile": "Aktywny profil",
+        "game_exe_ok": "Znaleziono pliki gry",
+        "game_exe_missing": "Brak plików gry",
+        "runtime_ok": "Środowisko gotowe",
+        "runtime_missing": "Środowisko niekompilowane",
+        "no_art_title": "Nie wybrano folderu gry",
+        "no_art_body": "Wybierz folder CUSA00552, aby wczytać okładkę i sprawdzić aktualizację.",
+        "select_game_folder": "Wybierz folder gry…",
+        "close": "Zamknij",
+        "cancel": "Anuluj",
+        "confirm": "Potwierdź",
+        "ok": "Rozumiem",
+        "tip_theme": "Przełącz między trybem jasnym i ciemnym.",
+        "tip_shortcuts": "Otwórz listę wszystkich skrótów klawiszowych.",
+        "tip_play": "Zapisz ustawienia i uruchom grę.",
+        "tip_update": "Pobierz i zainstaluj najnowszą wersję.",
+        "tip_open_log": "Otwórz plik dziennika uruchomienia.",
+        "tip_reset": "Przywróć domyślne wartości dla tej sekcji.",
+        "tip_clear_cache": "Przenieś pamięć podręczną shaderów do Kosza.",
+        "tip_browse": "Wybierz własny folder.",
+        "tip_default_folder": "Przywróć domyślny folder.",
+        "tip_remap": "Otwórz narzędzie mapowania DirectInput.",
+        "tip_test_rumble": "Wyślij krótki impuls wibracji do kontrolera.",
+        "tip_info": "Pokaż szczegółowy opis tej opcji.",
+        "sc_play": "Zapisz ustawienia i uruchom grę",
+        "sc_theme": "Przełącz motyw jasny i ciemny",
+        "sc_shortcuts": "Otwórz listę skrótów klawiszowych",
+        "sc_tabs": "Przełącz główne karty",
+        "sc_arrows": "Nawiguj po kartach, listach i suwakach",
+        "sc_activate": "Aktywuj zaznaczony przycisk lub przełącznik",
+        "sc_escape": "Zamknij podpowiedź, menu lub okno",
+    },
+    "ru": {
+        "app_title": "The Last of Us",
+        "app_edition": "Remastered",
+        "tab_video": "Видео",
+        "tab_game": "Игра",
+        "tab_controls": "Управление",
+        "tab_folders": "Папки",
+        "tab_diagnostics": "Диагностика",
+        "theme_toggle": "Сменить тему",
+        "theme_dark": "Тёмная тема",
+        "theme_light": "Светлая тема",
+        "shortcuts": "Клавиши",
+        "shortcuts_title": "Сочетания клавиш",
+        "shortcuts_note": "Управляйте всеми экранами и настройками с клавиатуры.",
+        "reduced_motion": "Уменьшение анимации",
+        "reduced_motion_info": "Отключает плавные переходы цветов и переключателей.",
+        "appearance": "Оформление и доступность",
+        "section_display": "Экран и масштабирование",
+        "section_quality": "Качество и память",
+        "section_shaders": "Шейдеры и производительность",
+        "section_visuals": "Постобработка и освещение",
+        "readiness": "Готовность игры",
+        "active_profile": "Активный профиль",
+        "game_exe_ok": "Файлы игры найдены",
+        "game_exe_missing": "Файлы игры не найдены",
+        "runtime_ok": "Среда готова",
+        "runtime_missing": "Среда не собрана",
+        "no_art_title": "Папка с игрой не выбрана",
+        "no_art_body": "Выберите папку CUSA00552, чтобы загрузить обложку и проверить обновление.",
+        "select_game_folder": "Выбрать папку игры…",
+        "close": "Закрыть",
+        "cancel": "Отмена",
+        "confirm": "Подтвердить",
+        "ok": "Понятно",
+        "tip_theme": "Переключить светлую и тёмную тему.",
+        "tip_shortcuts": "Открыть список всех сочетаний клавиш.",
+        "tip_play": "Сохранить настройки и запустить игру.",
+        "tip_update": "Скачать и установить новую версию порта.",
+        "tip_open_log": "Открыть журнал последнего запуска.",
+        "tip_reset": "Восстановить значения по умолчанию для раздела.",
+        "tip_clear_cache": "Переместить кэш шейдеров в Корзину.",
+        "tip_browse": "Выбрать другую папку на диске.",
+        "tip_default_folder": "Вернуть папку по умолчанию.",
+        "tip_remap": "Открыть настройку кнопок DirectInput.",
+        "tip_test_rumble": "Отправить короткий сигнал вибрации на геймпад.",
+        "tip_info": "Показать подробное описание этого параметра.",
+        "sc_play": "Сохранить настройки и запустить игру",
+        "sc_theme": "Переключить светлую и тёмную тему",
+        "sc_shortcuts": "Открыть справку по сочетаниям клавиш",
+        "sc_tabs": "Переключить основные вкладки",
+        "sc_arrows": "Навигация по вкладкам, спискам и ползункам",
+        "sc_activate": "Активировать выбранный элемент",
+        "sc_escape": "Закрыть подсказку, меню или окно",
+    },
+    "ja": {
+        "app_title": "The Last of Us",
+        "app_edition": "Remastered",
+        "tab_video": "映像",
+        "tab_game": "ゲーム",
+        "tab_controls": "操作",
+        "tab_folders": "フォルダー",
+        "tab_diagnostics": "診断",
+        "theme_toggle": "テーマ切替",
+        "theme_dark": "ダークモード",
+        "theme_light": "ライトモード",
+        "shortcuts": "ショートカット",
+        "shortcuts_title": "キーボードショートカット",
+        "shortcuts_note": "キーボードだけで全画面と設定を操作できます。",
+        "reduced_motion": "モーションを軽減",
+        "reduced_motion_info": "ランチャー内の色やスイッチの滑らかなアニメーションを無効にします。",
+        "appearance": "外観とアクセシビリティ",
+        "section_display": "表示とスケーリング",
+        "section_quality": "画質とメモリ",
+        "section_shaders": "シェーダーと性能",
+        "section_visuals": "ポストプロセスと照明",
+        "readiness": "ゲーム準備状況",
+        "active_profile": "現在のプロファイル",
+        "game_exe_ok": "ゲームファイルを検出",
+        "game_exe_missing": "ゲームファイルなし",
+        "runtime_ok": "ランタイム準備完了",
+        "runtime_missing": "ランタイム未ビルド",
+        "no_art_title": "ゲームフォルダー未選択",
+        "no_art_body": "CUSA00552 フォルダーを選択するとアート表示と更新確認を行います。",
+        "select_game_folder": "ゲームフォルダーを選択…",
+        "close": "閉じる",
+        "cancel": "キャンセル",
+        "confirm": "確認",
+        "ok": "了解",
+        "tip_theme": "ライトモードとダークモードを切り替えます。",
+        "tip_shortcuts": "利用可能なキーボードショートカット一覧を開きます。",
+        "tip_play": "現在の設定を保存してゲームを起動します。",
+        "tip_update": "最新バージョンのポートをダウンロードして更新します。",
+        "tip_open_log": "最新の起動ログファイルを開きます。",
+        "tip_reset": "このセクションの設定を初期値に戻します。",
+        "tip_clear_cache": "シェーダーキャッシュをごみ箱に移動します。",
+        "tip_browse": "任意のフォルダーを選択します。",
+        "tip_default_folder": "既定のフォルダーパスに戻します。",
+        "tip_remap": "DirectInput コントローラー割り当て画面を開きます。",
+        "tip_test_rumble": "接続中のコントローラーに短い振動を送ります。",
+        "tip_info": "この設定の詳しい説明を表示します。",
+        "sc_play": "設定を保存してゲームを起動",
+        "sc_theme": "ライト/ダークテーマを切り替え",
+        "sc_shortcuts": "ショートカット一覧を表示",
+        "sc_tabs": "メインタブを切り替え",
+        "sc_arrows": "タブ・リスト・スライダーを移動",
+        "sc_activate": "フォーカス中のボタンやスイッチを実行",
+        "sc_escape": "ツールチップ・メニュー・ダイアログを閉じる",
+    },
+}
+for _code, _extra in UI_EXTRA_TEXT.items():
+    TEXTS[_code].update(_extra)
 
 
 def read_ini(path=None):
@@ -2630,6 +3173,35 @@ def read_ui_language(path=None):
     except (OSError, ValueError, AttributeError):
         return DEFAULT_LANGUAGE
     return saved if saved in TEXTS else DEFAULT_LANGUAGE
+
+
+def os_reduced_motion():
+    if sys.platform == "win32":
+        try:
+            enabled = ctypes.c_int(1)
+            if ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(enabled), 0):
+                return not bool(enabled.value)
+        except Exception:
+            pass
+    return False
+
+
+def read_theme(path=None):
+    try:
+        saved = json.loads((path or SWITCHES).read_text(encoding="utf-8")).get("theme")
+    except (OSError, ValueError, AttributeError):
+        return "dark"
+    return saved if saved in THEMES else "dark"
+
+
+def read_reduced_motion(path=None):
+    try:
+        data = json.loads((path or SWITCHES).read_text(encoding="utf-8"))
+        if "reduced_motion" in data:
+            return bool(data["reduced_motion"])
+    except (OSError, ValueError, AttributeError):
+        pass
+    return os_reduced_motion()
 
 
 def read_folders(path=None):
@@ -3191,24 +3763,1320 @@ class GameReader:
         self.ready = False
 
 
+def ui_font(size, weight="normal", mono=False):
+    """Consistent single-family font tuple across Windows and Linux."""
+    if mono:
+        family = "Consolas" if sys.platform == "win32" else "DejaVu Sans Mono"
+    else:
+        family = "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
+    return (family, size, "bold") if weight in ("bold", "semibold") else (family, size)
+
+
+def hex_to_rgb(color):
+    h = color.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def lerp_color(c1, c2, t):
+    if t <= 0.0:
+        return c1
+    if t >= 1.0:
+        return c2
+    r1, g1, b1 = hex_to_rgb(c1)
+    r2, g2, b2 = hex_to_rgb(c2)
+    return f"#{round(r1 + (r2 - r1) * t):02x}{round(g1 + (g2 - g1) * t):02x}{round(b1 + (b2 - b1) * t):02x}"
+
+
+def ease_out_cubic(t):
+    return 1.0 - (1.0 - max(0.0, min(1.0, t))) ** 3
+
+
 def rounded(canvas, x0, y0, x1, y1, r, **options):
     """A rounded rectangle (a smoothed polygon)."""
+    r = max(1, min(r, abs(x1 - x0) / 2, abs(y1 - y0) / 2))
     points = [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r, x1, y1 - r, x1, y1, x1 - r, y1, x0 + r, y1, x0, y1,
               x0, y1 - r, x0, y0 + r, x0, y0]
     return canvas.create_polygon(points, smooth=True, **options)
 
 
+def draw_icon(canvas, name, cx, cy, size, color, tag="icon"):
+    """Draw one cohesive 16x16 geometric vector icon centered at (cx, cy)."""
+    s = size / 16.0
+    w = max(1.4, size * 0.1)
+    ox, oy = cx - size / 2, cy - size / 2
+
+    def p(vx, vy):
+        return ox + vx * s, oy + vy * s
+
+    def line(*pts, **kw):
+        coords = [c for x, y in pts for c in p(x, y)]
+        return canvas.create_line(*coords, fill=color, width=w, capstyle="round", joinstyle="round", tags=tag, **kw)
+
+    def poly(*pts, fill="", outline=color):
+        coords = [c for x, y in pts for c in p(x, y)]
+        return canvas.create_polygon(*coords, fill=fill, outline=outline, width=w, joinstyle="round", tags=tag)
+
+    def oval(x0, y0, x1, y1, fill="", outline=color):
+        return canvas.create_oval(*p(x0, y0), *p(x1, y1), fill=fill, outline=outline, width=w, tags=tag)
+
+    def rect(x0, y0, x1, y1, fill="", outline=color):
+        return canvas.create_rectangle(*p(x0, y0), *p(x1, y1), fill=fill, outline=outline, width=w, tags=tag)
+
+    if name == "play":
+        poly((4.5, 2.5), (13.5, 8.0), (4.5, 13.5), fill=color, outline="")
+    elif name == "pause":
+        rect(4, 3, 6.5, 13, fill=color, outline="")
+        rect(9.5, 3, 12, 13, fill=color, outline="")
+    elif name == "update":
+        line((8, 2.5), (8, 10.5))
+        line((4.8, 7.5), (8, 10.8), (11.2, 7.5))
+        line((3, 13.2), (13, 13.2))
+    elif name == "video":
+        rect(2, 3, 14, 11)
+        line((6, 13.5), (10, 13.5))
+        line((8, 11), (8, 13.5))
+    elif name == "game":
+        line((3, 5), (13, 5))
+        line((3, 11), (13, 11))
+        oval(5, 3.5, 8, 6.5, fill=color)
+        oval(9, 9.5, 12, 12.5, fill=color)
+    elif name == "controls":
+        poly((3.5, 5.5), (12.5, 5.5), (14, 11.5), (11.5, 12.5), (9.8, 10), (6.2, 10), (4.5, 12.5), (2, 11.5))
+        line((4.5, 8), (6.5, 8))
+        line((5.5, 7), (5.5, 9))
+        oval(10.2, 7.3, 11.4, 8.5, fill=color, outline="")
+    elif name == "folders":
+        poly((2, 4), (6.5, 4), (8, 5.8), (14, 5.8), (14, 12.5), (2, 12.5))
+    elif name == "diagnostics":
+        rect(2, 3, 14, 13)
+        line((4.5, 6.5), (7, 8.5), (4.5, 10.5))
+        line((8.5, 10.5), (11.5, 10.5))
+    elif name == "log":
+        poly((3.5, 2), (10.5, 2), (13, 4.5), (13, 14), (3.5, 14))
+        line((5.5, 7), (11, 7))
+        line((5.5, 9.5), (11, 9.5))
+        line((5.5, 12), (9, 12))
+    elif name == "language":
+        oval(2.5, 2.5, 13.5, 13.5)
+        oval(5.8, 2.5, 10.2, 13.5)
+        line((2.7, 8), (13.3, 8))
+    elif name == "theme_light":
+        oval(5.2, 5.2, 10.8, 10.8)
+        for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0), (-0.7, -0.7), (0.7, -0.7), (-0.7, 0.7), (0.7, 0.7)):
+            line((8 + dx * 4.4, 8 + dy * 4.4), (8 + dx * 5.8, 8 + dy * 5.8))
+    elif name == "theme_dark":
+        canvas.create_arc(*p(3.2, 2.8), *p(13.2, 12.8), start=65, extent=235, style="arc", outline=color, width=w * 1.15, tags=tag)
+        canvas.create_arc(*p(5.8, 2.2), *p(14.2, 10.6), start=125, extent=135, style="arc", outline=color, width=w * 1.15, tags=tag)
+    elif name == "keyboard":
+        rect(2, 4, 14, 12)
+        for kx in (4.5, 7, 9.5, 11.5):
+            line((kx, 6.8), (kx + 0.5, 6.8))
+        line((5, 9.8), (11, 9.8))
+    elif name == "info":
+        oval(2.5, 2.5, 13.5, 13.5)
+        line((8, 7.2), (8, 11.2))
+        oval(7.4, 4.6, 8.6, 5.8, fill=color, outline="")
+    elif name == "chevron_down":
+        line((4.2, 6.2), (8, 10), (11.8, 6.2))
+    elif name == "check":
+        line((3.5, 8.5), (6.5, 11.5), (12.5, 4.8))
+    elif name == "check_circle":
+        oval(2.2, 2.2, 13.8, 13.8)
+        line((5.2, 8.2), (7.2, 10.2), (11, 5.8))
+    elif name == "warning":
+        poly((8, 2.5), (14, 13), (2, 13))
+        line((8, 6.5), (8, 9.5))
+        oval(7.4, 10.8, 8.6, 12, fill=color, outline="")
+    elif name == "close":
+        line((4, 4), (12, 12))
+        line((12, 4), (4, 12))
+    elif name == "reset":
+        line((4, 6.5), (5.5, 3.5), (9.5, 3), (12.8, 5.8), (13, 10), (10, 13), (5.8, 12.8), (3.5, 10.2))
+        line((3, 4.2), (4, 6.8), (6.5, 6.2))
+    elif name == "effects":
+        poly((8, 2.2), (13.5, 5.5), (8, 8.8), (2.5, 5.5))
+        line((3, 8.5), (8, 11.5), (13, 8.5))
+        line((3, 11.2), (8, 14.2), (13, 11.2))
+    elif name == "light":
+        oval(5.5, 5.5, 10.5, 10.5)
+        line((8, 2), (8, 4))
+        line((8, 12), (8, 14))
+        line((2, 8), (4, 8))
+        line((12, 8), (14, 8))
+    elif name == "motion":
+        line((2.5, 5.5), (7.5, 5.5))
+        line((4, 8.2), (10, 8.2))
+        line((2.5, 10.9), (6.5, 10.9))
+        oval(10.5, 6.5, 13.5, 9.5)
+    elif name == "clear":
+        line((3.5, 4.5), (12.5, 4.5))
+        line((6.5, 3), (9.5, 3))
+        poly((4.5, 4.5), (11.5, 4.5), (11, 13), (5, 13))
+    elif name == "emblem":
+        oval(2.5, 2.5, 13.5, 13.5)
+        poly((8, 3.8), (9.4, 7), (12.8, 7.2), (10, 9.3), (11, 12.6), (8, 10.6), (5, 12.6), (6, 9.3), (3.2, 7.2), (6.6, 7))
+
+
+class HoverFocusTooltip:
+    """WCAG-aligned hover and keyboard-focus tooltip (dismissible with Esc, hoverable)."""
+
+    def __init__(self, widget, title, description="", shortcut="", theme_fn=None, manager=None):
+        self.widget = widget
+        self.title = title
+        self.description = description
+        self.shortcut = shortcut
+        self.theme_fn = theme_fn or (lambda: THEMES["dark"])
+        self.manager = manager
+        self.window = None
+        self.hide_job = None
+        self.hover_job = None
+        self.pointer_in_tip = False
+
+        widget.bind("<Enter>", self._schedule_show, add="+")
+        widget.bind("<Leave>", self._schedule_hide, add="+")
+        widget.bind("<FocusIn>", self._show_now, add="+")
+        widget.bind("<FocusOut>", self._hide_now, add="+")
+        widget.bind("<Destroy>", self._on_destroy, add="+")
+
+    def update_copy(self, title, description="", shortcut=""):
+        self.title = title
+        self.description = description
+        self.shortcut = shortcut
+
+    def _schedule_show(self, _=None):
+        self._cancel_jobs()
+        self.hover_job = self.widget.after(220, self.show)
+
+    def _show_now(self, _=None):
+        self._cancel_jobs()
+        self.show()
+
+    def _schedule_hide(self, _=None):
+        self._cancel_jobs()
+        self.hide_job = self.widget.after(140, self._hide_if_left)
+
+    def _hide_if_left(self):
+        if not self.pointer_in_tip:
+            self.hide()
+
+    def _hide_now(self, _=None):
+        self._cancel_jobs()
+        self.hide()
+
+    def _cancel_jobs(self):
+        for attr in ("hover_job", "hide_job"):
+            job = getattr(self, attr)
+            if job:
+                try:
+                    self.widget.after_cancel(job)
+                except tk.TclError:
+                    pass
+                setattr(self, attr, None)
+
+    def _on_destroy(self, event):
+        if event.widget is self.widget:
+            self.hide()
+
+    def show(self):
+        if self.window or not self.widget.winfo_exists() or not (self.title or self.description):
+            return
+        if self.manager is not None:
+            self.manager.set_active_tooltip(self)
+        t = self.theme_fn()
+        win = tk.Toplevel(self.widget)
+        win.wm_overrideredirect(True)
+        win.attributes("-topmost", True)
+        win.configure(bg=t["border"])
+        inner = tk.Frame(win, bg=t["surface"], padx=10, pady=8)
+        inner.pack(padx=1, pady=1)
+
+        header = tk.Frame(inner, bg=t["surface"])
+        header.pack(fill="x", anchor="w")
+        if self.title:
+            tk.Label(header, text=self.title, bg=t["surface"], fg=t["text"],
+                     font=ui_font(10, "bold"), justify="left").pack(side="left")
+        if self.shortcut:
+            tk.Label(header, text=self.shortcut, bg=t["surface_alt"], fg=t["accent"],
+                     font=ui_font(9, "bold"), padx=6, pady=1).pack(side="right", padx=(10, 0))
+        if self.description:
+            tk.Label(inner, text=self.description, bg=t["surface"], fg=t["muted"],
+                     font=ui_font(10), justify="left", wraplength=310).pack(anchor="w", pady=(4 if self.title else 0, 0))
+
+        win.update_idletasks()
+        tw, th = win.winfo_reqwidth(), win.winfo_reqheight()
+        sw, sh = self.widget.winfo_screenwidth(), self.widget.winfo_screenheight()
+        wx = self.widget.winfo_rootx()
+        wy = self.widget.winfo_rooty()
+        wh = self.widget.winfo_height()
+        x = max(8, min(wx, sw - tw - 8))
+        y = wy + wh + 6
+        if y + th > sh - 8:
+            y = max(8, wy - th - 6)
+        win.wm_geometry(f"+{x}+{y}")
+
+        def tip_enter(_):
+            self.pointer_in_tip = True
+            self._cancel_jobs()
+
+        def tip_leave(_):
+            self.pointer_in_tip = False
+            self._schedule_hide()
+
+        win.bind("<Enter>", tip_enter)
+        win.bind("<Leave>", tip_leave)
+        self.window = win
+
+    def hide(self):
+        self._cancel_jobs()
+        self.pointer_in_tip = False
+        if self.window:
+            try:
+                self.window.destroy()
+            except tk.TclError:
+                pass
+            self.window = None
+
+
+class VectorButton(tk.Canvas):
+    """Accessible Canvas button with 180ms color transitions, focus ring, icon, and shortcut badge."""
+
+    def __init__(self, parent, text="", command=None, theme_fn=None, reduced_fn=None, icon=None,
+                 shortcut="", variant="secondary", height=40, min_width=0, pad_x=14, align="center",
+                 tooltip_title="", tooltip_desc="", tooltip_manager=None, state="normal"):
+        self.theme_fn = theme_fn or (lambda: THEMES["dark"])
+        self.reduced_fn = reduced_fn or (lambda: False)
+        t = self.theme_fn()
+        super().__init__(parent, height=height, bg=parent.cget("bg"), highlightthickness=0, bd=0,
+                         takefocus=1 if state != "disabled" else 0, cursor="hand2" if state != "disabled" else "")
+        self._text = text
+        self._command = command
+        self._icon = icon
+        self._shortcut = shortcut
+        self._variant = variant
+        self._height = height
+        self._min_width = min_width
+        self._pad_x = pad_x
+        self._align = align
+        self._state = state
+        self._hovered = False
+        self._focused = False
+        self._pressed = False
+        self._anim_job = None
+        self._anim_t = 0.0
+        self._cur_bg = None
+        self._cur_fg = None
+        self._cur_bd = None
+
+        self._measure()
+        self._draw(instant=True)
+
+        self.bind("<Configure>", lambda _: self._draw(instant=True))
+        self.bind("<Enter>", self._on_enter)
+        self.bind("<Leave>", self._on_leave)
+        self.bind("<ButtonPress-1>", self._on_press)
+        self.bind("<ButtonRelease-1>", self._on_release)
+        self.bind("<FocusIn>", self._on_focus_in)
+        self.bind("<FocusOut>", self._on_focus_out)
+        self.bind("<KeyPress-space>", self._on_key)
+        self.bind("<KeyPress-Return>", self._on_key)
+
+        if tooltip_title or tooltip_desc:
+            self.tooltip = HoverFocusTooltip(self, tooltip_title or text, tooltip_desc, shortcut,
+                                             theme_fn=self.theme_fn, manager=tooltip_manager)
+        else:
+            self.tooltip = None
+
+    def _measure(self):
+        import tkinter.font as tkfont
+        f = tkfont.Font(font=ui_font(11 if self._variant == "primary" else 10, "bold"))
+        text_w = f.measure(self._text) if self._text else 0
+        icon_w = 22 if (self._icon and self._text) else (16 if self._icon else 0)
+        show_sc = bool(self._shortcut and self._text)
+        sc_w = (tkfont.Font(font=ui_font(9, "bold")).measure(self._shortcut) + 24) if show_sc else 0
+        w = max(self._min_width, self._pad_x * 2 + icon_w + text_w + sc_w)
+        super().configure(width=w, height=self._height)
+
+    def _target_colors(self):
+        t = self.theme_fn()
+        if self._state == "disabled":
+            return t["disabled"], t["disabled_fg"], t["border"]
+        if self._variant == "primary":
+            bg = t["accent_hot"] if (self._hovered or self._pressed) else t["accent"]
+            return bg, t["accent_fg"], bg
+        if self._variant == "danger":
+            bg = t["surface_alt"] if (self._hovered or self._pressed) else t["surface"]
+            return bg, t["danger"], t["danger"]
+        if self._variant == "ghost":
+            bg = t["surface_alt"] if (self._hovered or self._pressed) else self.master.cget("bg")
+            fg = t["accent"] if (self._hovered or self._pressed) else t["text"]
+            return bg, fg, bg
+        bg = t["border"] if self._pressed else (t["surface_alt"] if self._hovered else t["surface"])
+        bd = t["accent"] if (self._hovered or self._focused) else t["border"]
+        return bg, t["text"], bd
+
+    def _animate_to_target(self, instant=False):
+        if self._anim_job:
+            try:
+                self.after_cancel(self._anim_job)
+            except tk.TclError:
+                pass
+            self._anim_job = None
+        target_bg, target_fg, target_bd = self._target_colors()
+        if instant or self.reduced_fn() or self._cur_bg is None:
+            self._cur_bg, self._cur_fg, self._cur_bd = target_bg, target_fg, target_bd
+            self._render()
+            return
+        start_bg, start_fg, start_bd = self._cur_bg, self._cur_fg, self._cur_bd
+        steps = 10
+
+        def step(i):
+            if not self.winfo_exists():
+                return
+            k = ease_out_cubic(i / steps)
+            self._cur_bg = lerp_color(start_bg, target_bg, k)
+            self._cur_fg = lerp_color(start_fg, target_fg, k)
+            self._cur_bd = lerp_color(start_bd, target_bd, k)
+            self._render()
+            if i < steps:
+                self._anim_job = self.after(16, step, i + 1)
+            else:
+                self._anim_job = None
+
+        step(1)
+
+    def _draw(self, instant=False):
+        self._animate_to_target(instant=instant)
+
+    def _render(self):
+        if not self.winfo_exists():
+            return
+        t = self.theme_fn()
+        try:
+            super().configure(bg=self.master.cget("bg"))
+        except tk.TclError:
+            pass
+        self.delete("all")
+        w = max(self.winfo_width(), int(self.cget("width")))
+        h = max(self.winfo_height(), int(self.cget("height")))
+        if self._focused and self._state != "disabled":
+            rounded(self, 1, 1, w - 1, h - 1, 10, fill="", outline=t["accent"], width=2)
+        inset = 4
+        rounded(self, inset, inset, w - inset, h - inset, 8, fill=self._cur_bg, outline=self._cur_bd, width=1)
+
+        import tkinter.font as tkfont
+        font = ui_font(11 if self._variant == "primary" else 10, "bold")
+        text_w = tkfont.Font(font=font).measure(self._text) if self._text else 0
+        icon_size = 16
+        gap = 8 if (self._icon and self._text) else 0
+        show_sc = bool(self._shortcut and self._text)
+        sf = ui_font(9, "bold")
+        sc_pill_w = (tkfont.Font(font=sf).measure(self._shortcut) + 12) if show_sc else 0
+        sc_total_w = (sc_pill_w + 14) if show_sc else 0
+        content_w = (icon_size if self._icon else 0) + gap + text_w
+        cy = h / 2 + (1 if self._pressed and self._state != "disabled" else 0)
+
+        if self._align == "left":
+            x = inset + self._pad_x
+        else:
+            x = max(inset + 10, (w - (content_w + sc_total_w)) / 2)
+
+        if self._icon:
+            draw_icon(self, self._icon, x + icon_size / 2, cy, icon_size, self._cur_fg)
+            x += icon_size + gap
+        if self._text:
+            self.create_text(x, cy, text=self._text, anchor="w", fill=self._cur_fg, font=font)
+        if show_sc:
+            sx1 = w - inset - 10
+            sx0 = sx1 - sc_pill_w
+            if self._state == "disabled":
+                pill_bg = t["surface"]
+            elif self._variant == "primary":
+                pill_bg = t["accent_hot"]
+            else:
+                pill_bg = t["surface_alt"]
+            rounded(self, sx0, cy - 10, sx1, cy + 10, 5, fill=pill_bg, outline="")
+            self.create_text((sx0 + sx1) / 2, cy, text=self._shortcut, fill=self._cur_fg, font=sf)
+
+    def config(self, **kwargs):
+        self.configure(**kwargs)
+
+    def configure(self, **kwargs):
+        changed = False
+        if "text" in kwargs:
+            self._text = kwargs.pop("text")
+            self._measure()
+            changed = True
+        if "state" in kwargs:
+            self._state = kwargs.pop("state")
+            super().configure(takefocus=1 if self._state != "disabled" else 0,
+                              cursor="hand2" if self._state != "disabled" else "")
+            if self._state == "disabled":
+                self._hovered = self._pressed = False
+            changed = True
+        if "command" in kwargs:
+            self._command = kwargs.pop("command")
+        if kwargs:
+            super().configure(**kwargs)
+        if changed:
+            self._draw(instant=False)
+
+    def _on_enter(self, _):
+        if self._state != "disabled":
+            self._hovered = True
+            self._draw()
+
+    def _on_leave(self, _):
+        self._hovered = False
+        self._pressed = False
+        self._draw()
+
+    def _on_press(self, _):
+        if self._state != "disabled":
+            self.focus_set()
+            self._pressed = True
+            self._draw(instant=True)
+
+    def _on_release(self, event):
+        if self._state != "disabled":
+            was_pressed = self._pressed
+            self._pressed = False
+            self._draw(instant=True)
+            if was_pressed and 0 <= event.x <= self.winfo_width() and 0 <= event.y <= self.winfo_height():
+                if self._command:
+                    self._command()
+
+    def _on_focus_in(self, _):
+        self._focused = True
+        self._draw(instant=True)
+
+    def _on_focus_out(self, _):
+        self._focused = False
+        self._pressed = False
+        self._draw(instant=True)
+
+    def _on_key(self, _):
+        if self._state != "disabled" and self._command:
+            self._command()
+        return "break"
+
+
+class InfoButton(tk.Canvas):
+    """Focusable vector (i) button triggering HoverFocusTooltip on hover, focus, or Enter/Space."""
+
+    def __init__(self, parent, title, description, theme_fn, tooltip_manager=None):
+        super().__init__(parent, width=28, height=28, bg=parent.cget("bg"), highlightthickness=0, bd=0,
+                         takefocus=1, cursor="hand2")
+        self.theme_fn = theme_fn
+        self._hovered = False
+        self._focused = False
+        self.tooltip = HoverFocusTooltip(self, title, description, "", theme_fn=theme_fn, manager=tooltip_manager)
+        self._draw()
+        self.bind("<Enter>", lambda _: self._set(hovered=True))
+        self.bind("<Leave>", lambda _: self._set(hovered=False))
+        self.bind("<FocusIn>", lambda _: self._set(focused=True))
+        self.bind("<FocusOut>", lambda _: self._set(focused=False))
+        self.bind("<space>", self._toggle)
+        self.bind("<Return>", self._toggle)
+        self.bind("<Button-1>", self._toggle)
+
+    def _toggle(self, _=None):
+        self.focus_set()
+        if self.tooltip.window:
+            self.tooltip.hide()
+        else:
+            self.tooltip.show()
+        return "break"
+
+    def _set(self, hovered=None, focused=None):
+        if hovered is not None:
+            self._hovered = hovered
+        if focused is not None:
+            self._focused = focused
+        self._draw()
+
+    def _draw(self):
+        t = self.theme_fn()
+        self.delete("all")
+        if self._focused:
+            self.create_oval(2, 2, 26, 26, outline=t["accent"], width=2)
+        color = t["accent"] if (self._hovered or self._focused) else t["muted"]
+        draw_icon(self, "info", 14, 14, 15, color)
+
+
+class SwitchControl(tk.Frame):
+    """Accessible pill toggle switch with smooth 180ms slide, label, and optional info tooltip."""
+
+    def __init__(self, parent, text, variable, command=None, theme_fn=None, reduced_fn=None,
+                 info_title="", info_desc="", tooltip_manager=None, bg_key="surface"):
+        self.theme_fn = theme_fn or (lambda: THEMES["dark"])
+        self.reduced_fn = reduced_fn or (lambda: False)
+        t = self.theme_fn()
+        bg = t[bg_key]
+        super().__init__(parent, bg=bg)
+        self.variable = variable
+        self.command = command
+        self._focused = False
+        self._hovered = False
+        self._thumb_pos = 1.0 if variable.get() else 0.0
+        self._anim_job = None
+
+        self.columnconfigure(0, weight=1)
+        left = tk.Frame(self, bg=bg)
+        left.grid(row=0, column=0, sticky="ew", padx=(0, 12))
+        self.label = tk.Label(left, text=text, bg=bg, fg=t["text"], font=ui_font(11), anchor="w", justify="left",
+                              cursor="hand2")
+        self.label.pack(side="left", fill="x", expand=True)
+        if info_desc:
+            InfoButton(left, info_title or text, info_desc, theme_fn=self.theme_fn,
+                       tooltip_manager=tooltip_manager).pack(side="left", padx=(6, 0))
+
+        self.switch = tk.Canvas(self, width=50, height=28, bg=bg, highlightthickness=0, bd=0,
+                                takefocus=1, cursor="hand2")
+        self.switch.grid(row=0, column=1, sticky="e")
+        self._draw()
+
+        for w in (self, left, self.label, self.switch):
+            w.bind("<Button-1>", self._on_click)
+        self.switch.bind("<Enter>", lambda _: self._hover(True))
+        self.switch.bind("<Leave>", lambda _: self._hover(False))
+        self.switch.bind("<FocusIn>", lambda _: self._focus(True))
+        self.switch.bind("<FocusOut>", lambda _: self._focus(False))
+        self.switch.bind("<space>", self._on_key)
+        self.switch.bind("<Return>", self._on_key)
+        self.bind("<Configure>", self._wrap_label)
+        variable.trace_add("write", lambda *_: self._sync_var())
+
+    def _wrap_label(self, event):
+        avail = max(140, event.width - 104)
+        if self.label.cget("wraplength") != avail:
+            self.label.configure(wraplength=avail)
+
+    def _sync_var(self):
+        target = 1.0 if self.variable.get() else 0.0
+        if abs(self._thumb_pos - target) > 0.01:
+            self._animate_to(target)
+
+    def _hover(self, state):
+        self._hovered = state
+        self._draw()
+
+    def _focus(self, state):
+        self._focused = state
+        self._draw()
+
+    def _on_click(self, _):
+        self.switch.focus_set()
+        self.toggle()
+
+    def _on_key(self, _):
+        self.toggle()
+        return "break"
+
+    def toggle(self):
+        self.variable.set(not self.variable.get())
+        if self.command:
+            self.command()
+
+    def _animate_to(self, target):
+        if self._anim_job:
+            try:
+                self.after_cancel(self._anim_job)
+            except tk.TclError:
+                pass
+            self._anim_job = None
+        if self.reduced_fn():
+            self._thumb_pos = target
+            self._draw()
+            return
+        start = self._thumb_pos
+        steps = 10
+
+        def step(i):
+            if not self.switch.winfo_exists():
+                return
+            k = ease_out_cubic(i / steps)
+            self._thumb_pos = start + (target - start) * k
+            self._draw()
+            if i < steps:
+                self._anim_job = self.after(16, step, i + 1)
+            else:
+                self._anim_job = None
+
+        step(1)
+
+    def _draw(self):
+        if not self.switch.winfo_exists():
+            return
+        t = self.theme_fn()
+        c = self.switch
+        c.delete("all")
+        if self._focused:
+            rounded(c, 1, 1, 49, 27, 13, fill="", outline=t["accent"], width=2)
+        track_col = lerp_color(t["surface_alt"], t["accent"], self._thumb_pos)
+        bd_col = t["accent"] if (self._hovered or self._focused or self._thumb_pos > 0.5) else t["border"]
+        rounded(c, 4, 4, 46, 24, 10, fill=track_col, outline=bd_col, width=1)
+        x = 14 + self._thumb_pos * 22
+        thumb_col = t["accent_fg"] if self._thumb_pos > 0.5 else t["text"]
+        c.create_oval(x - 7, 7, x + 7, 21, fill=thumb_col, outline="")
+
+
+class SelectControl(tk.Frame):
+    """Custom themed dropdown control with Escape-dismissible Listbox popup."""
+
+    def __init__(self, parent, values, variable, command=None, theme_fn=None, width=220, bg_key="surface"):
+        self.theme_fn = theme_fn or (lambda: THEMES["dark"])
+        t = self.theme_fn()
+        super().__init__(parent, bg=t[bg_key])
+        self.values = list(values)
+        self.variable = variable
+        self.command = command
+        self._hovered = False
+        self._focused = False
+        self._popup = None
+
+        self.box = tk.Canvas(self, width=width, height=38, bg=t[bg_key], highlightthickness=0, bd=0,
+                             takefocus=1, cursor="hand2")
+        self.box.pack(fill="x", expand=True)
+        self._draw()
+
+        self.box.bind("<Configure>", lambda _: self._draw())
+        self.box.bind("<Enter>", lambda _: self._set(hovered=True))
+        self.box.bind("<Leave>", lambda _: self._set(hovered=False))
+        self.box.bind("<FocusIn>", lambda _: self._set(focused=True))
+        self.box.bind("<FocusOut>", lambda _: self._set(focused=False))
+        self.box.bind("<Button-1>", lambda _: self._toggle_popup())
+        self.box.bind("<space>", lambda _: self._toggle_popup())
+        self.box.bind("<Return>", lambda _: self._toggle_popup())
+        self.box.bind("<Down>", lambda _: self._open_popup())
+        self.box.bind("<Up>", lambda _: self._open_popup())
+        variable.trace_add("write", lambda *_: self._draw())
+
+    def _set(self, hovered=None, focused=None):
+        if hovered is not None:
+            self._hovered = hovered
+        if focused is not None:
+            self._focused = focused
+        self._draw()
+
+    def _draw(self):
+        if not self.box.winfo_exists():
+            return
+        t = self.theme_fn()
+        c = self.box
+        c.delete("all")
+        w = max(self.box.winfo_width(), int(self.box.cget("width")))
+        h = 38
+        if self._focused:
+            rounded(c, 1, 1, w - 1, h - 1, 9, fill="", outline=t["accent"], width=2)
+        bd = t["accent"] if (self._focused or self._hovered or self._popup) else t["border"]
+        fill = t["surface_alt"] if (self._hovered or self._popup) else t["surface"]
+        rounded(c, 3, 3, w - 3, h - 3, 7, fill=fill, outline=bd, width=1)
+        text = self.variable.get()
+        c.create_text(13, h / 2, text=text, anchor="w", fill=t["text"], font=ui_font(10))
+        # Mask text before chevron cleanly
+        c.create_rectangle(w - 30, 6, w - 5, h - 6, fill=fill, outline="")
+        draw_icon(c, "chevron_down", w - 18, h / 2, 14, t["accent"] if self._hovered else t["muted"])
+
+    def _toggle_popup(self):
+        if self._popup and self._popup.winfo_exists():
+            self._close_popup()
+        else:
+            self._open_popup()
+        return "break"
+
+    def _open_popup(self):
+        if self._popup and self._popup.winfo_exists():
+            return
+        t = self.theme_fn()
+        self.box.focus_set()
+        pop = tk.Toplevel(self)
+        pop.wm_overrideredirect(True)
+        pop.attributes("-topmost", True)
+        pop.configure(bg=t["accent"])
+        self._popup = pop
+        self._draw()
+
+        outer = tk.Frame(pop, bg=t["surface"])
+        outer.pack(fill="both", expand=True, padx=1, pady=1)
+
+        visible_rows = min(10, len(self.values))
+        lb = tk.Listbox(outer, height=visible_rows, bg=t["surface"], fg=t["text"],
+                        selectbackground=t["accent"], selectforeground=t["accent_fg"],
+                        activestyle="none", bd=0, highlightthickness=0, font=ui_font(10),
+                        exportselection=False)
+        for v in self.values:
+            lb.insert("end", v)
+        current = self.variable.get()
+        if current in self.values:
+            idx = self.values.index(current)
+            lb.selection_set(idx)
+            lb.activate(idx)
+            lb.see(idx)
+        lb.pack(side="left", fill="both", expand=True, padx=(4, 0), pady=4)
+
+        if len(self.values) > 10:
+            sb = tk.Canvas(outer, width=10, bg=t["surface"], highlightthickness=0)
+            sb.pack(side="right", fill="y", padx=3, pady=4)
+
+            def update_sb(first, last):
+                sb.delete("all")
+                h = max(1, sb.winfo_height())
+                y0, y1 = float(first) * h, float(last) * h
+                rounded(sb, 2, y0, 8, max(y0 + 16, y1), 3, fill=t["border"], outline="")
+
+            lb.configure(yscrollcommand=update_sb)
+
+        pop.update_idletasks()
+        pw = max(self.box.winfo_width(), 220)
+        ph = min(300, pop.winfo_reqheight())
+        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        rx = max(8, min(self.box.winfo_rootx(), sw - pw - 8))
+        ry = self.box.winfo_rooty() + self.box.winfo_height() + 4
+        if ry + ph > sh - 12:
+            ry = max(8, self.box.winfo_rooty() - ph - 4)
+        pop.wm_geometry(f"{pw}x{ph}+{rx}+{ry}")
+
+        def commit(_=None):
+            sel = lb.curselection()
+            if sel:
+                val = self.values[sel[0]]
+                self.variable.set(val)
+                if self.command:
+                    self.command()
+            self._close_popup()
+            return "break"
+
+        def cancel(_=None):
+            self._close_popup()
+            return "break"
+
+        lb.bind("<ButtonRelease-1>", commit)
+        lb.bind("<Return>", commit)
+        lb.bind("<space>", commit)
+        lb.bind("<Escape>", cancel)
+        pop.bind("<FocusOut>", lambda _: pop.after(50, self._check_focus_out))
+        lb.focus_set()
+
+    def _check_focus_out(self):
+        if self._popup and self._popup.winfo_exists():
+            focused = self.winfo_toplevel().focus_displayof()
+            if focused is None or (focused != self._popup and focused.winfo_toplevel() != self._popup):
+                self._close_popup()
+
+    def _close_popup(self):
+        if self._popup:
+            try:
+                self._popup.destroy()
+            except tk.TclError:
+                pass
+            self._popup = None
+        if self.box.winfo_exists():
+            self.box.focus_set()
+            self._draw()
+
+
+class SliderControl(tk.Frame):
+    """Accessible Canvas range slider with active fill, thumb, value readout, and arrow stepping."""
+
+    def __init__(self, parent, from_, to, step, variable, command=None, theme_fn=None, suffix="%", bg_key="surface"):
+        self.theme_fn = theme_fn or (lambda: THEMES["dark"])
+        t = self.theme_fn()
+        super().__init__(parent, bg=t[bg_key])
+        self.min_v = from_
+        self.max_v = to
+        self.step_v = step
+        self.variable = variable
+        self.command = command
+        self._hovered = False
+        self._focused = False
+
+        self.columnconfigure(0, weight=1)
+        self.canvas = tk.Canvas(self, height=34, bg=t[bg_key], highlightthickness=0, bd=0,
+                                takefocus=1, cursor="hand2")
+        self.canvas.grid(row=0, column=0, sticky="ew")
+        self.readout = tk.Label(self, text=f"{variable.get()}{suffix}", width=6, anchor="e",
+                                bg=t[bg_key], fg=t["text"], font=ui_font(10, "bold"))
+        self.readout.grid(row=0, column=1, padx=(8, 0))
+        self.suffix = suffix
+        self._draw()
+
+        self.canvas.bind("<Configure>", lambda _: self._draw())
+        self.canvas.bind("<Button-1>", self._on_drag)
+        self.canvas.bind("<B1-Motion>", self._on_drag)
+        self.canvas.bind("<Enter>", lambda _: self._set(hovered=True))
+        self.canvas.bind("<Leave>", lambda _: self._set(hovered=False))
+        self.canvas.bind("<FocusIn>", lambda _: self._set(focused=True))
+        self.canvas.bind("<FocusOut>", lambda _: self._set(focused=False))
+        self.canvas.bind("<Left>", lambda _: self._nudge(-self.step_v))
+        self.canvas.bind("<Right>", lambda _: self._nudge(self.step_v))
+        self.canvas.bind("<Down>", lambda _: self._nudge(-self.step_v))
+        self.canvas.bind("<Up>", lambda _: self._nudge(self.step_v))
+        self.canvas.bind("<Prior>", lambda _: self._nudge(self.step_v * 5))
+        self.canvas.bind("<Next>", lambda _: self._nudge(-self.step_v * 5))
+        self.canvas.bind("<Home>", lambda _: self._set_val(self.min_v))
+        self.canvas.bind("<End>", lambda _: self._set_val(self.max_v))
+        variable.trace_add("write", lambda *_: self._on_var())
+
+    def _on_var(self):
+        if self.readout.winfo_exists():
+            self.readout.configure(text=f"{self.variable.get()}{self.suffix}")
+        self._draw()
+
+    def _set(self, hovered=None, focused=None):
+        if hovered is not None:
+            self._hovered = hovered
+        if focused is not None:
+            self._focused = focused
+        self._draw()
+
+    def _set_val(self, val):
+        snapped = round((val - self.min_v) / self.step_v) * self.step_v + self.min_v
+        clamped = max(self.min_v, min(self.max_v, int(snapped)))
+        if self.variable.get() != clamped:
+            self.variable.set(clamped)
+            if self.command:
+                self.command()
+        return "break"
+
+    def _nudge(self, delta):
+        return self._set_val(self.variable.get() + delta)
+
+    def _on_drag(self, event):
+        self.canvas.focus_set()
+        w = max(60, self.canvas.winfo_width())
+        pad = 12
+        ratio = max(0.0, min(1.0, (event.x - pad) / max(1, w - pad * 2)))
+        self._set_val(self.min_v + ratio * (self.max_v - self.min_v))
+
+    def _draw(self):
+        if not self.canvas.winfo_exists():
+            return
+        t = self.theme_fn()
+        c = self.canvas
+        c.delete("all")
+        w = max(120, c.winfo_width())
+        cy = 17
+        pad = 12
+        if self._focused:
+            rounded(c, 1, 3, w - 1, 31, 8, fill="", outline=t["accent"], width=2)
+        ratio = (self.variable.get() - self.min_v) / max(1, self.max_v - self.min_v)
+        ratio = max(0.0, min(1.0, ratio))
+        tx = pad + ratio * (w - pad * 2)
+        rounded(c, pad, cy - 3, w - pad, cy + 3, 3, fill=t["surface_alt"], outline=t["border"], width=1)
+        if tx > pad + 2:
+            rounded(c, pad, cy - 3, tx, cy + 3, 3, fill=t["accent"], outline="")
+        r = 8 if (self._hovered or self._focused) else 7
+        c.create_oval(tx - r, cy - r, tx + r, cy + r, fill=t["surface"],
+                      outline=t["accent_hot"] if self._hovered else t["accent"], width=2)
+
+
+class SegmentedControl(tk.Frame):
+    """Accessible pill group with Left/Right arrow roving focus and flow wrapping."""
+
+    def __init__(self, parent, options, variable, command=None, theme_fn=None, bg_key="surface"):
+        self.theme_fn = theme_fn or (lambda: THEMES["dark"])
+        t = self.theme_fn()
+        super().__init__(parent, bg=t[bg_key])
+        self.options = list(options)   # [(value, label)]
+        self.variable = variable
+        self.command = command
+        self.bg_key = bg_key
+        self.buttons = []
+        self._row_frames = []
+        self._last_avail = 0
+        self._build_items()
+        self.bind("<Configure>", self._reflow)
+        variable.trace_add("write", lambda *_: self._refresh())
+
+    def _build_items(self):
+        t = self.theme_fn()
+        for idx, (val, label) in enumerate(self.options):
+            btn = tk.Button(self, text=label, command=lambda v=val: self._pick(v),
+                            font=ui_font(10, "bold"), bd=0, relief="flat", padx=12, pady=6,
+                            cursor="hand2", takefocus=1 if self.variable.get() == val else 0,
+                            highlightthickness=2, highlightcolor=t["accent"], highlightbackground=t["border"])
+            btn.bind("<Left>", lambda _, i=idx: self._move(i - 1))
+            btn.bind("<Right>", lambda _, i=idx: self._move(i + 1))
+            btn.bind("<Home>", lambda _: self._move(0))
+            btn.bind("<End>", lambda _: self._move(len(self.options) - 1))
+            self.buttons.append((val, btn))
+        self._layout_rows(260)
+        self._refresh()
+
+    def _reflow(self, event):
+        avail = max(160, event.width - 4)
+        if abs(avail - self._last_avail) < 4:
+            return
+        self._last_avail = avail
+        self._layout_rows(avail)
+
+    def _layout_rows(self, avail):
+        t = self.theme_fn()
+        for _, b in self.buttons:
+            b.pack_forget()
+        for rf in self._row_frames:
+            rf.destroy()
+        self._row_frames.clear()
+
+        cur_row = None
+        cur_w = 0
+        for _, b in self.buttons:
+            b.configure(wraplength=max(120, avail - 28))
+            bw = max(52, b.winfo_reqwidth()) + 6
+            if cur_row is None or (cur_w > 0 and cur_w + bw > avail):
+                cur_row = tk.Frame(self, bg=t[self.bg_key])
+                cur_row.pack(fill="x", anchor="w", pady=2)
+                self._row_frames.append(cur_row)
+                cur_w = 0
+            b.pack(in_=cur_row, side="left", padx=(0 if cur_w == 0 else 6, 0))
+            b.lift()
+            cur_w += bw
+
+    def _move(self, idx):
+        idx = idx % len(self.buttons)
+        val, btn = self.buttons[idx]
+        self._pick(val)
+        btn.focus_set()
+        return "break"
+
+    def _pick(self, val):
+        self.variable.set(val)
+        self._refresh()
+        if self.command:
+            self.command()
+
+    def _refresh(self):
+        t = self.theme_fn()
+        cur = self.variable.get()
+        for val, btn in self.buttons:
+            if not btn.winfo_exists():
+                continue
+            active = (val == cur)
+            btn.configure(
+                bg=t["accent"] if active else t["surface_alt"],
+                fg=t["accent_fg"] if active else t["text"],
+                activebackground=t["accent_hot"] if active else t["border"],
+                activeforeground=t["accent_fg"] if active else t["text"],
+                highlightbackground=t["accent"] if active else t["border"],
+                takefocus=1 if active else 0,
+            )
+
+
+class TabBar(tk.Frame):
+    """Responsive navigation tab bar with icons, active underline, Left/Right arrows, and tooltips."""
+
+    def __init__(self, parent, tabs, active_key, on_change, theme_fn, reduced_fn, tooltip_manager=None):
+        t = theme_fn()
+        super().__init__(parent, bg=t["bg"])
+        self.tabs = tabs   # [(key, label, icon, shortcut, tip_desc)]
+        self.active_key = active_key
+        self.on_change = on_change
+        self.theme_fn = theme_fn
+        self.reduced_fn = reduced_fn
+        self.tooltip_manager = tooltip_manager
+        self.items = {}
+        self._compact = False
+        self._build()
+        self.bind("<Configure>", self._on_resize)
+
+    def _on_resize(self, event):
+        compact = event.width < 600
+        if compact != self._compact:
+            self._compact = compact
+            for c in self.items.values():
+                c.destroy()
+            self.items.clear()
+            self._build()
+
+    def _build(self):
+        import tkinter.font as tkfont
+        t = self.theme_fn()
+        f = tkfont.Font(font=ui_font(10, "bold"))
+        for idx, (key, label, icon, shortcut, desc) in enumerate(self.tabs):
+            w = max(56, (28 if self._compact else 44 + f.measure(label)))
+            h = 44
+            c = tk.Canvas(self, width=w, height=h, bg=t["bg"], highlightthickness=0, bd=0,
+                          takefocus=1 if key == self.active_key else 0, cursor="hand2")
+            c.pack(side="left", padx=(0, 4), expand=self._compact, fill="x" if self._compact else "none")
+            c._hovered = False
+            c._focused = False
+            c.bind("<Button-1>", lambda _, k=key: self.select(k, focus=True))
+            c.bind("<space>", lambda _, k=key: self.select(k, focus=True))
+            c.bind("<Return>", lambda _, k=key: self.select(k, focus=True))
+            c.bind("<Left>", lambda _, i=idx: self._move(i - 1))
+            c.bind("<Right>", lambda _, i=idx: self._move(i + 1))
+            c.bind("<Home>", lambda _: self._move(0))
+            c.bind("<End>", lambda _: self._move(len(self.tabs) - 1))
+            c.bind("<Enter>", lambda _, canv=c, k=key: self._set_state(canv, k, hovered=True))
+            c.bind("<Leave>", lambda _, canv=c, k=key: self._set_state(canv, k, hovered=False))
+            c.bind("<FocusIn>", lambda _, canv=c, k=key: self._set_state(canv, k, focused=True))
+            c.bind("<FocusOut>", lambda _, canv=c, k=key: self._set_state(canv, k, focused=False))
+            c.bind("<Configure>", lambda _, canv=c, k=key: self._draw_item(canv, k))
+            HoverFocusTooltip(c, label, desc, shortcut, theme_fn=self.theme_fn, manager=self.tooltip_manager)
+            self.items[key] = c
+            self._draw_item(c, key)
+
+    def _set_state(self, c, key, hovered=None, focused=None):
+        if hovered is not None:
+            c._hovered = hovered
+        if focused is not None:
+            c._focused = focused
+        self._draw_item(c, key)
+
+    def _move(self, idx):
+        key = self.tabs[idx % len(self.tabs)][0]
+        self.select(key, focus=True)
+        return "break"
+
+    def select(self, key, focus=False):
+        if key not in self.items:
+            return
+        old = self.active_key
+        self.active_key = key
+        for k, c in self.items.items():
+            c.configure(takefocus=1 if k == key else 0)
+            self._draw_item(c, k)
+        if focus:
+            self.items[key].focus_set()
+        if old != key and self.on_change:
+            self.on_change(key)
+
+    def _draw_item(self, c, key):
+        if not c.winfo_exists():
+            return
+        t = self.theme_fn()
+        c.delete("all")
+        w = max(c.winfo_width(), int(c.cget("width")))
+        h = 44
+        active = (key == self.active_key)
+        _, label, icon, _, _ = next(item for item in self.tabs if item[0] == key)
+        if c._focused:
+            rounded(c, 2, 3, w - 2, h - 3, 7, fill="", outline=t["accent"], width=2)
+        if active or c._hovered:
+            rounded(c, 4, 5, w - 4, h - 7, 6, fill=t["surface"] if active else t["surface_alt"], outline="")
+        fg = t["accent"] if active else (t["text"] if c._hovered else t["muted"])
+        if self._compact:
+            draw_icon(c, icon, w / 2, h / 2 - 2, 16, fg)
+        else:
+            draw_icon(c, icon, 20, h / 2 - 1, 15, fg)
+            c.create_text(34, h / 2 - 1, text=label, anchor="w", fill=fg, font=ui_font(10, "bold" if active else "normal"))
+        if active:
+            c.create_rectangle(8, h - 3, w - 8, h, fill=t["accent"], outline="")
+
+
+class ScrollableFrame(tk.Frame):
+    """Smooth scrollable frame with custom Canvas scrollbar and automatic inner width syncing."""
+
+    def __init__(self, parent, theme_fn, bg_key="bg"):
+        self.theme_fn = theme_fn
+        self.bg_key = bg_key
+        t = theme_fn()
+        super().__init__(parent, bg=t[bg_key])
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(0, weight=1)
+
+        self.canvas = tk.Canvas(self, bg=t[bg_key], highlightthickness=0, bd=0)
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        self.vbar = tk.Canvas(self, width=10, bg=t[bg_key], highlightthickness=0, bd=0, cursor="hand2")
+        self.vbar.grid(row=0, column=1, sticky="ns", padx=(4, 2), pady=4)
+
+        self.body = tk.Frame(self.canvas, bg=t[bg_key])
+        self._win_id = self.canvas.create_window((0, 0), window=self.body, anchor="nw")
+        self._thumb_bounds = (0, 0)
+        self._drag_y = None
+        self._hover_bar = False
+
+        self.body.bind("<Configure>", self._sync_scrollregion)
+        self.canvas.bind("<Configure>", self._on_canvas_configure)
+        self.canvas.configure(yscrollcommand=self._on_scroll)
+        self.vbar.bind("<Configure>", lambda _: self._draw_bar(*self.canvas.yview()))
+        self.vbar.bind("<Button-1>", self._bar_press)
+        self.vbar.bind("<B1-Motion>", self._bar_drag)
+        self.vbar.bind("<ButtonRelease-1>", lambda _: setattr(self, "_drag_y", None))
+        self.vbar.bind("<Enter>", lambda _: self._bar_hover(True))
+        self.vbar.bind("<Leave>", lambda _: self._bar_hover(False))
+
+        for w in (self, self.canvas, self.body):
+            w.bind("<Enter>", self._activate_wheel, add="+")
+
+    def _activate_wheel(self, _):
+        top = self.winfo_toplevel()
+        top._active_scroll = self
+
+    def scroll_wheel(self, delta_units):
+        first, last = self.canvas.yview()
+        if first <= 0.0 and last >= 1.0:
+            return
+        self.canvas.yview_scroll(delta_units, "units")
+
+    def _sync_scrollregion(self, _=None):
+        if self.canvas.winfo_exists():
+            self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+
+    def _on_canvas_configure(self, event):
+        self.canvas.itemconfigure(self._win_id, width=event.width)
+        self._sync_scrollregion()
+
+    def _on_scroll(self, first, last):
+        self._draw_bar(float(first), float(last))
+
+    def _bar_hover(self, state):
+        self._hover_bar = state
+        self._draw_bar(*self.canvas.yview())
+
+    def _draw_bar(self, first, last):
+        if not self.vbar.winfo_exists():
+            return
+        t = self.theme_fn()
+        self.vbar.delete("all")
+        if first <= 0.0 and last >= 1.0:
+            return
+        h = max(20, self.vbar.winfo_height())
+        y0 = first * h
+        y1 = max(y0 + 24, last * h)
+        if y1 > h:
+            y0 = max(0, h - 24)
+            y1 = h
+        self._thumb_bounds = (y0, y1)
+        rounded(self.vbar, 2, 0, 8, h, 3, fill=t["surface"], outline="")
+        col = t["accent"] if self._hover_bar or self._drag_y is not None else t["border"]
+        rounded(self.vbar, 2, y0, 8, y1, 3, fill=col, outline="")
+
+    def _bar_press(self, event):
+        y0, y1 = self._thumb_bounds
+        if y0 <= event.y <= y1:
+            self._drag_y = event.y - y0
+        else:
+            h = max(1, self.vbar.winfo_height())
+            self.canvas.yview_moveto(max(0.0, min(1.0, (event.y - (y1 - y0) / 2) / h)))
+            self._drag_y = (y1 - y0) / 2
+
+    def _bar_drag(self, event):
+        if self._drag_y is None:
+            return
+        h = max(1, self.vbar.winfo_height())
+        first, last = self.canvas.yview()
+        span = max(0.01, last - first)
+        new_first = max(0.0, min(1.0 - span, (event.y - self._drag_y) / h))
+        self.canvas.yview_moveto(new_first)
+
+
+class ModalSheet(tk.Toplevel):
+    """Focus-trapped, Escape-dismissible modal window with breadcrumb header and focus restoration."""
+
+    def __init__(self, parent, breadcrumb, title, theme_fn, reduced_fn, tooltip_manager=None, width=560, height=None):
+        t = theme_fn()
+        super().__init__(parent, bg=t["bg"])
+        self.parent_win = parent
+        self.theme_fn = theme_fn
+        self.reduced_fn = reduced_fn
+        self.tooltip_manager = tooltip_manager
+        self._restore_focus = parent.focus_get()
+        self.transient(parent)
+        self.title(title)
+
+        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        w = min(width, sw - 32)
+        if height:
+            h = min(height, sh - 64)
+            self.geometry(f"{w}x{h}+{max(8, parent.winfo_rootx() + 40)}+{max(8, parent.winfo_rooty() + 30)}")
+        else:
+            self.geometry(f"{w}x{min(520, sh - 80)}+{max(8, parent.winfo_rootx() + 40)}+{max(8, parent.winfo_rooty() + 30)}")
+        self.minsize(min(340, w), 240)
+
+        header = tk.Frame(self, bg=t["surface"], padx=18, pady=14)
+        header.pack(fill="x")
+        header.columnconfigure(0, weight=1)
+        if breadcrumb:
+            tk.Label(header, text=breadcrumb, bg=t["surface"], fg=t["accent"],
+                     font=ui_font(10, "bold"), anchor="w").grid(row=0, column=0, sticky="w")
+        tk.Label(header, text=title, bg=t["surface"], fg=t["text"],
+                 font=ui_font(14, "bold"), anchor="w").grid(row=1, column=0, sticky="w", pady=(2, 0))
+        close_btn = VectorButton(header, text="", icon="close", variant="ghost", height=34, min_width=34, pad_x=8,
+                                 command=self.close, theme_fn=theme_fn, reduced_fn=reduced_fn,
+                                 tooltip_title=parent.t("close"), tooltip_desc="", shortcut="Esc",
+                                 tooltip_manager=tooltip_manager)
+        close_btn.grid(row=0, column=1, rowspan=2, sticky="e", padx=(8, 0))
+        tk.Frame(self, bg=t["border"], height=1).pack(fill="x")
+
+        self.content = tk.Frame(self, bg=t["bg"], padx=18, pady=14)
+        self.content.pack(fill="both", expand=True)
+
+        self.bind("<Escape>", lambda _: self.close())
+        self.protocol("WM_DELETE_WINDOW", self.close)
+        self.grab_set()
+        self.after_idle(close_btn.focus_set)
+
+    def close(self):
+        try:
+            self.grab_release()
+        except tk.TclError:
+            pass
+        self.destroy()
+        if self._restore_focus and self._restore_focus.winfo_exists():
+            try:
+                self._restore_focus.focus_set()
+            except tk.TclError:
+                pass
+
+
+def show_custom_dialog(parent, title, message, kind="info", confirm_label=None, cancel_label=None):
+    """Themed focus-trapped modal dialog for errors, confirmations, and notices."""
+    t = parent.current_theme
+    result = {"ok": False}
+    dlg = ModalSheet(parent, "", title, lambda: parent.current_theme, lambda: parent.reduced_motion,
+                     tooltip_manager=parent, width=480, height=250)
+    row = tk.Frame(dlg.content, bg=t["bg"])
+    row.pack(fill="both", expand=True)
+    ico = tk.Canvas(row, width=28, height=28, bg=t["bg"], highlightthickness=0)
+    ico.pack(side="left", anchor="n", padx=(0, 12), pady=2)
+    icon_name = "warning" if kind in ("error", "confirm") else "info"
+    icon_col = t["danger"] if kind == "error" else t["accent"]
+    draw_icon(ico, icon_name, 14, 14, 22, icon_col)
+
+    tk.Label(row, text=message, bg=t["bg"], fg=t["text"], font=ui_font(11), justify="left",
+             wraplength=380).pack(side="left", fill="both", expand=True, anchor="n")
+
+    actions = tk.Frame(dlg.content, bg=t["bg"])
+    actions.pack(fill="x", pady=(16, 0))
+
+    def accept():
+        result["ok"] = True
+        dlg.close()
+
+    if kind == "confirm":
+        VectorButton(actions, text=cancel_label or parent.t("cancel"), variant="secondary", height=38,
+                     command=dlg.close, theme_fn=lambda: parent.current_theme,
+                     reduced_fn=lambda: parent.reduced_motion).pack(side="right", padx=(8, 0))
+        ok_btn = VectorButton(actions, text=confirm_label or parent.t("confirm"), variant="primary", height=38,
+                              command=accept, theme_fn=lambda: parent.current_theme,
+                              reduced_fn=lambda: parent.reduced_motion)
+        ok_btn.pack(side="right")
+    else:
+        ok_btn = VectorButton(actions, text=confirm_label or parent.t("ok"), variant="primary", height=38,
+                              command=accept, theme_fn=lambda: parent.current_theme,
+                              reduced_fn=lambda: parent.reduced_motion)
+        ok_btn.pack(side="right")
+    dlg.bind("<Return>", lambda _: accept())
+    dlg.after_idle(ok_btn.focus_set)
+    parent.wait_window(dlg)
+    return result["ok"]
+
+
 class PadView:
     """The Controller tab's drawing: a controller whose buttons light up, sticks move and triggers
     fill. show() takes the combined state of the controller and the bound keys."""
-    W, H = 720, 360
-    FACE = {"triangle": "#4fd1a5", "circle": "#ff6b6b", "cross": "#7fa8ff", "square": "#e88bd7"}
-    LIT_DIM = "#4a3517"   # the accent, dimmed: lit areas that carry text or other marks
+    BASE_W, BASE_H = 720, 360
     STICK_TRAVEL = 16
 
-    def __init__(self, parent):
-        c = self.canvas = tk.Canvas(parent, width=self.W, height=self.H, bg=PANEL, highlightthickness=0,
-                                    takefocus=1)
+    def __init__(self, parent, theme_fn=None, width=720):
+        self.theme_fn = theme_fn or (lambda: THEMES["dark"])
+        t = self.theme_fn()
+        self.scale = max(0.42, min(1.0, width / self.BASE_W))
+        self.W = round(self.BASE_W * self.scale)
+        self.H = round(self.BASE_H * self.scale)
+        self.canvas = tk.Canvas(parent, width=self.W, height=self.H, bg=t["surface"], highlightthickness=0,
+                                takefocus=1)
         self.lights = {}    # name: [(item, idle options, lit options)]
         self.lit = {}
         self.offset = [0, 0]
@@ -3216,33 +5084,42 @@ class PadView:
         self.sticks, self.triggers = {}, {}
         self.build()
 
+    def _s(self, v):
+        return v * self.scale
+
     def light(self, name, item, idle, lit):
         self.canvas.itemconfigure(item, **idle)
         self.lights.setdefault(name, []).append((item, idle, lit))
 
     def build(self):
-        c, W = self.canvas, self.W
+        c, W = self.canvas, self.BASE_W
+        t = self.theme_fn()
+        s = self._s
+        face = {"triangle": t["face_triangle"], "circle": t["face_circle"],
+                "cross": t["face_cross"], "square": t["face_square"]}
+        lit_dim = t["lit_dim"]
         left = [(360, 92), (250, 88), (178, 82), (140, 98), (116, 150), (100, 240), (98, 300), (116, 340),
                 (156, 346), (186, 326), (222, 282), (268, 266), (360, 264)]
         outline = left + [(W - x, y) for x, y in reversed(left[1:-1])]
-        flat = [v for point in outline for v in point]
-        c.create_polygon([v + (6 if i % 2 == 0 else 8) for i, v in enumerate(flat)], smooth=True, splinesteps=24,
-                         fill="#050505")
-        c.create_polygon(flat, smooth=True, splinesteps=24, fill="#1c1c1c", outline="#303030", width=2)
-        small = ("Segoe UI Semibold", 8)
-        tiny = ("Segoe UI", 7)
+        flat = [s(v) for point in outline for v in point]
+        c.create_polygon([v + s(6 if i % 2 == 0 else 8) for i, v in enumerate(flat)], smooth=True, splinesteps=24,
+                         fill=t["pad_shadow"])
+        c.create_polygon(flat, smooth=True, splinesteps=24, fill=t["pad_body"], outline=t["border"], width=2)
+        small = ui_font(max(7, round(9 * self.scale)), "bold")
+        tiny = ui_font(max(6, round(8 * self.scale)))
 
         # Triggers (a gauge that fills) and shoulder buttons.
         for side, x0 in (("l", 150), ("r", W - 250)):
-            rounded(c, x0, 18, x0 + 100, 46, 10, fill="#121212", outline="#303030", width=2)
-            bar = c.create_rectangle(x0 + 4, 22, x0 + 4, 42, fill=ACCENT, width=0)
-            self.triggers[side + "2"] = (bar, x0 + 4, x0 + 96)
-            label = c.create_text(x0 + 50, 32, text=side.upper() + "2", font=small)
-            self.light(side + "2", label, {"fill": MUTED}, {"fill": BG})
-            bumper = rounded(c, x0, 56, x0 + 100, 78, 10, width=2)
-            self.light(side + "1", bumper, {"fill": "#252525", "outline": "#333333"}, {"fill": ACCENT, "outline": ACCENT_HOT})
-            label = c.create_text(x0 + 50, 67, text=side.upper() + "1", font=small)
-            self.light(side + "1", label, {"fill": MUTED}, {"fill": BG})
+            rounded(c, s(x0), s(18), s(x0 + 100), s(46), s(10), fill=t["pad_well"], outline=t["border"], width=2)
+            bar = c.create_rectangle(s(x0 + 4), s(22), s(x0 + 4), s(42), fill=t["accent"], width=0)
+            self.triggers[side + "2"] = (bar, s(x0 + 4), s(x0 + 96))
+            label = c.create_text(s(x0 + 50), s(32), text=side.upper() + "2", font=small)
+            self.light(side + "2", label, {"fill": t["pad_label"]}, {"fill": t["accent_fg"]})
+            bumper = rounded(c, s(x0), s(56), s(x0 + 100), s(78), s(10), width=2)
+            self.light(side + "1", bumper, {"fill": t["pad_idle"], "outline": t["border"]},
+                       {"fill": t["accent"], "outline": t["accent_hot"]})
+            label = c.create_text(s(x0 + 50), s(67), text=side.upper() + "1", font=small)
+            self.light(side + "1", label, {"fill": t["pad_label"]}, {"fill": t["accent_fg"]})
 
         # D-pad: four arms pointing at its centre.
         cx, cy = 196, 160
@@ -3250,61 +5127,66 @@ class PadView:
                 "down": [(-12, 36), (12, 36), (12, 14), (0, 4), (-12, 14)],
                 "left": [(-36, -12), (-36, 12), (-14, 12), (-4, 0), (-14, -12)],
                 "right": [(36, -12), (36, 12), (14, 12), (4, 0), (14, -12)]}
-        c.create_oval(cx - 46, cy - 46, cx + 46, cy + 46, fill="#181818", outline="")
+        c.create_oval(s(cx - 46), s(cy - 46), s(cx + 46), s(cy + 46), fill=t["pad_well"], outline="")
         for name, points in arms.items():
-            arm = c.create_polygon([v for x, y in points for v in (cx + x, cy + y)], width=2)
-            self.light(name, arm, {"fill": "#2a2a2a", "outline": "#363636"}, {"fill": ACCENT, "outline": ACCENT_HOT})
+            arm = c.create_polygon([s(v) for x, y in points for v in (cx + x, cy + y)], width=2)
+            self.light(name, arm, {"fill": t["pad_idle"], "outline": t["border"]},
+                       {"fill": t["accent"], "outline": t["accent_hot"]})
 
         # Face buttons with their symbols.
         cx, cy, d, r = W - 196, 160, 34, 16
-        c.create_oval(cx - 56, cy - 56, cx + 56, cy + 56, fill="#181818", outline="")
+        c.create_oval(s(cx - 56), s(cy - 56), s(cx + 56), s(cy + 56), fill=t["pad_well"], outline="")
         for name, (dx, dy) in (("triangle", (0, -d)), ("circle", (d, 0)), ("cross", (0, d)), ("square", (-d, 0))):
-            x, y, color = cx + dx, cy + dy, self.FACE[name]
-            base = c.create_oval(x - r, y - r, x + r, y + r, width=2)
-            self.light(name, base, {"fill": "#252525", "outline": "#363636"}, {"fill": color, "outline": color})
+            x, y, color = cx + dx, cy + dy, face[name]
+            base = c.create_oval(s(x - r), s(y - r), s(x + r), s(y + r), width=2)
+            self.light(name, base, {"fill": t["pad_idle"], "outline": t["border"]}, {"fill": color, "outline": color})
             if name == "triangle":
-                marks = [c.create_polygon(x, y - 8, x + 8, y + 6, x - 8, y + 6, fill="", width=2)]
+                marks = [c.create_polygon(s(x), s(y - 8), s(x + 8), s(y + 6), s(x - 8), s(y + 6), fill="", width=2)]
                 key = "outline"
             elif name == "circle":
-                marks = [c.create_oval(x - 7, y - 7, x + 7, y + 7, width=2)]
+                marks = [c.create_oval(s(x - 7), s(y - 7), s(x + 7), s(y + 7), width=2)]
                 key = "outline"
             elif name == "square":
-                marks = [c.create_rectangle(x - 7, y - 7, x + 7, y + 7, width=2)]
+                marks = [c.create_rectangle(s(x - 7), s(y - 7), s(x + 7), s(y + 7), width=2)]
                 key = "outline"
             else:
-                marks = [c.create_line(x - 7, y - 7, x + 7, y + 7, width=2, capstyle="round"),
-                         c.create_line(x + 7, y - 7, x - 7, y + 7, width=2, capstyle="round")]
+                marks = [c.create_line(s(x - 7), s(y - 7), s(x + 7), s(y + 7), width=2, capstyle="round"),
+                         c.create_line(s(x + 7), s(y - 7), s(x - 7), s(y + 7), width=2, capstyle="round")]
                 key = "fill"
             for mark in marks:
-                self.light(name, mark, {key: color}, {key: BG})
+                self.light(name, mark, {key: color}, {key: t["accent_fg"]})
 
-        # Touchpad (two halves, as the game sees its clicks), light bar, Share, Options, PS.
-        rounded(c, 290, 96, 430, 176, 14, fill="#202020", outline="#333333", width=2)
-        self.light_bar = rounded(c, 314, 89, 406, 93, 2, fill="#2a2a2a", outline="")
+        # Touchpad, light bar, Share, Options, PS.
+        rounded(c, s(290), s(96), s(430), s(176), s(14), fill=t["pad_idle"], outline=t["border"], width=2)
+        self.light_bar = rounded(c, s(314), s(89), s(406), s(93), s(2), fill=t["border"], outline="")
         for name, x0, x1 in (("touchpad_left", 296, 359), ("touchpad_right", 361, 424)):
-            half = c.create_rectangle(x0, 102, x1, 170, width=0)
-            self.light(name, half, {"fill": ""}, {"fill": self.LIT_DIM})
-        c.create_line(360, 104, 360, 168, fill="#2c2c2c", dash=(2, 3))
-        c.create_text(360, 136, text="TOUCHPAD", font=tiny, fill="#4a4a4a")
-        for name, x, text in (("share", 266, "SHARE"), ("options", W - 266, "OPTIONS")):
-            pill = rounded(c, x - 5, 98, x + 5, 120, 5, width=1)
-            self.light(name, pill, {"fill": "#2a2a2a", "outline": "#3a3a3a"}, {"fill": ACCENT, "outline": ACCENT_HOT})
-            c.create_text(x, 130, text=text, font=tiny, fill="#5a5a5a")
-        ps = c.create_oval(349, 225, 371, 247, width=2)
-        self.light("ps", ps, {"fill": "#222222", "outline": "#363636"}, {"fill": ACCENT, "outline": ACCENT_HOT})
-        label = c.create_text(360, 236, text="PS", font=tiny)
-        self.light("ps", label, {"fill": "#6a6a6a"}, {"fill": BG})
+            half = c.create_rectangle(s(x0), s(102), s(x1), s(170), width=0)
+            self.light(name, half, {"fill": ""}, {"fill": lit_dim})
+        c.create_line(s(360), s(104), s(360), s(168), fill=t["border"], dash=(2, 3))
+        if self.scale >= 0.65:
+            c.create_text(s(360), s(136), text="Touchpad", font=tiny, fill=t["pad_label"])
+        for name, x, text in (("share", 266, "Share"), ("options", W - 266, "Options")):
+            pill = rounded(c, s(x - 5), s(98), s(x + 5), s(120), s(5), width=1)
+            self.light(name, pill, {"fill": t["pad_idle"], "outline": t["border"]},
+                       {"fill": t["accent"], "outline": t["accent_hot"]})
+            if self.scale >= 0.65:
+                c.create_text(s(x), s(131), text=text, font=tiny, fill=t["pad_label"])
+        ps = c.create_oval(s(349), s(225), s(371), s(247), width=2)
+        self.light("ps", ps, {"fill": t["pad_idle"], "outline": t["border"]},
+                   {"fill": t["accent"], "outline": t["accent_hot"]})
+        label = c.create_text(s(360), s(236), text="PS", font=tiny)
+        self.light("ps", label, {"fill": t["pad_label"]}, {"fill": t["accent_fg"]})
 
         # Sticks: a well, a ring for the walk key's reach, the cap and its dot.
         for side, x in (("l", 282), ("r", W - 282)):
             y = 228
-            c.create_oval(x - 32, y - 32, x + 32, y + 32, fill="#111111", outline="#2e2e2e", width=2)
-            ring = c.create_oval(x, y, x, y, outline=ACCENT, dash=(3, 3), state="hidden")
-            cap = c.create_oval(x - 20, y - 20, x + 20, y + 20, width=2)
-            self.light(side + "3", cap, {"fill": "#2b2b2b", "outline": "#3c3c3c"},
-                       {"fill": self.LIT_DIM, "outline": ACCENT_HOT})
-            dot = c.create_oval(x - 3, y - 3, x + 3, y + 3, fill=MUTED, outline="")
-            self.sticks[side] = (x, y, ring, cap, dot)
+            c.create_oval(s(x - 32), s(y - 32), s(x + 32), s(y + 32), fill=t["pad_well"], outline=t["border"], width=2)
+            ring = c.create_oval(s(x), s(y), s(x), s(y), outline=t["accent"], dash=(3, 3), state="hidden")
+            cap = c.create_oval(s(x - 20), s(y - 20), s(x + 20), s(y + 20), width=2)
+            self.light(side + "3", cap, {"fill": t["pad_idle"], "outline": t["border"]},
+                       {"fill": lit_dim, "outline": t["accent_hot"]})
+            dot = c.create_oval(s(x - 3), s(y - 3), s(x + 3), s(y + 3), fill=t["pad_label"], outline="")
+            self.sticks[side] = (s(x), s(y), ring, cap, dot)
 
     def set_lit(self, name, on):
         if self.lit.get(name) == on:
@@ -3320,6 +5202,8 @@ class PadView:
         """pressed: lit names; sticks: {"l"/"r": (x, y)} in -1..1; triggers: {"l2"/"r2": 0..1};
         walk: the left stick's reach while the walk key holds it back (0..1), or None."""
         c = self.canvas
+        t = self.theme_fn()
+        s = self._s
         shaking = time.monotonic() < self.shake_until
         offset = [random.randint(-3, 3), random.randint(-2, 2)] if shaking else [0, 0]
         if offset != self.offset:
@@ -3331,62 +5215,224 @@ class PadView:
                 self.set_lit(name, name in pressed)
         for name, (bar, x0, x1) in self.triggers.items():
             value = triggers.get(name, 0.0)
-            c.coords(bar, x0 + ox, 22 + oy, x0 + ox + (x1 - x0) * value, 42 + oy)
+            c.coords(bar, x0 + ox, s(22) + oy, x0 + ox + (x1 - x0) * value, s(42) + oy)
             c.itemconfigure(bar, state="normal" if value > 0.01 else "hidden")
             self.set_lit(name, value > 0.5)
         for side, (x, y, ring, cap, dot) in self.sticks.items():
             sx, sy = sticks.get(side, (0.0, 0.0))
-            px, py = x + ox + sx * self.STICK_TRAVEL, y + oy + sy * self.STICK_TRAVEL
-            c.coords(cap, px - 20, py - 20, px + 20, py + 20)
-            c.coords(dot, px - 3, py - 3, px + 3, py + 3)
-            c.itemconfigure(dot, fill=ACCENT if sx * sx + sy * sy > 0.04 else MUTED)
+            px, py = x + ox + sx * s(self.STICK_TRAVEL), y + oy + sy * s(self.STICK_TRAVEL)
+            r_cap, r_dot = s(20), s(3)
+            c.coords(cap, px - r_cap, py - r_cap, px + r_cap, py + r_cap)
+            c.coords(dot, px - r_dot, py - r_dot, px + r_dot, py + r_dot)
+            c.itemconfigure(dot, fill=t["accent"] if sx * sx + sy * sy > 0.04 else t["pad_label"])
             if side == "l" and walk is not None:
-                reach = self.STICK_TRAVEL * walk + 20
+                reach = s(self.STICK_TRAVEL * walk + 20)
                 c.coords(ring, x + ox - reach, y + oy - reach, x + ox + reach, y + oy + reach)
                 c.itemconfigure(ring, state="normal")
             else:
                 c.itemconfigure(ring, state="hidden")
-        c.itemconfigure(self.light_bar, fill="#4b7bec" if connected else "#2a2a2a")
+        c.itemconfigure(self.light_bar, fill=t["pad_light_bar"] if connected else t["border"])
 
 
 class Launcher(tk.Tk):
-    WIDTH, HEIGHT = 1180, 818   # room for Video memory (14 Nov), the light beams (24 Nov), anisotropic filtering (25 Nov), the extra shadows and the texture quality and detail distance (29 Nov 2026)
+    WIDTH, HEIGHT = 1160, 800
 
-    def __init__(self, seconds=0):
-        # Its own taskbar entry and icon, not those of pythonw.exe (a Windows thing: on Linux the
-        # window has no taskbar group of its own).
+    def __init__(self, seconds=0, theme=None, size=None, initial_tab="video"):
         if sys.platform == "win32":
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("TLOU.Remastered.Launcher")
+            try:
+                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("TLOU.Remastered.Launcher")
+            except Exception:
+                pass
         super().__init__()
+        self._alive = True
         self.seconds = seconds
         self.process = None
         self.overrides = read_overrides()
-        self.disabled = set()   # live toggles switched off in the debug menu
+        self.disabled = set()
         self.was_running = False
         self.debug_window = None
         self.folders_window = None
         self.post_window = None
         self.light_window = None
         self.controls_window = None
+        self.dinput_window = None
+        self.shortcuts_window = None
         self.language = read_ui_language()
+        self.theme_name = theme if theme in THEMES else read_theme()
+        self.reduced_motion = read_reduced_motion()
         self.folders = read_folders()
+        self.active_tab = initial_tab if initial_tab in ("video", "game", "controls", "folders", "diagnostics") else "video"
+        self.controls_subtab = "pad"
+        self.diag_subtab = "live"
+        self._active_tooltip = None
+        self._active_scroll = None
+        self._pad_stop_cb = None
+        self._resize_job = None
+        self._layout_mode = None
+        self._last_width = 0
+
         self.title("The Last of Us Remastered")
-        self.configure(bg=BG)
-        self.resizable(False, False)
-        self.geometry(f"{self.WIDTH}x{self.HEIGHT}")
-        self.art = load_art(self.WIDTH, self.HEIGHT, game_folder(self.folders))
+        self.configure(bg=self.current_theme["bg"])
+        self.resizable(True, True)
+        self.minsize(360, 540)
+
+        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        if size and "x" in size:
+            try:
+                w, h = (int(p) for p in size.lower().split("x", 1))
+            except ValueError:
+                w, h = min(self.WIDTH, sw - 48), min(self.HEIGHT, sh - 72)
+        else:
+            w, h = min(self.WIDTH, sw - 48), min(self.HEIGHT, sh - 72)
+        x, y = max(0, (sw - w) // 2), max(0, (sh - h) // 2 - 12)
+        self.geometry(f"{w}x{h}+{x}+{y}")
+
+        self.art = load_art(420, 220, game_folder(self.folders))
+        self.card_art = None
         self.game_icon = None
         self.set_icon()
-        self.style()
         self.ready_message = None
-        # Updates: a newer release (looked for at every start) shows the update button beside PLAY.
         self.update_release = None
         self.update_busy = False
-        self.update_note = None   # (text key, values) of the status line: an update found or on its way
+        self.update_note = None
+        self._init_variables()
         self.build()
+
+        self.bind("<Escape>", self._on_escape)
+        self.bind("<Control-p>", lambda _: self._shortcut_play())
+        self.bind("<Control-P>", lambda _: self._shortcut_play())
+        self.bind("<Control-t>", lambda _: self.toggle_theme())
+        self.bind("<Control-T>", lambda _: self.toggle_theme())
+        self.bind("<F1>", lambda _: self.open_shortcuts())
+        for idx, tab_key in enumerate(("video", "game", "controls", "folders", "diagnostics"), start=1):
+            self.bind(f"<Control-Key-{idx}>", lambda _, k=tab_key: self.switch_tab(k))
+        self.bind_all("<MouseWheel>", self._on_mousewheel)
+        self.bind_all("<Button-4>", lambda _: self._scroll_active(-1))
+        self.bind_all("<Button-5>", lambda _: self._scroll_active(1))
+        self.bind("<Configure>", self._on_configure)
+        self.bind("<Destroy>", self._on_destroy)
+
         self.refresh()
         self.after(3000, lambda: threading.Thread(target=updater.cleanup, args=(ROOT,), daemon=True).start())
         self.after(1000, self.check_updates)
+
+    @property
+    def current_theme(self):
+        return THEMES[self.theme_name]
+
+    def set_active_tooltip(self, tip):
+        if self._active_tooltip and self._active_tooltip is not tip:
+            self._active_tooltip.hide()
+        self._active_tooltip = tip
+
+    def _on_escape(self, _=None):
+        if self._active_tooltip and self._active_tooltip.window:
+            self._active_tooltip.hide()
+            return "break"
+        return None
+
+    def _on_mousewheel(self, event):
+        units = -1 if event.delta > 0 else 1
+        self._scroll_active(units)
+
+    def _scroll_active(self, units):
+        sc = self._active_scroll
+        if sc is not None and sc.winfo_exists():
+            sc.scroll_wheel(units)
+
+    def _on_destroy(self, event):
+        if event.widget is self:
+            self._alive = False
+            if self._pad_stop_cb:
+                self._pad_stop_cb()
+
+    def _on_configure(self, event):
+        if event.widget is not self:
+            return
+        mode = self._mode_for_width(event.width)
+        if mode != self._layout_mode or (self.active_tab == "controls" and abs(event.width - self._last_width) > 32):
+            self._last_width = event.width
+            if self._resize_job:
+                try:
+                    self.after_cancel(self._resize_job)
+                except tk.TclError:
+                    pass
+            self._resize_job = self.after(70, self._apply_responsive_layout)
+
+    def _mode_for_width(self, width):
+        if width < 700:
+            return "compact"
+        if width < 1000:
+            return "medium"
+        return "wide"
+
+    def _apply_responsive_layout(self):
+        self._resize_job = None
+        if not self._alive or not self.winfo_exists():
+            return
+        w = max(360, self.winfo_width())
+        new_mode = self._mode_for_width(w)
+        if new_mode != self._layout_mode or self.active_tab == "controls":
+            self.build()
+
+    def _init_variables(self):
+        ini, switches = read_ini(), read_switches()
+        self.ui_labels = {name: code for code, name in UI_LANGUAGES.items()}
+        self.ui_language = tk.StringVar(value=UI_LANGUAGES[self.language])
+        self.system_labels = {name: code for code, name in SYSTEM_LANGUAGES.items()}
+        system = ini.get("system_language", "1")
+        self.system_language = tk.StringVar(value=SYSTEM_LANGUAGES.get(system, SYSTEM_LANGUAGES["1"]))
+
+        self.display_labels = self.labels(DISPLAY)
+        self.display = tk.StringVar(value=key_for(self.display_labels, ini.get("display_mode"), self.t("borderless")))
+        res = ini.get("output_res", "1920x1080")
+        self.resolution_labels = {resolution_label(size): size
+                                  for size in RESOLUTIONS + ([res] if res not in RESOLUTIONS else [])}
+        self.resolution = tk.StringVar(value=resolution_label(res))
+        fps = ini.get("fps_limit", "60")
+        self.fps_values = FPS if fps in FPS else FPS + [fps]
+        self.fps = tk.StringVar(value=fps)
+
+        upscalers = dict(UPSCALERS)
+        if not (ROOT / "gow3_pc/out/libxess.dll").is_file() and ini.get("upscaler") != "xess":
+            upscalers.pop("XeSS")
+        self.upscaler_labels = self.labels(upscalers)
+        self.upscaler = tk.StringVar(value=key_for(self.upscaler_labels, ini.get("upscaler"), self.t("off")))
+        self.preset_labels = self.labels(PRESETS)
+        self.preset = tk.StringVar(value=key_for(self.preset_labels, ini.get("preset"), self.t("q_native")))
+
+        self.vsync_labels = {self.t(key): key for key in VSYNC_MODES}
+        on = ini.get("vsync", "0") == "1"
+        mode = ini.get("vsync_on_mode", "fifo") if on else ini.get("vsync_off_mode", "mailbox")
+        current = next((key for key, (state, _, value) in VSYNC_MODES.items() if state == on and value == mode),
+                       "vs_fifo" if on else "vs_mailbox")
+        self.vsync = tk.StringVar(value=self.t(current))
+        self.show_fps = tk.BooleanVar(value=ini.get("show_fps", "1") == "1")
+        self.ambient_half = tk.BooleanVar(value=switches["ambient_half"])
+        self.quarter_depth = tk.BooleanVar(value=switches["quarter_depth"])
+        self.vram_labels = {self.t(key): value for key, value in LOW_VRAM.items()}
+        self.low_vram = tk.StringVar(value=key_for(self.vram_labels, switches["low_vram"], self.t("vram_auto")))
+        self.aniso_labels = {self.t("aniso_off"): "0", **{level + "x": level for level in ANISO_LEVELS}}
+        self.aniso = tk.StringVar(value=key_for(self.aniso_labels, ini.get("anisotropic_filter"), self.t("aniso_off")))
+        self.texture_labels = {self.t("texture_high"): "high", self.t("texture_low"): "low"}
+        self.texture_quality = tk.StringVar(
+            value=key_for(self.texture_labels, ini.get("texture_quality"), self.t("texture_high")))
+        self.detail_labels = {self.t("detail_default"): "100", **{d + "%": d for d in DETAIL_DISTANCES}}
+        self.detail_distance = tk.StringVar(
+            value=key_for(self.detail_labels, ini.get("fade_distance"), self.t("detail_default")))
+
+        self.post_off = post_effects_off(ini, switches)
+        if "post_effects_off" not in ini:
+            write_ini({"post_effects_off": ",".join(n for n in POST_EFFECTS if n in self.post_off) or "none"})
+        self.job_sleep = tk.BooleanVar(value=switches["job_sleep"])
+        self.profile = tk.BooleanVar(value=switches["profile"])
+        self.background_shaders = tk.BooleanVar(value=switches["background_shaders"])
+        self.shader_prep = tk.BooleanVar(value=switches.get("shader_prep", False))
+        self.pro_shadows = tk.BooleanVar(value=switches["pro_shadows"])
+        self.volumetric_rays = tk.BooleanVar(value=switches.get("volumetric_rays", False))
+        self.extra_shadows = tk.BooleanVar(value=ini.get("fire_shadows", "0") == "1")
+        self.aim_assist = tk.BooleanVar(value=ini.get("aim_assist", "1") != "0")
+        self.reduced_motion_var = tk.BooleanVar(value=self.reduced_motion)
 
     def set_icon(self):
         """The window's icon, also for the windows opened from this one."""
@@ -3394,8 +5440,6 @@ class Launcher(tk.Tk):
             if sys.platform == "win32":
                 self.iconbitmap(default=str(ICON))
                 return
-            # Tk on X11/Wayland has no iconbitmap (a Windows-only option): Pillow reads the
-            # .ico and Tk takes a PNG from memory.
             try:
                 import io
                 from PIL import Image
@@ -3419,224 +5463,361 @@ class Launcher(tk.Tk):
     def t(self, key):
         return TEXTS[self.language][key]
 
+    def info_text(self, key):
+        texts = INFO_TEXT.get(self.language, INFO_TEXT["en"])
+        return texts.get(key) or INFO_TEXT["en"].get(key, "")
+
     def labels(self, options):
-        """{text on screen: value} of a table keyed by text keys (other keys are shown as they are)."""
         return {self.t(k) if k in KEYS else k: v for k, v in options.items()}
 
+    def _load_card_art(self, width, height):
+        folder = game_folder(self.folders)
+        path = next((folder / p for p in ART if (folder / p).is_file()), None)
+        if path is None:
+            return None
+        try:
+            from PIL import Image, ImageTk
+            image = Image.open(path).convert("RGB")
+            scale = max(width / image.width, height / image.height)
+            image = image.resize((round(image.width * scale), round(image.height * scale)), Image.LANCZOS)
+            left = max(0, (image.width - width) // 2)
+            top = max(0, (image.height - height) // 2)
+            return ImageTk.PhotoImage(image.crop((left, top, left + width, top + height)))
+        except (ImportError, OSError, ValueError):
+            return None
+
     def build(self):
-        """The whole window: called again when the launcher's language changes."""
+        """Build the responsive unified launcher shell and active workspace tab."""
+        if self._pad_stop_cb:
+            self._pad_stop_cb()
+            self._pad_stop_cb = None
+        if self._active_tooltip:
+            self._active_tooltip.hide()
         for child in self.winfo_children():
-            if child not in (self.debug_window, self.folders_window, self.controls_window, self.post_window,
-                             self.light_window):
+            if child not in (self.post_window, self.light_window, self.dinput_window, self.shortcuts_window):
                 child.destroy()
-        ini, switches = read_ini(), read_switches()
-        canvas = self.canvas = tk.Canvas(self, width=self.WIDTH, height=self.HEIGHT, bg=BG, highlightthickness=0)
-        canvas.place(x=0, y=0)
-        if self.art:
-            canvas.create_image(self.WIDTH, 0, image=self.art, anchor="ne")
-        x = 44
-        canvas.create_text(x, 30, text="THE LAST OF US", anchor="nw", fill=TEXT, font=("Segoe UI Light", 32))
-        subtitle = canvas.create_text(x + 2, 84, text=f"REMASTERED   ·   {self.t('subtitle')}", anchor="nw",
-                                      fill=ACCENT, font=("Segoe UI Semibold", 10))
+
+        t = self.current_theme
+        self.configure(bg=t["bg"])
+        w = max(360, self.winfo_width() if self.winfo_width() > 100 else self.WIDTH)
+        self._layout_mode = mode = self._mode_for_width(w)
+        compact = (mode == "compact")
+
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(2, weight=1)
+
+        # Row 0: Persistent Header Bar
+        header = tk.Frame(self, bg=t["surface"], padx=14 if compact else 24, pady=12 if compact else 14)
+        header.grid(row=0, column=0, sticky="ew")
+        header.columnconfigure(0, weight=1)
+
+        brand = tk.Frame(header, bg=t["surface"])
+        brand.grid(row=0, column=0, sticky="w", padx=(0, 8))
+        tk.Label(brand, text=self.t("app_title"), bg=t["surface"], fg=t["text"],
+                 font=ui_font(15 if compact else 22, "bold"), anchor="w").pack(anchor="w")
+        sub_row = tk.Frame(brand, bg=t["surface"])
+        sub_row.pack(anchor="w", pady=(2, 0))
+        sub_text = self.t("app_edition") if compact else f"{self.t('app_edition')}  ·  {self.t('subtitle')}"
+        tk.Label(sub_row, text=sub_text, bg=t["surface"], fg=t["accent"],
+                 font=ui_font(9 if compact else 10, "bold")).pack(side="left")
         release = gow3_data.release_text(ROOT)
-        if release:   # the port release in use, beside the subtitle
-            canvas.create_text(canvas.bbox(subtitle)[2] + 14, 85, text=f"v{release}", anchor="nw", fill=MUTED,
-                               font=("Segoe UI", 9))
+        if release and not compact:
+            tk.Label(sub_row, text=f"v{release}", bg=t["surface_alt"], fg=t["muted"],
+                     font=ui_font(9, "bold"), padx=6, pady=1).pack(side="left", padx=(8, 0))
 
-        panel = tk.Frame(self, bg=BG)
-        panel.place(x=x, y=124, width=460)
-        panel.columnconfigure(1, weight=1)
-        row = self.section(panel, 0, self.t("language"))
-        self.ui_labels = {name: code for code, name in UI_LANGUAGES.items()}
-        self.ui_language = self.choice(panel, row, self.t("ui_language"), list(self.ui_labels),
-                                       UI_LANGUAGES[self.language], self.change_language)
-        self.system_labels = {name: code for code, name in SYSTEM_LANGUAGES.items()}
-        system = ini.get("system_language", "1")
-        self.system_language = self.choice(panel, row + 1, self.t("system_language"), list(self.system_labels),
-                                           SYSTEM_LANGUAGES.get(system, SYSTEM_LANGUAGES["1"]))
-        self.info(panel, row + 1, "system_language")
-        row = self.section(panel, row + 2, self.t("video"))
-        self.display_labels = self.labels(DISPLAY)
-        self.display = self.choice(panel, row, self.t("display"), list(self.display_labels),
-                                   key_for(self.display_labels, ini.get("display_mode"), self.t("borderless")))
-        res = ini.get("output_res", "1920x1080")
-        self.resolution_labels = {resolution_label(size): size
-                                  for size in RESOLUTIONS + ([res] if res not in RESOLUTIONS else [])}
-        self.resolution = self.choice(panel, row + 1, self.t("resolution"), list(self.resolution_labels),
-                                      resolution_label(res))
-        fps = ini.get("fps_limit", "60")
-        self.fps = self.choice(panel, row + 2, self.t("fps"), FPS if fps in FPS else FPS + [fps], fps)
-        # XeSS only with Intel's libxess.dll beside the runtime (in the release package; in a
-        # build from source: tools/fetch_aa_files.sh xess), or when it is already the saved choice.
-        upscalers = dict(UPSCALERS)
-        if not (ROOT / "gow3_pc/out/libxess.dll").is_file() and ini.get("upscaler") != "xess":
-            upscalers.pop("XeSS")
-        self.upscaler_labels = self.labels(upscalers)
-        self.upscaler = self.choice(panel, row + 3, self.t("upscaler"), list(self.upscaler_labels),
-                                    key_for(self.upscaler_labels, ini.get("upscaler"), self.t("off")))
-        self.preset_labels = self.labels(PRESETS)
-        self.preset = self.choice(panel, row + 4, self.t("quality"), list(self.preset_labels),
-                                  key_for(self.preset_labels, ini.get("preset"), self.t("q_native")))
-        self.vsync_labels = {self.t(key): key for key in VSYNC_MODES}
-        on = ini.get("vsync", "0") == "1"
-        mode = ini.get("vsync_on_mode", "fifo") if on else ini.get("vsync_off_mode", "mailbox")
-        current = next((key for key, (state, _, value) in VSYNC_MODES.items() if state == on and value == mode),
-                       "vs_fifo" if on else "vs_mailbox")
-        self.vsync = self.choice(panel, row + 5, self.t("vsync"), list(self.vsync_labels), self.t(current))
-        self.show_fps = self.check(panel, row + 6, self.t("show_fps"), ini.get("show_fps", "1") == "1")
-        self.ambient_half = self.check(panel, row + 7, self.t("ambient_half"), switches["ambient_half"])
-        self.quarter_depth = self.check(panel, row + 8, self.t("quarter_depth"), switches["quarter_depth"])
-        self.vram_labels = {self.t(key): value for key, value in LOW_VRAM.items()}
-        self.low_vram = self.choice(panel, row + 9, self.t("vram"), list(self.vram_labels),
-                                    key_for(self.vram_labels, switches["low_vram"], self.t("vram_auto")),
-                                    self.change_vram)
-        self.info(panel, row + 9, "vram")
-        self.aniso_labels = {self.t("aniso_off"): "0", **{level + "x": level for level in ANISO_LEVELS}}
-        self.aniso = self.choice(panel, row + 10, self.t("aniso"), list(self.aniso_labels),
-                                 key_for(self.aniso_labels, ini.get("anisotropic_filter"), self.t("aniso_off")))
-        self.info(panel, row + 10, "aniso")
-        self.texture_labels = {self.t("texture_high"): "high", self.t("texture_low"): "low"}
-        self.texture_quality = self.choice(panel, row + 11, self.t("texture_quality"), list(self.texture_labels),
-                                           key_for(self.texture_labels, ini.get("texture_quality"),
-                                                   self.t("texture_high")))
-        self.info(panel, row + 11, "texture_quality")
-        self.detail_labels = {self.t("detail_default"): "100", **{d + "%": d for d in DETAIL_DISTANCES}}
-        self.detail_distance = self.choice(panel, row + 12, self.t("detail_distance"), list(self.detail_labels),
-                                           key_for(self.detail_labels, ini.get("fade_distance"),
-                                                   self.t("detail_default")))
-        self.info(panel, row + 12, "detail_distance")
-        self.info(panel, row + 3, "upscaler")
-        self.info(panel, row + 4, "quality")
-        self.info(panel, row + 5, "vsync")
-        self.info(panel, row + 7, "ambient_half")
-        self.info(panel, row + 8, "quarter_depth")
-        row = self.section(panel, row + 13, self.t("game"))
-        self.post_off = post_effects_off(ini, switches)
-        if "post_effects_off" not in ini:    # once, from the old motion blur switch
-            write_ini({"post_effects_off": ",".join(n for n in POST_EFFECTS if n in self.post_off) or "none"})
-        tk.Button(panel, text=self.t("post_effects"), command=self.open_post_effects, bg=PANEL, fg=TEXT, bd=0,
-                  cursor="hand2", activebackground="#222", activeforeground=ACCENT, font=("Segoe UI", 10),
-                  anchor="w", padx=8).grid(row=row, column=0, columnspan=2, sticky="w", pady=2)
-        self.job_sleep = self.check(panel, row + 1, self.t("job_sleep"), switches["job_sleep"])
-        self.profile = self.check(panel, row + 2, self.t("profile"), switches["profile"])
-        self.background_shaders = self.check(panel, row + 3, self.t("background_shaders"), switches["background_shaders"])
-        self.shader_prep = self.check(panel, row + 4, self.t("shader_prep"), switches.get("shader_prep", False))
-        self.pro_shadows = tk.BooleanVar(value=switches["pro_shadows"])
-        self.volumetric_rays = tk.BooleanVar(value=switches.get("volumetric_rays", False))
-        self.extra_shadows = tk.BooleanVar(value=ini.get("fire_shadows", "0") == "1")
-        tk.Button(panel, text=self.t("light_options"), command=self.open_light_options, bg=PANEL, fg=TEXT, bd=0,
-                  cursor="hand2", activebackground="#222", activeforeground=ACCENT, font=("Segoe UI", 10),
-                  anchor="w", padx=8).grid(row=row + 5, column=0, columnspan=2, sticky="w", pady=2)
-        self.info(panel, row, "post_effects")
-        self.info(panel, row + 1, "job_sleep")
-        self.info(panel, row + 2, "profile")
-        self.info(panel, row + 3, "background_shaders")
-        self.info(panel, row + 4, "shader_prep")
-        self.info(panel, row + 5, "light_options")
+        utils = tk.Frame(header, bg=t["surface"])
+        utils.grid(row=0, column=1, sticky="e")
+        theme_icon = "theme_light" if self.theme_name == "dark" else "theme_dark"
+        theme_label = "" if compact else (self.t("theme_light") if self.theme_name == "dark" else self.t("theme_dark"))
+        self.theme_btn = VectorButton(
+            utils, text=theme_label, icon=theme_icon, variant="secondary", height=36, min_width=36,
+            pad_x=10 if compact else 12, command=self.toggle_theme,
+            theme_fn=lambda: self.current_theme, reduced_fn=lambda: self.reduced_motion,
+            tooltip_title=self.t("theme_toggle"), tooltip_desc=self.t("tip_theme"),
+            shortcut="Ctrl+T", tooltip_manager=self)
+        self.theme_btn.pack(side="left", padx=(0, 8))
 
-        self.play_button = tk.Button(self, text=self.t("play"), command=self.play, bg=ACCENT, fg=BG,
-                                     activebackground=ACCENT_HOT, activeforeground=BG, bd=0, relief="flat",
-                                     font=("Segoe UI Semibold", 15), cursor="hand2", disabledforeground="#77756f")
-        self.play_button.place(x=self.WIDTH - 300, y=self.HEIGHT - 88, width=256, height=52)
-        # Placed beside PLAY only once a newer release is found (sync_update_button).
-        self.update_button = tk.Button(self, command=self.install_update, bg=PANEL, fg=ACCENT, activebackground="#222",
-                                       activeforeground=ACCENT_HOT, bd=0, relief="flat", font=("Segoe UI Semibold", 10),
-                                       cursor="hand2", disabledforeground="#77756f", wraplength=170)
+        sc_label = "" if compact else self.t("shortcuts")
+        self.shortcuts_btn = VectorButton(
+            utils, text=sc_label, icon="keyboard", variant="secondary", height=36, min_width=36,
+            pad_x=10 if compact else 12, command=self.open_shortcuts,
+            theme_fn=lambda: self.current_theme, reduced_fn=lambda: self.reduced_motion,
+            tooltip_title=self.t("shortcuts_title"), tooltip_desc=self.t("tip_shortcuts"),
+            shortcut="F1", tooltip_manager=self)
+        self.shortcuts_btn.pack(side="left")
+
+        # Row 1: Navigation Tab Bar
+        nav_wrap = tk.Frame(self, bg=t["bg"], padx=10 if compact else 20)
+        nav_wrap.grid(row=1, column=0, sticky="ew")
+        tabs_spec = [
+            ("video", self.t("tab_video"), "video", "Ctrl+1", self.t("section_display")),
+            ("game", self.t("tab_game"), "game", "Ctrl+2", self.t("section_shaders")),
+            ("controls", self.t("tab_controls"), "controls", "Ctrl+3", self.t("controls")),
+            ("folders", self.t("tab_folders"), "folders", "Ctrl+4", self.t("folders")),
+            ("diagnostics", self.t("tab_diagnostics"), "diagnostics", "Ctrl+5", self.t("debug")),
+        ]
+        self.tab_bar = TabBar(nav_wrap, tabs_spec, self.active_tab, self.switch_tab,
+                              theme_fn=lambda: self.current_theme, reduced_fn=lambda: self.reduced_motion,
+                              tooltip_manager=self)
+        self.tab_bar.pack(fill="x")
+        tk.Frame(self, bg=t["border"], height=1).grid(row=1, column=0, sticky="sew")
+
+        # Row 2: Scrollable Main Workspace
+        self.workspace = ScrollableFrame(self, theme_fn=lambda: self.current_theme, bg_key="bg")
+        self.workspace.grid(row=2, column=0, sticky="nsew")
+        self._active_scroll = self.workspace
+        pad = 14 if compact else 24
+        content = tk.Frame(self.workspace.body, bg=t["bg"], padx=pad, pady=16)
+        content.pack(fill="both", expand=True)
+
+        if self.active_tab == "video":
+            self._build_video_view(content, mode, w)
+        elif self.active_tab == "game":
+            self._build_game_view(content, mode, w)
+        elif self.active_tab == "controls":
+            self._build_controls_view(content, mode, w)
+        elif self.active_tab == "folders":
+            self._build_folders_view(content, mode, w)
+        else:
+            self._build_diagnostics_view(content, mode, w)
+
+        # Row 3-4: Divider and Sticky Action Footer
+        tk.Frame(self, bg=t["border"], height=1).grid(row=3, column=0, sticky="ew")
+        footer = tk.Frame(self, bg=t["surface"], padx=14 if compact else 24, pady=12)
+        footer.grid(row=4, column=0, sticky="ew")
+        footer.columnconfigure(0, weight=1)
+
+        status_row = tk.Frame(footer, bg=t["surface"])
+        status_row.grid(row=0, column=0, sticky="ew", padx=(0, 0 if compact else 16), pady=(0, 10 if compact else 0))
+        self.status_icon = tk.Canvas(status_row, width=18, height=18, bg=t["surface"], highlightthickness=0)
+        self.status_icon.pack(side="left", padx=(0, 8))
+        self.status_label = tk.Label(status_row, text="", bg=t["surface"], fg=t["muted"],
+                                     font=ui_font(10, "bold"), anchor="w", justify="left",
+                                     wraplength=max(260, w - (48 if compact else 480)))
+        self.status_label.pack(side="left", fill="x", expand=True)
+
+        btns_row = tk.Frame(footer, bg=t["surface"])
+        btns_row.grid(row=1 if compact else 0, column=0 if compact else 1, sticky="ew" if compact else "e")
+        if compact:
+            btns_row.columnconfigure(0, weight=1)
+
+        self.update_button = VectorButton(
+            btns_row, text="", icon="update", variant="secondary", height=44, min_width=160,
+            command=self.install_update, theme_fn=lambda: self.current_theme,
+            reduced_fn=lambda: self.reduced_motion, tooltip_title=self.t("update_button").format(""),
+            tooltip_desc=self.t("tip_update"), tooltip_manager=self)
+        self.play_button = VectorButton(
+            btns_row, text=self.t("play"), icon="play", variant="primary", height=44,
+            min_width=180 if not compact else 220, shortcut="Ctrl+P",
+            command=self.play, theme_fn=lambda: self.current_theme, reduced_fn=lambda: self.reduced_motion,
+            tooltip_title=self.t("play"), tooltip_desc=self.t("tip_play"),
+            tooltip_manager=self)
+        self.play_button.pack(side="right", fill="x" if compact else "none", expand=compact)
         self.sync_update_button()
-        # Above the button, wrapped to its width: the line below it holds the links.
-        self.status = canvas.create_text(self.WIDTH - 300, self.HEIGHT - 96, anchor="sw", width=256, fill=MUTED,
-                                         font=("Segoe UI", 9))
-        x = self.WIDTH - 44
-        for text, command in ((self.t("debug"), self.open_debug), (self.t("log"), self.open_log),
-                              (self.t("folders"), self.open_folders), (self.t("controls"), self.open_controls)):
-            x = canvas.bbox(self.link(canvas, x, text, command))[0] - 18
+
         self.ready_message = self.check_install()
+        self.show_state(self.process is not None and self.process.poll() is None)
 
-    def style(self):
-        style = ttk.Style(self)
-        style.theme_use("clam")
-        style.configure("TCombobox", fieldbackground=PANEL, background=PANEL, foreground=TEXT, arrowcolor=ACCENT,
-                        bordercolor="#2c2c2c", lightcolor=PANEL, darkcolor=PANEL, selectbackground=PANEL,
-                        selectforeground=TEXT, padding=3)
-        style.map("TCombobox", fieldbackground=[("readonly", PANEL)], foreground=[("readonly", TEXT)],
-                  selectbackground=[("readonly", PANEL)], selectforeground=[("readonly", TEXT)],
-                  bordercolor=[("focus", ACCENT), ("hover", "#555")])
-        style.configure("TNotebook", background=BG, borderwidth=0)
-        style.configure("TNotebook.Tab", background=PANEL, foreground=MUTED, padding=(12, 5), borderwidth=0)
-        style.map("TNotebook.Tab", background=[("selected", "#222")], foreground=[("selected", TEXT)])
-        style.configure("Vertical.TScrollbar", background="#2c2c2c", troughcolor=PANEL, arrowcolor=MUTED, bordercolor=PANEL)
-        self.option_add("*TCombobox*Listbox.background", PANEL)
-        self.option_add("*TCombobox*Listbox.foreground", TEXT)
-        self.option_add("*TCombobox*Listbox.selectBackground", ACCENT)
-        self.option_add("*TCombobox*Listbox.selectForeground", BG)
+    def _card(self, parent, title, subtitle="", icon=None):
+        t = self.current_theme
+        frame = tk.Frame(parent, bg=t["surface"], highlightthickness=1, highlightbackground=t["border"],
+                         padx=16, pady=14)
+        hdr = tk.Frame(frame, bg=t["surface"])
+        hdr.pack(fill="x", pady=(0, 10))
+        if icon:
+            ic = tk.Canvas(hdr, width=18, height=18, bg=t["surface"], highlightthickness=0)
+            ic.pack(side="left", padx=(0, 8))
+            draw_icon(ic, icon, 9, 9, 16, t["accent"])
+        tk.Label(hdr, text=title, bg=t["surface"], fg=t["text"], font=ui_font(13, "bold"), anchor="w").pack(side="left")
+        if subtitle:
+            sub_lbl = tk.Label(frame, text=subtitle, bg=t["surface"], fg=t["muted"], font=ui_font(10),
+                               justify="left", anchor="w", wraplength=260)
+            sub_lbl.pack(fill="x", pady=(0, 8))
+            frame.bind("<Configure>", lambda e, s=sub_lbl: s.configure(wraplength=max(200, e.width - 36)), add="+")
+        body = tk.Frame(frame, bg=t["surface"])
+        body.pack(fill="x")
+        body.columnconfigure(0, weight=1)
+        return frame, body
 
-    def section(self, parent, row, title):
-        tk.Label(parent, text=title.upper(), bg=BG, fg=ACCENT, font=("Segoe UI Semibold", 9)).grid(
-            row=row, column=0, columnspan=2, sticky="w", pady=(10, 3))
-        return row + 1
+    def _choice_row(self, parent, row, label, values, variable, command=None, info_key=None, compact=False):
+        t = self.current_theme
+        left = tk.Frame(parent, bg=t["surface"])
+        if compact:
+            left.grid(row=row * 2, column=0, sticky="ew", pady=(6, 2))
+        else:
+            left.grid(row=row, column=0, sticky="w", padx=(0, 14), pady=5)
+        tk.Label(left, text=label, bg=t["surface"], fg=t["text"], font=ui_font(11), anchor="w").pack(side="left")
+        if info_key:
+            text = self.info_text(info_key)
+            if text:
+                InfoButton(left, label, text, lambda: self.current_theme, self).pack(side="left", padx=(6, 0))
+        sel = SelectControl(parent, values, variable, command=command or self.on_setting_change,
+                            theme_fn=lambda: self.current_theme, width=220)
+        if compact:
+            sel.grid(row=row * 2 + 1, column=0, sticky="ew", pady=(0, 6))
+        else:
+            sel.grid(row=row, column=1, sticky="e", pady=5)
+        return sel
 
-    def choice(self, parent, row, text, values, current, command=None):
-        tk.Label(parent, text=text, bg=BG, fg=TEXT, font=("Segoe UI", 10)).grid(row=row, column=0, sticky="w", pady=2)
-        variable = tk.StringVar(value=current)
-        box = ttk.Combobox(parent, textvariable=variable, values=values, state="readonly", width=24)
-        box.grid(row=row, column=1, sticky="e", pady=2)
-        box.bind("<<ComboboxSelected>>", lambda _: (box.selection_clear(), (command or self.save)()))
-        return variable
+    def _switch_row(self, parent, row, label, variable, command=None, info_key=None):
+        desc = self.info_text(info_key) if info_key else ""
+        sw = SwitchControl(parent, label, variable, command=command or self.on_setting_change,
+                           theme_fn=lambda: self.current_theme, reduced_fn=lambda: self.reduced_motion,
+                           info_title=label, info_desc=desc, tooltip_manager=self, bg_key="surface")
+        sw.grid(row=row, column=0, columnspan=2, sticky="ew", pady=4)
+        return sw
 
-    def check(self, parent, row, text, value):
-        variable = tk.BooleanVar(value=value)
-        tk.Checkbutton(parent, text=text, variable=variable, command=self.save, bg=BG, fg=TEXT, selectcolor=PANEL,
-                       activebackground=BG, activeforeground=TEXT, font=("Segoe UI", 10), bd=0,
-                       highlightthickness=0, anchor="w").grid(row=row, column=0, columnspan=2, sticky="w")
-        return variable
+    def _readiness_card(self, parent, width):
+        t = self.current_theme
+        card, body = self._card(parent, self.t("readiness"), icon="check_circle")
+        game = game_folder(self.folders)
+        exe_ok = (game / "eboot.bin").is_file()
+        patch_ok = game_has_update(self.folders)
+        runtime_ok = (ROOT / "gow3_pc/out" / ("gow3-probe.exe" if sys.platform == "win32" else "gow3-probe")).is_file()
 
-    def info(self, parent, row, key):
-        """A small (i) beside a main-screen option; hovering it shows what the option does."""
-        texts = INFO_TEXT.get(self.language, INFO_TEXT["en"])
-        text = texts.get(key) or INFO_TEXT["en"].get(key)
-        if not text:
+        art_w = max(240, min(380, width - 64))
+        art_h = round(art_w * 0.52)
+        self.card_art = self._load_card_art(art_w, art_h)
+        if self.card_art:
+            art_lbl = tk.Label(body, image=self.card_art, bg=t["surface_alt"], bd=0)
+            art_lbl.pack(fill="x", pady=(0, 12))
+        else:
+            empty = tk.Frame(body, bg=t["surface_alt"], highlightthickness=1, highlightbackground=t["border"],
+                             padx=14, pady=16)
+            empty.pack(fill="x", pady=(0, 12))
+            ic = tk.Canvas(empty, width=32, height=32, bg=t["surface_alt"], highlightthickness=0)
+            ic.pack(pady=(0, 6))
+            draw_icon(ic, "emblem", 16, 16, 26, t["accent"])
+            tk.Label(empty, text=self.t("no_art_title"), bg=t["surface_alt"], fg=t["text"],
+                     font=ui_font(11, "bold")).pack()
+            tk.Label(empty, text=self.t("no_art_body"), bg=t["surface_alt"], fg=t["muted"],
+                     font=ui_font(10), wraplength=max(200, art_w - 28), justify="center").pack(pady=(4, 10))
+            VectorButton(empty, text=self.t("select_game_folder"), icon="folders", variant="secondary", height=36,
+                         command=lambda: self.switch_tab("folders"), theme_fn=lambda: self.current_theme,
+                         reduced_fn=lambda: self.reduced_motion, tooltip_title=self.t("select_game_folder"),
+                         tooltip_desc=self.t("tip_browse"), tooltip_manager=self).pack()
+
+        for ok_flag, ok_text, bad_text in (
+            (exe_ok, self.t("game_exe_ok"), self.t("game_exe_missing")),
+            (patch_ok, self.t("game_update_found"), self.t("game_update_missing")),
+            (runtime_ok, self.t("runtime_ok"), self.t("runtime_missing")),
+        ):
+            r = tk.Frame(body, bg=t["surface"])
+            r.pack(fill="x", pady=3)
+            c = tk.Canvas(r, width=18, height=18, bg=t["surface"], highlightthickness=0)
+            c.pack(side="left", anchor="n", padx=(0, 8), pady=1)
+            draw_icon(c, "check_circle" if ok_flag else "warning", 9, 9, 15, t["success"] if ok_flag else t["danger"])
+            tk.Label(r, text=ok_text if ok_flag else bad_text, bg=t["surface"],
+                     fg=t["text"] if ok_flag else t["danger"], font=ui_font(10), anchor="w", justify="left",
+                     wraplength=max(200, art_w - 30)).pack(side="left", fill="x", expand=True)
+        return card
+
+    def _update_profile_summary(self):
+        return
+
+    def _build_video_view(self, content, mode, width):
+        compact = (mode == "compact")
+        wide = (mode == "wide")
+        if wide:
+            content.columnconfigure(0, weight=3)
+            content.columnconfigure(1, weight=2)
+            left = tk.Frame(content, bg=self.current_theme["bg"])
+            left.grid(row=0, column=0, sticky="nsew", padx=(0, 20))
+            right = tk.Frame(content, bg=self.current_theme["bg"])
+            right.grid(row=0, column=1, sticky="new")
+            self._readiness_card(right, max(320, round(width * 0.36))).pack(fill="x")
+        else:
+            content.columnconfigure(0, weight=1)
+            left = tk.Frame(content, bg=self.current_theme["bg"])
+            left.grid(row=0, column=0, sticky="ew")
+            self._readiness_card(left, width - 32).pack(fill="x", pady=(0, 14))
+
+        lang_card, lang_body = self._card(left, self.t("language"), icon="language")
+        lang_card.pack(fill="x", pady=(0, 14))
+        self._choice_row(lang_body, 0, self.t("ui_language"), list(self.ui_labels), self.ui_language,
+                         command=self.change_language, compact=compact)
+        self._choice_row(lang_body, 1, self.t("system_language"), list(self.system_labels), self.system_language,
+                         info_key="system_language", compact=compact)
+
+        disp_card, disp_body = self._card(left, self.t("section_display"), icon="video")
+        disp_card.pack(fill="x", pady=(0, 14))
+        self._choice_row(disp_body, 0, self.t("display"), list(self.display_labels), self.display, compact=compact)
+        self._choice_row(disp_body, 1, self.t("resolution"), list(self.resolution_labels), self.resolution, compact=compact)
+        self._choice_row(disp_body, 2, self.t("fps"), self.fps_values, self.fps, compact=compact)
+        self._choice_row(disp_body, 3, self.t("upscaler"), list(self.upscaler_labels), self.upscaler,
+                         info_key="upscaler", compact=compact)
+        self._choice_row(disp_body, 4, self.t("quality"), list(self.preset_labels), self.preset,
+                         info_key="quality", compact=compact)
+        self._choice_row(disp_body, 5, self.t("vsync"), list(self.vsync_labels), self.vsync,
+                         info_key="vsync", compact=compact)
+        self._switch_row(disp_body, 12 if compact else 6, self.t("show_fps"), self.show_fps)
+
+        qual_card, qual_body = self._card(left, self.t("section_quality"), icon="effects")
+        qual_card.pack(fill="x")
+        self._switch_row(qual_body, 0, self.t("ambient_half"), self.ambient_half, info_key="ambient_half")
+        self._switch_row(qual_body, 1, self.t("quarter_depth"), self.quarter_depth, info_key="quarter_depth")
+        self._choice_row(qual_body, 2, self.t("vram"), list(self.vram_labels), self.low_vram,
+                         command=self.change_vram, info_key="vram", compact=compact)
+        self._choice_row(qual_body, 4 if compact else 3, self.t("aniso"), list(self.aniso_labels), self.aniso,
+                         info_key="aniso", compact=compact)
+        self._choice_row(qual_body, 6 if compact else 4, self.t("texture_quality"), list(self.texture_labels),
+                         self.texture_quality, info_key="texture_quality", compact=compact)
+        self._choice_row(qual_body, 8 if compact else 5, self.t("detail_distance"), list(self.detail_labels),
+                         self.detail_distance, info_key="detail_distance", compact=compact)
+
+    def _build_game_view(self, content, mode, width):
+        compact = (mode == "compact")
+        t = self.current_theme
+        content.columnconfigure(0, weight=1)
+        vis_card, vis_body = self._card(content, self.t("section_visuals"), icon="light")
+        vis_card.pack(fill="x", pady=(0, 14))
+
+        for r, (btn_key, cmd, info_key, icon) in enumerate((
+            ("post_effects", self.open_post_effects, "post_effects", "effects"),
+            ("light_options", self.open_light_options, "light_options", "light"),
+        )):
+            row = tk.Frame(vis_body, bg=t["surface"])
+            row.grid(row=r, column=0, sticky="ew", pady=5)
+            VectorButton(row, text=self.t(btn_key), icon=icon, variant="secondary", height=40,
+                         command=cmd, theme_fn=lambda: self.current_theme, reduced_fn=lambda: self.reduced_motion,
+                         tooltip_title=self.t(btn_key).rstrip("…"), tooltip_desc=self.info_text(info_key),
+                         tooltip_manager=self).pack(side="left")
+            InfoButton(row, self.t(btn_key).rstrip("…"), self.info_text(info_key),
+                       lambda: self.current_theme, self).pack(side="left", padx=(8, 0))
+
+        sh_card, sh_body = self._card(content, self.t("section_shaders"), icon="game")
+        sh_card.pack(fill="x")
+        self._switch_row(sh_body, 0, self.t("background_shaders"), self.background_shaders, info_key="background_shaders")
+        self._switch_row(sh_body, 1, self.t("shader_prep"), self.shader_prep, info_key="shader_prep")
+        self._switch_row(sh_body, 2, self.t("job_sleep"), self.job_sleep, info_key="job_sleep")
+        self._switch_row(sh_body, 3, self.t("profile"), self.profile, info_key="profile")
+
+    def on_setting_change(self):
+        self.save()
+        self._update_profile_summary()
+
+    def switch_tab(self, key):
+        if key == self.active_tab:
             return
-        icon = tk.Label(parent, text="ⓘ", bg=BG, fg=MUTED, font=("Segoe UI", 10), cursor="question_arrow")
-        icon.grid(row=row, column=2, sticky="e", padx=(6, 0))
-        tip = {}
+        self.active_tab = key
+        self.build()
 
-        def show(_):
-            window = tk.Toplevel(self)
-            window.wm_overrideredirect(True)
-            window.attributes("-topmost", True)
-            tk.Label(window, text=text, bg=PANEL, fg=TEXT, font=("Segoe UI", 9), justify="left",
-                     wraplength=320, padx=10, pady=7, bd=1, relief="solid").pack()
-            window.update_idletasks()
-            x = icon.winfo_rootx() + icon.winfo_width() + 8
-            y = icon.winfo_rooty() - 4
-            window.wm_geometry(f"+{x}+{y}")
-            icon.configure(fg=ACCENT)
-            tip["window"] = window
+    def toggle_theme(self):
+        self.theme_name = "light" if self.theme_name == "dark" else "dark"
+        self.save()
+        self.build()
 
-        def hide(_):
-            if tip.get("window"):
-                tip.pop("window").destroy()
-            icon.configure(fg=MUTED)
-
-        icon.bind("<Enter>", show)
-        icon.bind("<Leave>", hide)
-
-    def link(self, canvas, x, text, command):
-        item = canvas.create_text(x, self.HEIGHT - 26, text=text, anchor="e", fill=ACCENT, font=("Segoe UI", 9, "underline"))
-        canvas.tag_bind(item, "<Button-1>", lambda _: command())
-        canvas.tag_bind(item, "<Enter>", lambda _: canvas.configure(cursor="hand2"))
-        canvas.tag_bind(item, "<Leave>", lambda _: canvas.configure(cursor=""))
-        return item
+    def toggle_reduced_motion(self):
+        self.reduced_motion = self.reduced_motion_var.get()
+        self.save()
 
     def change_language(self):
         self.language = self.ui_labels[self.ui_language.get()]
+        self._init_variables()
         self.save()
-        window = self.debug_window
-        if window is not None and window.winfo_exists():
-            window.destroy()
-        for window in (self.folders_window, self.controls_window, self.post_window, self.light_window):
-            if window is not None and window.winfo_exists():
-                window.destroy()
+        for win in (self.post_window, self.light_window, self.dinput_window, self.shortcuts_window):
+            if win is not None and win.winfo_exists():
+                win.destroy()
         self.build()
 
     def check_install(self):
@@ -3648,9 +5829,10 @@ class Launcher(tk.Tk):
         return ""
 
     def switches(self):
-        return {"motion_blur": "motion_blur" not in self.post_off, "job_sleep": self.job_sleep.get(), "profile": self.profile.get(),
-                "background_shaders": self.background_shaders.get(), "pro_shadows": self.pro_shadows.get(),
-                "ambient_half": self.ambient_half.get(), "quarter_depth": self.quarter_depth.get(),
+        return {"motion_blur": "motion_blur" not in self.post_off, "job_sleep": self.job_sleep.get(),
+                "profile": self.profile.get(), "background_shaders": self.background_shaders.get(),
+                "pro_shadows": self.pro_shadows.get(), "ambient_half": self.ambient_half.get(),
+                "quarter_depth": self.quarter_depth.get(),
                 "low_vram": self.vram_labels.get(self.low_vram.get(), "auto"),
                 "volumetric_rays": self.volumetric_rays.get(), "shader_prep": self.shader_prep.get()}
 
@@ -3658,11 +5840,9 @@ class Launcher(tk.Tk):
         """Video memory: 2-3 GB also unticks the PS4 Pro's larger shadow maps."""
         if self.vram_labels.get(self.low_vram.get()) == "on":
             self.pro_shadows.set(False)
-        self.save()
+        self.on_setting_change()
 
     def vsync_ini(self):
-        """The VSync list's entry as tlou.ini keys: vsync and that state's mode (the other
-        state's mode stays as it is, for the in-game VSync switch)."""
         state, key, value = VSYNC_MODES[self.vsync_labels.get(self.vsync.get(), "vs_mailbox")]
         return {"vsync": state, key: value}
 
@@ -3676,51 +5856,76 @@ class Launcher(tk.Tk):
                    "fade_distance": self.detail_labels[self.detail_distance.get()],
                    "show_fps": int(self.show_fps.get()), "fire_shadows": int(self.extra_shadows.get()),
                    "system_language": self.system_labels[self.system_language.get()]})
-        SWITCHES.write_text(json.dumps({**self.switches(), "ui_language": self.language, "folders": self.folders,
+        SWITCHES.parent.mkdir(parents=True, exist_ok=True)
+        SWITCHES.write_text(json.dumps({**self.switches(), "ui_language": self.language, "theme": self.theme_name,
+                                        "reduced_motion": self.reduced_motion, "folders": self.folders,
                                         "overrides": self.overrides},
                                        indent=2) + "\n", encoding="utf-8")
 
     def refresh(self):
-        """Keeps JOGAR and the status line current, also for a game started some other way."""
+        """Keeps Launch button and status line current, also for a game started some other way."""
+        if not self._alive:
+            return
+
         def check():
             running = self.process is not None and self.process.poll() is None or game_running()
-            self.after(0, lambda: self.show_state(running))
+            if self._alive:
+                try:
+                    self.after(0, lambda: self.show_state(running))
+                except (tk.TclError, RuntimeError):
+                    pass
+
         threading.Thread(target=check, daemon=True).start()
-        self.after(2000, self.refresh)
+        if self._alive:
+            try:
+                self.after(2000, self.refresh)
+            except (tk.TclError, RuntimeError):
+                pass
 
     def show_state(self, running):
-        # probe_tlou.py deleted the file at the start: the menu's choices go back once it runs.
+        if not self._alive or not self.winfo_exists():
+            return
         if running and not self.was_running and self.disabled:
             self.after(3000, lambda: write_toggles(toggle_mask(self.disabled)))
         self.was_running = running
+        t = self.current_theme
+        self.status_icon.delete("all")
         if self.ready_message:
-            self.canvas.itemconfigure(self.status, text=self.ready_message, fill=ERROR)
-            self.play_button.config(state="disabled", text=self.t("play"), bg=DISABLED)
+            draw_icon(self.status_icon, "warning", 9, 9, 15, t["danger"])
+            self.status_label.configure(text=self.ready_message, fg=t["danger"])
+            self.play_button.config(state="disabled", text=self.t("play"))
         elif self.update_busy and self.update_note:
-            self.canvas.itemconfigure(self.status, text=self.note(), fill=MUTED)
-            self.play_button.config(state="disabled", text=self.t("play"), bg=DISABLED)
+            draw_icon(self.status_icon, "update", 9, 9, 15, t["accent"])
+            self.status_label.configure(text=self.note(), fg=t["muted"])
+            self.play_button.config(state="disabled", text=self.t("play"))
         elif running:
-            self.canvas.itemconfigure(self.status, text=self.t("running").capitalize(), fill=MUTED)
-            self.play_button.config(state="disabled", text=self.t("running"), bg=DISABLED)
+            draw_icon(self.status_icon, "pause", 9, 9, 15, t["accent"])
+            self.status_label.configure(text=self.t("running"), fg=t["muted"])
+            self.play_button.config(state="disabled", text=self.t("running"))
         elif self.update_note:
-            self.canvas.itemconfigure(self.status, text=self.note(), fill=ACCENT)
-            self.play_button.config(state="normal", text=self.t("play"), bg=ACCENT)
+            draw_icon(self.status_icon, "update", 9, 9, 15, t["accent"])
+            self.status_label.configure(text=self.note(), fg=t["accent"])
+            self.play_button.config(state="normal", text=self.t("play"))
         else:
-            self.canvas.itemconfigure(self.status, text=self.t("ready"), fill=MUTED)
-            self.play_button.config(state="normal", text=self.t("play"), bg=ACCENT)
+            draw_icon(self.status_icon, "check_circle", 9, 9, 15, t["success"])
+            self.status_label.configure(text=self.t("ready"), fg=t["muted"])
+            self.play_button.config(state="normal", text=self.t("play"))
+
+    def _shortcut_play(self):
+        if self.play_button._state != "disabled":
+            self.play()
 
     def play(self):
         self.save()
         game = game_folder(self.folders)
         if merged_with_base_executable(game):
-            messagebox.showerror(self.title(), self.t("merged_old_exe").format(game.name), parent=self)
+            show_custom_dialog(self, self.title(), self.t("merged_old_exe").format(game.name), kind="error")
             return
-        self.play_button.config(state="disabled", text=self.t("starting"), bg=DISABLED)
+        self.play_button.config(state="disabled", text=self.t("starting"))
         env = game_env(self.switches(), overrides=self.overrides, folders=self.folders)
         if self.profile.get():
             Path(PROFILE_ENV["GOW3_DUMP_DIR"]).mkdir(parents=True, exist_ok=True)
         RUN_LOG.parent.mkdir(parents=True, exist_ok=True)
-        # 0x08000000 is CREATE_NO_WINDOW: a Windows flag, and POSIX refuses a nonzero creationflags.
         kwargs = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
         with RUN_LOG.open("w", encoding="utf-8") as output:
             self.process = subprocess.Popen(
@@ -3732,9 +5937,6 @@ class Launcher(tk.Tk):
         return self.t(key).format(*values)
 
     def check_updates(self):
-        """Looks for a newer release in the background; a copy run from the source tree (no VERSION)
-        is never updated, nor one RecompLauncher started (it updates the port itself). Offline or
-        GitHub's rate limit: nothing is shown."""
         current = updater.installed_version(ROOT)
         if current is None or self.update_busy or updater.managed():
             return
@@ -3743,10 +5945,12 @@ class Launcher(tk.Tk):
         def work():
             try:
                 result.append(updater.latest_release(current))
-            except Exception:   # offline, rate limit, a bad answer: try again next start
+            except Exception:
                 result.append(None)
 
         def done():
+            if not self._alive or not self.winfo_exists():
+                return
             if not result:
                 self.after(250, done)
                 return
@@ -3755,30 +5959,36 @@ class Launcher(tk.Tk):
                 self.update_note = ("update_available", updater.version_text(result[0]["version"]))
                 self.sync_update_button()
                 self.show_state(self.process is not None and self.process.poll() is None)
+
         threading.Thread(target=work, daemon=True).start()
         self.after(250, done)
 
     def sync_update_button(self):
-        """Shows the update button beside PLAY once a newer release was found (also after build())."""
-        if not self.update_release:
-            self.update_button.place_forget()
+        if not hasattr(self, "update_button"):
             return
-        self.update_button.config(text=self.t("update_button").format(updater.version_text(self.update_release["version"])),
+        if not self.update_release:
+            self.update_button.pack_forget()
+            return
+        ver = updater.version_text(self.update_release["version"])
+        self.update_button.config(text=self.t("update_button").format(ver),
                                   state="disabled" if self.update_busy else "normal")
-        self.update_button.place(x=self.WIDTH - 300 - 192, y=self.HEIGHT - 88, width=180, height=52)
+        if self.update_button.tooltip:
+            self.update_button.tooltip.update_copy(self.t("update_button").format(ver).rstrip("…"),
+                                                   self.t("tip_update"), "")
+        self.update_button.pack(side="right", padx=(0, 8))
 
     def install_update(self):
         release = self.update_release
         if not release or self.update_busy:
             return
         if self.process is not None and self.process.poll() is None or game_running():
-            messagebox.showinfo(self.title(), self.t("update_close_game"), parent=self)
+            show_custom_dialog(self, self.title(), self.t("update_close_game"), kind="info")
             return
         version = updater.version_text(release["version"])
-        if not messagebox.askyesno(self.title(), self.t("update_confirm").format(version, round(release["size"] / 1e6))
-                                   + f"\n\n{release['page']}", parent=self):
+        msg = self.t("update_confirm").format(version, round(release["size"] / 1e6)) + f"\n\n{release['page']}"
+        if not show_custom_dialog(self, self.t("update_button").format(version).rstrip("…"), msg, kind="confirm"):
             return
-        self.save()   # settings live in analysis/, which the update never touches
+        self.save()
         self.update_busy = True
         self.update_note = ("update_downloading", "0%")
         self.sync_update_button()
@@ -3796,12 +6006,14 @@ class Launcher(tk.Tk):
                 state["error"] = str(error) or error.__class__.__name__
 
         def tick():
+            if not self._alive or not self.winfo_exists():
+                return
             if state["error"]:
                 self.update_busy = False
                 self.update_note = ("update_available", version)
                 self.sync_update_button()
                 self.show_state(False)
-                messagebox.showerror(self.title(), self.t("update_failed").format(state["error"]), parent=self)
+                show_custom_dialog(self, self.title(), self.t("update_failed").format(state["error"]), kind="error")
                 return
             if state["staged"]:
                 self.update_note = ("update_installing",)
@@ -3812,7 +6024,7 @@ class Launcher(tk.Tk):
                     state["error"] = str(error)
                     tick()
                     return
-                self.destroy()   # apply_update.py waits for this process to exit
+                self.destroy()
                 return
             done, total = state["progress"]
             self.update_note = ("update_downloading", f"{100 * done / total:.0f}%" if total else f"{done / 1e6:.0f} MB")
@@ -3822,68 +6034,109 @@ class Launcher(tk.Tk):
         threading.Thread(target=work, daemon=True).start()
         self.after(200, tick)
 
-    def open_debug(self):
-        if self.debug_window is not None and self.debug_window.winfo_exists():
-            self.debug_window.lift()
+    def open_shortcuts(self):
+        if self.shortcuts_window is not None and self.shortcuts_window.winfo_exists():
+            self.shortcuts_window.lift()
             return
-        self.debug_window = window = tk.Toplevel(self, bg=BG)
-        window.title(self.t("debug"))
-        window.geometry(f"640x640+{self.winfo_rootx() + 40}+{self.winfo_rooty() + 20}")
-        tk.Label(window, text=self.t("warn"), bg=BG, fg=ERROR, font=("Segoe UI", 10)).pack(anchor="w", padx=14, pady=(12, 8))
-        tabs = ttk.Notebook(window)
-        tabs.pack(fill="both", expand=True, padx=14)
-        self.live_tab(tabs)
-        self.startup_tab(tabs)
-
-    def scroll_area(self, tabs, title, note):
-        outer = tk.Frame(tabs, bg=PANEL)
-        tabs.add(outer, text=title)
-        tk.Label(outer, text=note, bg=PANEL, fg=MUTED, font=("Segoe UI", 9), justify="left").pack(anchor="w", padx=10, pady=(8, 4))
-        canvas = tk.Canvas(outer, bg=PANEL, highlightthickness=0)
-        bar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
-        body = tk.Frame(canvas, bg=PANEL)
-        body.bind("<Configure>", lambda _: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.create_window((0, 0), window=body, anchor="nw")
-        canvas.configure(yscrollcommand=bar.set)
-        canvas.bind("<Enter>", lambda _: canvas.bind_all(
-            "<MouseWheel>", lambda e: canvas.winfo_exists() and canvas.yview_scroll(-e.delta // 120, "units")))
-        bar.pack(side="right", fill="y")
-        canvas.pack(side="left", fill="both", expand=True, padx=(10, 0), pady=(0, 8))
-        return outer, body
+        t = self.current_theme
+        self.shortcuts_window = win = ModalSheet(
+            self, f"{self.t('app_title')}  /  {self.t('shortcuts_title')}", self.t("shortcuts_title"),
+            lambda: self.current_theme, lambda: self.reduced_motion, tooltip_manager=self, width=520, height=440)
+        tk.Label(win.content, text=self.t("shortcuts_note"), bg=t["bg"], fg=t["muted"],
+                 font=ui_font(10), anchor="w", justify="left", wraplength=460).pack(fill="x", pady=(0, 12))
+        card = tk.Frame(win.content, bg=t["surface"], highlightthickness=1, highlightbackground=t["border"],
+                        padx=14, pady=10)
+        card.pack(fill="both", expand=True)
+        card.columnconfigure(1, weight=1)
+        rows = [
+            ("Ctrl+P", self.t("sc_play")),
+            ("Ctrl+T", self.t("sc_theme")),
+            ("F1", self.t("sc_shortcuts")),
+            ("Ctrl+1 – Ctrl+5", self.t("sc_tabs")),
+            ("Left / Right / Up / Down", self.t("sc_arrows")),
+            ("Enter / Space", self.t("sc_activate")),
+            ("Esc", self.t("sc_escape")),
+        ]
+        for idx, (keys, desc) in enumerate(rows):
+            tk.Label(card, text=keys, bg=t["surface_alt"], fg=t["accent"], font=ui_font(10, "bold"),
+                     padx=8, pady=3).grid(row=idx, column=0, sticky="w", padx=(0, 14), pady=5)
+            tk.Label(card, text=desc, bg=t["surface"], fg=t["text"], font=ui_font(10),
+                     anchor="w").grid(row=idx, column=1, sticky="w", pady=5)
 
     def debug_text(self, text):
-        """A debug or controls window text in the launcher's language."""
         table = DEBUG_TEXT if text in DEBUG_TEXT else CONTROL_TEXT
         if self.language in DEBUG_LANGUAGES and text in table:
             return table[text][DEBUG_LANGUAGES.index(self.language)]
         return text
 
-    def group(self, body, title):
-        tk.Label(body, text=self.debug_text(title), bg=PANEL, fg=ACCENT, font=("Segoe UI Semibold", 10)).pack(anchor="w", pady=(8, 2))
+    def open_debug(self):
+        self.debug_window = self
+        self.switch_tab("diagnostics")
 
-    def option(self, body, text, variable, command):
-        tk.Checkbutton(body, text=self.debug_text(text), variable=variable, command=command, bg=PANEL, fg=TEXT, selectcolor=BG,
-                       activebackground=PANEL, activeforeground=TEXT, font=("Segoe UI", 10), bd=0,
-                       highlightthickness=0, anchor="w").pack(anchor="w")
+    def open_controls(self):
+        self.controls_window = self
+        self.switch_tab("controls")
 
-    def reset_link(self, outer, command):
-        button = tk.Button(outer, text=self.t("reset"), command=command, bg=BG, fg=TEXT, bd=0, cursor="hand2",
-                           activebackground=BG, activeforeground=ACCENT, font=("Segoe UI", 9))
-        button.place(relx=1.0, x=-30, y=6, anchor="ne")
+    def open_folders(self):
+        self.folders_window = self
+        self.switch_tab("folders")
 
-    def live_tab(self, tabs):
-        outer, body = self.scroll_area(tabs, self.t("tab_live"), self.t("note_live"))
+    def save_aim_assist(self):
+        write_ini({"aim_assist": int(self.aim_assist.get())})
+
+    def _build_diagnostics_view(self, content, mode, width):
+        t = self.current_theme
+        content.columnconfigure(0, weight=1)
+
+        app_card, app_body = self._card(content, self.t("appearance"), icon="motion")
+        app_card.pack(fill="x", pady=(0, 14))
+        self._switch_row(app_body, 0, self.t("reduced_motion"), self.reduced_motion_var,
+                         command=self.toggle_reduced_motion, info_key=None)
+        tk.Label(app_body, text=self.t("reduced_motion_info"), bg=t["surface"], fg=t["muted"],
+                 font=ui_font(10), anchor="w", wraplength=max(260, width - 90), justify="left").grid(
+            row=1, column=0, columnspan=2, sticky="w", pady=(0, 8))
+        VectorButton(app_body, text=self.t("log"), icon="log", variant="secondary", height=38,
+                     command=self.open_log, theme_fn=lambda: self.current_theme,
+                     reduced_fn=lambda: self.reduced_motion, tooltip_title=self.t("log"),
+                     tooltip_desc=self.t("tip_open_log"), tooltip_manager=self).grid(row=2, column=0, sticky="w", pady=(4, 0))
+
+        warn = tk.Frame(content, bg=t["surface"], highlightthickness=1, highlightbackground=t["danger"],
+                        padx=14, pady=10)
+        warn.pack(fill="x", pady=(0, 14))
+        wic = tk.Canvas(warn, width=20, height=20, bg=t["surface"], highlightthickness=0)
+        wic.pack(side="left", padx=(0, 10))
+        draw_icon(wic, "warning", 10, 10, 16, t["danger"])
+        tk.Label(warn, text=self.t("warn"), bg=t["surface"], fg=t["danger"], font=ui_font(10, "bold"),
+                 anchor="w", wraplength=max(240, width - 90), justify="left").pack(side="left", fill="x", expand=True)
+
+        top_bar = tk.Frame(content, bg=t["bg"])
+        top_bar.pack(fill="x", pady=(0, 12))
+        sub_var = tk.StringVar(value=self.diag_subtab)
+        seg = SegmentedControl(top_bar, [("live", self.t("tab_live")), ("startup", self.t("tab_startup"))],
+                               sub_var, command=lambda: self._switch_diag_subtab(sub_var.get()),
+                               theme_fn=lambda: self.current_theme, bg_key="bg")
+        if mode == "compact":
+            seg.pack(fill="x", anchor="w")
+        else:
+            seg.pack(side="left", fill="x", expand=True)
+
+        if self.diag_subtab == "live":
+            self._build_live_diag(content, top_bar, width)
+        else:
+            self._build_startup_diag(content, top_bar, width)
+
+    def _switch_diag_subtab(self, sub):
+        if sub != self.diag_subtab:
+            self.diag_subtab = sub
+            self.build()
+
+    def _build_live_diag(self, content, top_bar, width):
+        t = self.current_theme
         variables = {}
 
         def apply(bit):
             (self.disabled.discard if variables[bit].get() else self.disabled.add)(bit)
             write_toggles(toggle_mask(self.disabled))
-
-        for title, items in TOGGLES:
-            self.group(body, title)
-            for text, bit in items:
-                variables[bit] = tk.BooleanVar(value=bit not in self.disabled)
-                self.option(body, text, variables[bit], lambda b=bit: apply(b))
 
         def reset():
             self.disabled.clear()
@@ -3891,10 +6144,25 @@ class Launcher(tk.Tk):
             for variable in variables.values():
                 variable.set(True)
 
-        self.reset_link(outer, reset)
+        VectorButton(top_bar, text=self.t("reset"), icon="reset", variant="secondary", height=36,
+                     command=reset, theme_fn=lambda: self.current_theme, reduced_fn=lambda: self.reduced_motion,
+                     tooltip_title=self.t("reset"), tooltip_desc=self.t("tip_reset"),
+                     tooltip_manager=self).pack(anchor="w" if (self._layout_mode == "compact") else "e",
+                                                side="top" if (self._layout_mode == "compact") else "right",
+                                                pady=(8, 0) if (self._layout_mode == "compact") else 0)
 
-    def startup_tab(self, tabs):
-        outer, body = self.scroll_area(tabs, self.t("tab_startup"), self.t("note_startup"))
+        tk.Label(content, text=self.t("note_live"), bg=t["bg"], fg=t["muted"], font=ui_font(10),
+                 wraplength=max(260, width - 60), justify="left").pack(anchor="w", pady=(0, 10))
+        for title, items in TOGGLES:
+            card, body = self._card(content, self.debug_text(title), icon="diagnostics")
+            card.pack(fill="x", pady=(0, 12))
+            for idx, (text, bit) in enumerate(items):
+                variables[bit] = tk.BooleanVar(value=bit not in self.disabled)
+                self._switch_row(body, idx, self.debug_text(text), variables[bit],
+                                 command=lambda b=bit: apply(b))
+
+    def _build_startup_diag(self, content, top_bar, width):
+        t = self.current_theme
         variables = {}
 
         def apply(option):
@@ -3906,14 +6174,6 @@ class Launcher(tk.Tk):
                 self.overrides[name] = on_value if wanted else off_value
             self.save()
 
-        for title, items in STARTUP:
-            self.group(body, title)
-            for option in items:
-                text, name, on_value, _, default = option
-                current = self.overrides.get(name)
-                variables[name] = tk.BooleanVar(value=default if current is None else current == on_value)
-                self.option(body, text, variables[name], lambda o=option: apply(o))
-
         def reset():
             self.overrides.clear()
             self.save()
@@ -3921,47 +6181,72 @@ class Launcher(tk.Tk):
                 for _, name, _, _, default in items:
                     variables[name].set(default)
 
-        self.reset_link(outer, reset)
+        VectorButton(top_bar, text=self.t("reset"), icon="reset", variant="secondary", height=36,
+                     command=reset, theme_fn=lambda: self.current_theme, reduced_fn=lambda: self.reduced_motion,
+                     tooltip_title=self.t("reset"), tooltip_desc=self.t("tip_reset"),
+                     tooltip_manager=self).pack(anchor="w" if (self._layout_mode == "compact") else "e",
+                                                side="top" if (self._layout_mode == "compact") else "right",
+                                                pady=(8, 0) if (self._layout_mode == "compact") else 0)
 
-    def open_controls(self):
-        if self.controls_window is not None and self.controls_window.winfo_exists():
-            self.controls_window.lift()
-            return
-        self.controls_window = window = tk.Toplevel(self, bg=BG)
-        window.title(self.t("controls"))
-        height = min(940, self.winfo_screenheight() - 80)   # the Controller tab's cards fit at 940
-        window.geometry(f"780x{height}+{self.winfo_rootx() + 40}+{max(0, min(self.winfo_rooty() + 20, self.winfo_screenheight() - height - 60))}")
-        tabs = ttk.Notebook(window)
-        tabs.pack(fill="both", expand=True, padx=14, pady=14)
-        # Aim assist (aim_assist in tlou.ini; tools/probe_tlou.py patches the game's aim settings
-        # at start): one switch, shown in the Controller and Mouse tabs.
-        self.aim_assist = tk.BooleanVar(value=read_ini().get("aim_assist", "1") != "0")
-        self.pad_tab(window, tabs)
-        self.keys_tab(window, tabs)
-        self.mouse_tab(tabs)
+        tk.Label(content, text=self.t("note_startup"), bg=t["bg"], fg=t["muted"], font=ui_font(10),
+                 wraplength=max(260, width - 60), justify="left").pack(anchor="w", pady=(0, 10))
+        for title, items in STARTUP:
+            card, body = self._card(content, self.debug_text(title), icon="diagnostics")
+            card.pack(fill="x", pady=(0, 12))
+            for idx, option in enumerate(items):
+                text, name, on_value, _, default = option
+                current = self.overrides.get(name)
+                variables[name] = tk.BooleanVar(value=default if current is None else current == on_value)
+                self._switch_row(body, idx, self.debug_text(text), variables[name],
+                                 command=lambda o=option: apply(o))
 
-    def save_aim_assist(self):
-        write_ini({"aim_assist": int(self.aim_assist.get())})
+    def _build_controls_view(self, content, mode, width):
+        t = self.current_theme
+        content.columnconfigure(0, weight=1)
+        top_bar = tk.Frame(content, bg=t["bg"])
+        top_bar.pack(fill="x", pady=(0, 12))
+        sub_var = tk.StringVar(value=self.controls_subtab)
+        sub_options = [
+            ("pad", self.debug_text("Controle")),
+            ("keys", self.debug_text("Teclado e mouse")),
+            ("mouse", self.debug_text("Mouse")),
+        ]
+        seg = SegmentedControl(top_bar, sub_options, sub_var,
+                               command=lambda: self._switch_controls_subtab(sub_var.get()),
+                               theme_fn=lambda: self.current_theme, bg_key="bg")
+        if mode == "compact":
+            seg.pack(fill="x", anchor="w")
+        else:
+            seg.pack(side="left", fill="x", expand=True)
 
-    def pad_tab(self, window, tabs):
-        """A drawn controller that follows the controller (SDL3, while the tab is shown) and the bound keys
-        and mouse buttons, and the controller's vibration (vibration in tlou.ini, runtime_pad.c)."""
-        outer = tk.Frame(tabs, bg=PANEL)
-        tabs.add(outer, text=self.debug_text("Controle"))
-        tk.Label(outer, text=self.debug_text("Mexa no controle ou aperte as teclas e os botões do mouse configurados: "
-                                             "o desenho mostra cada comando."),
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=560, justify="left").pack(anchor="w", padx=10, pady=(8, 2))
-        view = PadView(outer)
-        view.canvas.pack(padx=10, pady=(6, 0))
-        status = tk.Label(outer, bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
-        status.pack(pady=(2, 0))
+        if self.controls_subtab == "pad":
+            self._build_pad_subtab(content, top_bar, mode, width)
+        elif self.controls_subtab == "keys":
+            self._build_keys_subtab(content, top_bar, mode, width)
+        else:
+            self._build_mouse_subtab(content, top_bar, mode, width)
 
-        card = tk.Frame(outer, bg=BG, highlightthickness=1, highlightbackground="#262626")
-        card.pack(fill="x", padx=10, pady=(16, 0))
-        tk.Label(card, text=self.debug_text("Vibração").upper(), bg=BG, fg=ACCENT,
-                 font=("Segoe UI Semibold", 9)).pack(anchor="w", padx=14, pady=(10, 2))
-        row = tk.Frame(card, bg=BG)
-        row.pack(anchor="w", fill="x", padx=12, pady=(0, 12))
+    def _switch_controls_subtab(self, sub):
+        if sub != self.controls_subtab:
+            self.controls_subtab = sub
+            self.build()
+
+    def _build_pad_subtab(self, content, top_bar, mode, width):
+        t = self.current_theme
+        compact = (mode == "compact")
+        pad_card, pad_body = self._card(content, self.debug_text("Controle"),
+                                        self.debug_text("Mexa no controle ou aperte as teclas e os botões do mouse configurados: "
+                                                        "o desenho mostra cada comando."),
+                                        icon="controls")
+        pad_card.pack(fill="x", pady=(0, 12))
+        view = PadView(pad_body, theme_fn=lambda: self.current_theme, width=max(260, min(700, width - 96)))
+        view.canvas.pack(pady=(4, 6))
+        status = tk.Label(pad_body, bg=t["surface"], fg=t["muted"], font=ui_font(10),
+                          wraplength=max(220, width - 84), justify="center")
+        status.pack(pady=(4, 4))
+
+        vib_card, vib_body = self._card(content, self.debug_text("Vibração"), icon="controls")
+        vib_card.pack(fill="x", pady=(0, 12))
         vibration = tk.BooleanVar(value=read_ini().get("vibration", "1") != "0")
         state = {"reader": None, "held": set(), "flash": {}, "lookup": {}, "walk_toggle": False, "walk_speed": 0.75,
                  "walking": False, "walk_was": False, "job": None}
@@ -3975,111 +6260,94 @@ class Launcher(tk.Tk):
             write_ini({"vibration": int(vibration.get())})
             tester.config(state="normal" if vibration.get() else "disabled")
 
-        tk.Checkbutton(row, text=self.debug_text("Vibração do controle"), variable=vibration, command=save, bg=BG,
-                       fg=TEXT, selectcolor=PANEL, activebackground=BG, activeforeground=TEXT, font=("Segoe UI", 10),
-                       bd=0, highlightthickness=0, takefocus=0).pack(side="left")
-        tester = tk.Button(row, text=self.debug_text("Testar vibração"), command=test, bg=PANEL, fg=TEXT, bd=0,
-                           cursor="hand2", activebackground="#222", activeforeground=ACCENT, font=("Segoe UI", 9),
-                           padx=12, pady=3, takefocus=0, disabledforeground="#555")
-        tester.pack(side="left", padx=(14, 0))
-        tk.Label(row, text=self.debug_text("Vale na próxima vez que o jogo abrir."), bg=BG, fg=MUTED,
-                 font=("Segoe UI", 9)).pack(side="left", padx=(14, 0))
-        tester.config(state="normal" if vibration.get() else "disabled")
+        self._switch_row(vib_body, 0, self.debug_text("Vibração do controle"), vibration, command=save)
+        vib_row = tk.Frame(vib_body, bg=t["surface"])
+        vib_row.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        tester = VectorButton(vib_row, text=self.debug_text("Testar vibração"), icon="controls", variant="secondary",
+                              height=36, command=test, theme_fn=lambda: self.current_theme,
+                              reduced_fn=lambda: self.reduced_motion,
+                              tooltip_title=self.debug_text("Testar vibração"),
+                              tooltip_desc=self.t("tip_test_rumble"), tooltip_manager=self,
+                              state="normal" if vibration.get() else "disabled")
+        if compact:
+            tester.pack(anchor="w")
+            tk.Label(vib_row, text=self.debug_text("Vale na próxima vez que o jogo abrir."), bg=t["surface"],
+                     fg=t["muted"], font=ui_font(10), wraplength=max(220, width - 84), justify="left").pack(
+                anchor="w", pady=(6, 0))
+        else:
+            tester.pack(side="left")
+            tk.Label(vib_row, text=self.debug_text("Vale na próxima vez que o jogo abrir."), bg=t["surface"],
+                     fg=t["muted"], font=ui_font(10), wraplength=max(180, width - 260), justify="left").pack(
+                side="left", padx=(12, 0))
 
-        # Aim assist and the flashlight side by side: the tab fits in the window.
-        pair = tk.Frame(outer, bg=PANEL)
-        pair.pack(fill="x", padx=10, pady=(10, 0))
-        pair.columnconfigure((0, 1), weight=1, uniform="pair")
-        aim_card = tk.Frame(pair, bg=BG, highlightthickness=1, highlightbackground="#262626")
-        aim_card.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
-        tk.Label(aim_card, text=self.debug_text("Mira").upper(), bg=BG, fg=ACCENT,
-                 font=("Segoe UI Semibold", 9)).pack(anchor="w", padx=14, pady=(10, 2))
-        tk.Checkbutton(aim_card, text=self.debug_text("Assistência de mira"), variable=self.aim_assist,
-                       command=self.save_aim_assist, bg=BG, fg=TEXT, selectcolor=PANEL, activebackground=BG,
-                       activeforeground=TEXT, font=("Segoe UI", 10), bd=0, highlightthickness=0,
-                       takefocus=0).pack(anchor="w", padx=12)
-        tk.Label(aim_card, text=self.debug_text("Desligada: o jogo não ajuda a mira a seguir os inimigos. "
+        pair = tk.Frame(content, bg=t["bg"])
+        pair.pack(fill="x", pady=(0, 12))
+        if not compact:
+            pair.columnconfigure((0, 1), weight=1, uniform="pair")
+
+        aim_card, aim_body = self._card(pair, self.debug_text("Mira"), icon="game")
+        self._switch_row(aim_body, 0, self.debug_text("Assistência de mira"), self.aim_assist,
+                         command=self.save_aim_assist)
+        tk.Label(aim_body, text=self.debug_text("Desligada: o jogo não ajuda a mira a seguir os inimigos. "
                                                 "Vale na próxima vez que o jogo abrir."),
-                 bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=330, justify="left").pack(anchor="w", padx=14,
-                                                                                              pady=(0, 10))
+                 bg=t["surface"], fg=t["muted"], font=ui_font(10), wraplength=max(220, (width // 2) - 80 if not compact else width - 80),
+                 justify="left").grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
-        # Flashlight (flashlight_fix in tlou.ini; tools/probe_tlou.py applies the "Flashlight Does Not
-        # Turn Off" cheat at start when on, the default).
         flashlight = tk.BooleanVar(value=read_ini().get("flashlight_fix", "1") != "0")
-
-        def save_flashlight():
-            write_ini({"flashlight_fix": int(flashlight.get())})
-
-        light_card = tk.Frame(pair, bg=BG, highlightthickness=1, highlightbackground="#262626")
-        light_card.grid(row=0, column=1, sticky="nsew", padx=(5, 0))
-        tk.Label(light_card, text=self.debug_text("Lanterna").upper(), bg=BG, fg=ACCENT,
-                 font=("Segoe UI Semibold", 9)).pack(anchor="w", padx=14, pady=(10, 2))
-        tk.Checkbutton(light_card, text=self.debug_text("Lanterna nunca falha"), variable=flashlight,
-                       command=save_flashlight, bg=BG, fg=TEXT, selectcolor=PANEL, activebackground=BG,
-                       activeforeground=TEXT, font=("Segoe UI", 10), bd=0, highlightthickness=0,
-                       takefocus=0).pack(anchor="w", padx=12)
-        tk.Label(light_card, text=self.debug_text("Ligada: a lanterna não pisca nem apaga, sem precisar agitar o "
+        light_card, light_body = self._card(pair, self.debug_text("Lanterna"), icon="light")
+        self._switch_row(light_body, 0, self.debug_text("Lanterna nunca falha"), flashlight,
+                         command=lambda: write_ini({"flashlight_fix": int(flashlight.get())}))
+        tk.Label(light_body, text=self.debug_text("Ligada: a lanterna não pisca nem apaga, sem precisar agitar o "
                                                   "controle. Vale na próxima vez que o jogo abrir."),
-                 bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=330, justify="left").pack(anchor="w", padx=14,
-                                                                                              pady=(0, 10))
+                 bg=t["surface"], fg=t["muted"], font=ui_font(10), wraplength=max(220, (width // 2) - 80 if not compact else width - 80),
+                 justify="left").grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
-        # DirectInput controllers (dinput in tlou.ini; the buttons and sticks in open_dinput).
-        dinput_card = tk.Frame(outer, bg=BG, highlightthickness=1, highlightbackground="#262626")
-        dinput_card.pack(fill="x", padx=10, pady=(10, 0))
-        tk.Label(dinput_card, text=self.debug_text("Controle DirectInput").upper(), bg=BG, fg=ACCENT,
-                 font=("Segoe UI Semibold", 9)).pack(anchor="w", padx=14, pady=(10, 2))
-        dinput_row = tk.Frame(dinput_card, bg=BG)
-        dinput_row.pack(anchor="w", fill="x", padx=12)
-        mode = read_ini().get("dinput", "1").strip().lower()
-        dinput = tk.StringVar(value=mode if mode in ("1", "force", "0") else "1")
+        if compact:
+            aim_card.pack(fill="x", pady=(0, 12))
+            light_card.pack(fill="x")
+        else:
+            aim_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+            light_card.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+
+        di_card, di_body = self._card(content, self.debug_text("Controle DirectInput"),
+                                      self.debug_text("Para controles que o jogo não reconhece. “Todos os controles” usa "
+                                                      "este mapeamento também nos reconhecidos (sem vibração). Vale na "
+                                                      "próxima vez que o jogo abrir."), icon="controls")
+        di_card.pack(fill="x", pady=(0, 12))
+        mode_val = read_ini().get("dinput", "1").strip().lower()
+        dinput = tk.StringVar(value=mode_val if mode_val in ("1", "force", "0") else "1")
 
         def save_dinput():
             write_ini({"dinput": dinput.get()})
-            if state["reader"]:   # the drawing reads the controller as the game will
+            if state["reader"]:
                 state["reader"].close()
                 state["reader"] = GameReader(dinput.get())
 
-        for value, text in (("1", "Só controles não reconhecidos"), ("force", "Todos os controles"),
-                            ("0", "Desligado")):
-            tk.Radiobutton(dinput_row, text=self.debug_text(text), variable=dinput, value=value, command=save_dinput,
-                           bg=BG, fg=TEXT, selectcolor=PANEL, activebackground=BG, activeforeground=TEXT,
-                           font=("Segoe UI", 10), bd=0, highlightthickness=0, takefocus=0).pack(side="left", padx=(0, 12))
-        tk.Button(dinput_row, text=self.debug_text("Remapear…"), command=lambda: self.open_dinput(window), bg=PANEL,
-                  fg=TEXT, bd=0, cursor="hand2", activebackground="#222", activeforeground=ACCENT, font=("Segoe UI", 9),
-                  padx=12, pady=3, takefocus=0).pack(side="right")
-        tk.Label(dinput_card, text=self.debug_text("Para controles que o jogo não reconhece. \"Todos os controles\" usa "
-                                                   "este mapeamento também nos reconhecidos (sem vibração). Vale na "
-                                                   "próxima vez que o jogo abrir."),
-                 bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=560, justify="left").pack(anchor="w", padx=14,
-                                                                                              pady=(2, 10))
+        di_opts = [("1", self.debug_text("Só controles não reconhecidos")),
+                   ("force", self.debug_text("Todos os controles")),
+                   ("0", self.debug_text("Desligado"))]
+        SegmentedControl(di_body, di_opts, dinput, command=save_dinput,
+                         theme_fn=lambda: self.current_theme, bg_key="surface").grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        VectorButton(di_body, text=self.debug_text("Remapear…"), icon="controls", variant="secondary", height=36,
+                     command=lambda: self.open_dinput(self), theme_fn=lambda: self.current_theme,
+                     reduced_fn=lambda: self.reduced_motion, tooltip_title=self.debug_text("Remapear controle DirectInput"),
+                     tooltip_desc=self.t("tip_remap"), tooltip_manager=self).grid(row=1, column=0, sticky="w")
 
-        # Button icons (prompts in tlou.ini, gow3_settings.cpp; the in-game menu has the same choice):
-        # auto follows the device used last, the others are fixed.
-        icons_card = tk.Frame(outer, bg=BG, highlightthickness=1, highlightbackground="#262626")
-        icons_card.pack(fill="x", padx=10, pady=(10, 0))
-        tk.Label(icons_card, text=self.debug_text("Ícones dos botões").upper(), bg=BG, fg=ACCENT,
-                 font=("Segoe UI Semibold", 9)).pack(anchor="w", padx=14, pady=(10, 2))
-        icons_row = tk.Frame(icons_card, bg=BG)
-        icons_row.pack(anchor="w", padx=12)
+        ic_card, ic_body = self._card(content, self.debug_text("Ícones dos botões"),
+                                      self.debug_text("Automático troca entre teclado e controle conforme o que você usa. "
+                                                      "“Do controle conectado” segue o tipo do controle (letras da Nintendo, "
+                                                      "por exemplo). Vale na próxima vez que o jogo abrir."), icon="info")
+        ic_card.pack(fill="x")
         known_icons = ("auto", "keyboard", "playstation", "xbox", "controller")
-        older = {"1": "keyboard", "0": "controller", "gamepad": "controller"}   # GOW3_PROMPTS's older values
-        current = read_ini().get("prompts", "auto").strip().lower()
-        current = older.get(current, current)
-        icons = tk.StringVar(value=current if current in known_icons else "auto")
-        for value, text in (("auto", "Automático"), ("keyboard", "Teclado e mouse"), ("playstation", "PlayStation"),
-                            ("xbox", "Xbox"), ("controller", "Do controle conectado")):
-            tk.Radiobutton(icons_row, text=self.debug_text(text), variable=icons, value=value,
-                           command=lambda: write_ini({"prompts": icons.get()}), bg=BG, fg=TEXT, selectcolor=PANEL,
-                           activebackground=BG, activeforeground=TEXT, font=("Segoe UI", 10), bd=0,
-                           highlightthickness=0, takefocus=0).pack(side="left", padx=(0, 12))
-        tk.Label(icons_card, text=self.debug_text(
-                     'Automático troca entre teclado e controle conforme o que você usa. "Do controle conectado" segue o '
-                     'tipo do controle (letras da Nintendo, por exemplo). Vale na próxima vez que o jogo abrir.'),
-                 bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=560, justify="left").pack(anchor="w", padx=14,
-                                                                                              pady=(2, 10))
-
-        def shown():
-            return outer.winfo_exists() and tabs.select() == str(outer)
+        older = {"1": "keyboard", "0": "controller", "gamepad": "controller"}
+        cur_icon = older.get(read_ini().get("prompts", "auto").strip().lower(),
+                             read_ini().get("prompts", "auto").strip().lower())
+        icons = tk.StringVar(value=cur_icon if cur_icon in known_icons else "auto")
+        icon_opts = [(v, self.debug_text(lbl)) for v, lbl in (
+            ("auto", "Automático"), ("keyboard", "Teclado e mouse"), ("playstation", "PlayStation"),
+            ("xbox", "Xbox"), ("controller", "Do controle conectado"))]
+        SegmentedControl(ic_body, icon_opts, icons, command=lambda: write_ini({"prompts": icons.get()}),
+                         theme_fn=lambda: self.current_theme, bg_key="surface").grid(row=0, column=0, sticky="ew")
 
         def source_key(kind, name):
             return kind, name.lower()
@@ -4098,7 +6366,7 @@ class Launcher(tk.Tk):
             name = key_from_event(event.keysym, event.keycode)
             if name:
                 state["held"].add(source_key("key", name))
-            return "break"    # no focus moves, no Space on a button, no Alt menu while trying keys
+            return "break"
 
         def key_release(event):
             name = key_from_event(event.keysym, event.keycode)
@@ -4128,7 +6396,7 @@ class Launcher(tk.Tk):
 
         def tick():
             state["job"] = None
-            if not shown():
+            if not self._alive or not canvas.winfo_exists():
                 return
             now = time.monotonic()
             state["flash"] = {s: until for s, until in state["flash"].items() if until > now}
@@ -4140,7 +6408,7 @@ class Launcher(tk.Tk):
                                                  "right"})
             if "touchpad" in pressed:
                 pressed |= {"touchpad_left", "touchpad_right"}
-            if "share" in pressed:      # Back/View/Share: the right side of the touchpad (runtime_pad.c)
+            if "share" in pressed:
                 pressed.add("touchpad_right")
             l2, r2 = max(l2, 1.0 if "l2" in actions else 0.0), max(r2, 1.0 if "r2" in actions else 0.0)
             lx, ly = lx + axis(actions, "ls_left", "ls_right"), ly + axis(actions, "ls_up", "ls_down")
@@ -4172,33 +6440,26 @@ class Launcher(tk.Tk):
                     text += " (DirectInput)"
             else:
                 text = self.debug_text("Nenhum controle conectado.")
-            if status.cget("text") != text:
+            if status.winfo_exists() and status.cget("text") != text:
                 status.config(text=text)
-            state["job"] = outer.after(16, tick)
+            state["job"] = canvas.after(16, tick)
 
         def stop():
             if state["job"]:
-                outer.after_cancel(state["job"])
+                try:
+                    canvas.after_cancel(state["job"])
+                except tk.TclError:
+                    pass
                 state["job"] = None
             if state["reader"]:
                 state["reader"].close()
                 state["reader"] = None
             state["held"].clear()
 
-        def changed(_=None):
-            if shown():
-                load_bindings()
-                if state["reader"] is None:
-                    state["reader"] = GameReader(dinput.get())
-                canvas.after_idle(canvas.focus_set)
-                if state["job"] is None:
-                    tick()
-            else:
-                stop()
-
-        tabs.bind("<<NotebookTabChanged>>", changed, add="+")
-        outer.after_idle(changed)
-        outer.bind("<Destroy>", lambda e: stop() if e.widget is outer else None)
+        load_bindings()
+        state["reader"] = GameReader(dinput.get())
+        self._pad_stop_cb = stop
+        tick()
 
         def reset():
             vibration.set(True)
@@ -4206,25 +6467,30 @@ class Launcher(tk.Tk):
             self.aim_assist.set(True)
             self.save_aim_assist()
             flashlight.set(True)
-            save_flashlight()
+            write_ini({"flashlight_fix": 1})
             dinput.set("1")
             save_dinput()
             icons.set("auto")
             write_ini({"prompts": "auto"})
 
-        self.reset_link(outer, reset)
-        window.pad_view, window.pad_state = view, state   # (tests)
+        VectorButton(top_bar, text=self.t("reset"), icon="reset", variant="secondary", height=36,
+                     command=reset, theme_fn=lambda: self.current_theme, reduced_fn=lambda: self.reduced_motion,
+                     tooltip_title=self.t("reset"), tooltip_desc=self.t("tip_reset"),
+                     tooltip_manager=self).pack(anchor="w" if (self._layout_mode == "compact") else "e",
+                                                side="top" if (self._layout_mode == "compact") else "right",
+                                                pady=(8, 0) if (self._layout_mode == "compact") else 0)
+        self.pad_view, self.pad_state = view, state
 
     def open_dinput(self, parent):
-        """The DirectInput controller's buttons and sticks (dinput_buttons, dinput_axes in tlou.ini): click
-        a box, then press the controller's button or move its stick (Esc cancels, Delete clears)."""
+        """The DirectInput controller's buttons and sticks in a focus-trapped ModalSheet."""
         if getattr(self, "dinput_window", None) is not None and self.dinput_window.winfo_exists():
             self.dinput_window.lift()
             return
-        self.dinput_window = window = tk.Toplevel(parent, bg=PANEL)
-        window.title(self.debug_text("Remapear controle DirectInput"))
-        window.geometry(f"560x{min(820, self.winfo_screenheight() - 80)}+{parent.winfo_rootx() + 60}+"
-                        f"{max(0, parent.winfo_rooty() + 20)}")
+        t = self.current_theme
+        breadcrumb = f"{self.t('tab_controls')}  /  {self.debug_text('Remapear controle DirectInput')}"
+        self.dinput_window = window = ModalSheet(
+            self, breadcrumb, self.debug_text("Remapear controle DirectInput"),
+            lambda: self.current_theme, lambda: self.reduced_motion, tooltip_manager=self, width=580, height=740)
         ini = read_ini()
         buttons = dinput_buttons(ini.get("dinput_buttons", ""))
         axes = dinput_axes(ini.get("dinput_axes", ""))
@@ -4232,21 +6498,20 @@ class Launcher(tk.Tk):
         state = {"capture": None, "base": None, "job": None}
         labels = {action: text for _, rows in CONTROLS for action, text, _ in rows}
 
-        tk.Label(window, text=self.debug_text("Clique numa caixa e aperte o botão do controle, ou mova o stick. "
-                                              "Esc cancela, Delete limpa. O direcional do controle é sempre o "
-                                              "direcional."),
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=500, justify="left").pack(anchor="w", padx=14,
-                                                                                                pady=(10, 4))
-        status = tk.Label(window, bg=PANEL, fg=TEXT, font=("Segoe UI", 9), wraplength=500, justify="left")
-        status.pack(anchor="w", padx=14)
-        live = tk.Label(window, bg=PANEL, fg=MUTED, font=("Consolas", 9), justify="left")
-        live.pack(anchor="w", padx=14, pady=(2, 6))
-        body = tk.Frame(window, bg=PANEL)
-        body.pack(fill="both", expand=True, padx=14)
+        tk.Label(window.content, text=self.debug_text("Clique numa caixa e aperte o botão do controle, ou mova o stick. "
+                                                      "Esc cancela, Delete limpa. O direcional do controle é sempre o "
+                                                      "direcional."),
+                 bg=t["bg"], fg=t["muted"], font=ui_font(10), wraplength=520, justify="left").pack(anchor="w", pady=(0, 6))
+        status = tk.Label(window.content, bg=t["bg"], fg=t["text"], font=ui_font(10, "bold"), wraplength=520, justify="left")
+        status.pack(anchor="w")
+        live = tk.Label(window.content, bg=t["bg"], fg=t["muted"], font=ui_font(9, mono=True), justify="left")
+        live.pack(anchor="w", pady=(2, 8))
+
+        scroll = ScrollableFrame(window.content, lambda: self.current_theme, bg_key="bg")
+        scroll.pack(fill="both", expand=True)
+        body = scroll.body
         boxes, names = {}, {}
 
-        # L2 and R2 take a button or a trigger axis (dinput_axes 4 and 5): many pads have analog triggers.
-        # The shake takes a button or an axis that moves when the controller is shaken (dinput_axes 6).
         trigger_axes = DINPUT_AXIS_ACTIONS
         shake_seen = ShakeDetector(2.5)
         motion_seen = ShakeDetector(1.2)
@@ -4271,7 +6536,9 @@ class Launcher(tk.Tk):
 
         def show():
             for key, box in boxes.items():
-                box.config(text=box_text(key), fg=ACCENT if state["capture"] == key else TEXT)
+                active = (state["capture"] == key)
+                box.config(text=box_text(key), fg=t["accent"] if active else t["text"],
+                           highlightbackground=t["accent"] if active else t["border"])
 
         def save():
             write_ini({"dinput_buttons": dinput_buttons_text(buttons), "dinput_axes": ",".join(map(str, axes))})
@@ -4279,39 +6546,50 @@ class Launcher(tk.Tk):
 
         def start(key):
             state["capture"] = None if state["capture"] == key else key
-            state["base"] = None   # taken at the next read
+            state["base"] = None
             show()
             window.focus_set()
 
         def row(parent_frame, key, text):
-            line = tk.Frame(parent_frame, bg=PANEL)
-            line.pack(fill="x", pady=1)
-            names[key] = tk.Label(line, text=self.debug_text(text), width=30, anchor="w", bg=PANEL, fg=TEXT,
-                                  font=("Segoe UI", 10))
+            line = tk.Frame(parent_frame, bg=t["surface"])
+            line.pack(fill="x", pady=2)
+            names[key] = tk.Label(line, text=self.debug_text(text), width=28, anchor="w", bg=t["surface"], fg=t["text"],
+                                  font=ui_font(10))
             names[key].pack(side="left")
-            boxes[key] = tk.Button(line, width=18, command=lambda: start(key), bg=BG, fg=TEXT, bd=0, cursor="hand2",
-                                   activebackground="#222", activeforeground=ACCENT, font=("Segoe UI", 9), takefocus=0)
-            boxes[key].pack(side="left")
+            btn = tk.Button(line, width=20, command=lambda k=key: start(k), bg=t["surface_alt"], fg=t["text"], bd=0,
+                            relief="flat", cursor="hand2", activebackground=t["border"], activeforeground=t["accent"],
+                            font=ui_font(10), highlightthickness=1, highlightbackground=t["border"],
+                            highlightcolor=t["accent"], pady=4)
+            btn.pack(side="right")
+            boxes[key] = btn
 
-        self.group(body, "Botões")
+        card_btn, body_btn = self._card(body, self.debug_text("Botões"), icon="controls")
+        card_btn.pack(fill="x", pady=(0, 10))
         for action in DINPUT_ACTIONS:
             if action not in DINPUT_DPAD:
-                row(body, ("button", action), labels[action])
-        self.group(body, "Direcional")
-        for action in DINPUT_DPAD:
-            row(body, ("button", action), labels[action])
-        self.group(body, "Sticks")
-        for i, text in enumerate(DINPUT_STICKS[:4]):
-            row(body, ("axis", i), text)
+                row(body_btn, ("button", action), labels[action])
 
-        def key(event):
+        card_dp, body_dp = self._card(body, self.debug_text("Direcional"), icon="controls")
+        card_dp.pack(fill="x", pady=(0, 10))
+        for action in DINPUT_DPAD:
+            row(body_dp, ("button", action), labels[action])
+
+        card_st, body_st = self._card(body, self.debug_text("Sticks"), icon="controls")
+        card_st.pack(fill="x")
+        for i, text in enumerate(DINPUT_STICKS[:4]):
+            row(body_st, ("axis", i), text)
+
+        def key_handler(event):
             capture = state["capture"]
             if not capture:
-                return
+                if event.keysym == "Escape":
+                    window.close()
+                return None
             if event.keysym == "Escape":
                 state["capture"] = None
                 show()
-            elif event.keysym == "Delete":
+                return "break"
+            if event.keysym == "Delete":
                 if capture[0] == "button":
                     buttons.pop(capture[1], None)
                     if capture[1] in trigger_axes:
@@ -4320,8 +6598,11 @@ class Launcher(tk.Tk):
                     axes[capture[1]] = -1
                 state["capture"] = None
                 save()
+                return "break"
+            return None
 
-        window.bind("<Key>", key)
+        window.bind("<Escape>", lambda e: key_handler(e) or "break")
+        window.bind("<Key>", key_handler)
 
         def tick():
             state["job"] = None
@@ -4335,21 +6616,18 @@ class Launcher(tk.Tk):
                 live.config(text="")
             else:
                 name, mapped, values, pressed, hat = read
-                # A recognized controller's accelerometer: shaken, the game already counts the shake
-                # (runtime_pad.c), so there is nothing to map. Said only once a shake was seen: some
-                # clones report a sensor that never moves.
                 motion_shaking = reader.motion is not None and motion_seen.update(reader.motion)
                 if motion_shaking:
                     state["motion_ok"] = True
                     if state["capture"] == ("button", "shake"):
                         state["capture"] = None
                         show()
-                note = self.debug_text("O jogo reconhece este controle: o mapeamento só vale para ele com \"Todos "
-                                       "os controles\".") if mapped else ""
+                note = self.debug_text("O jogo reconhece este controle: o mapeamento só vale para ele com “Todos "
+                                       "os controles”.") if mapped else ""
                 if state.get("motion_ok"):
                     note += "\n" + self.debug_text("Sensor de movimento funcionando: agitar o controle já conserta a "
-                                                   "lanterna no jogo, sem mapear nada (menos com \"Todos os "
-                                                   "controles\").")
+                                                   "lanterna no jogo, sem mapear nada (menos com “Todos os "
+                                                   "controles”).")
                 status.config(text=f"{name}  ({len(values)} {self.debug_text('eixos')}, "
                                    f"{reader_buttons(read)} {self.debug_text('botões')})\n{note}".strip())
                 live.config(text=self.debug_text("Apertados agora: {}").format(
@@ -4363,16 +6641,15 @@ class Launcher(tk.Tk):
                         lit = True
                     if action in trigger_axes:
                         axis_index = axes[trigger_axes[action]]
-                        if not 0 <= axis_index < len(values):
-                            pass
-                        elif action == "shake":   # lit while the axis swings as the game counts a shake
-                            lit = shake_seen.update(values[axis_index]) or lit
-                        else:   # a trigger may rest at -1: it lights up past the middle
-                            lit = lit or values[axis_index] > 0.2
-                    names[("button", action)].config(fg=ACCENT if lit else TEXT)
+                        if 0 <= axis_index < len(values):
+                            if action == "shake":
+                                lit = shake_seen.update(values[axis_index]) or lit
+                            else:
+                                lit = lit or values[axis_index] > 0.2
+                    names[("button", action)].config(fg=t["accent"] if lit else t["text"])
                 for i, index in enumerate(axes[:4]):
                     moved = 0 <= index < len(values) and abs(values[index]) > 0.5
-                    names[("axis", i)].config(fg=ACCENT if moved else TEXT)
+                    names[("axis", i)].config(fg=t["accent"] if moved else t["text"])
                 capture = state["capture"]
                 if capture:
                     if state["base"] is None:
@@ -4380,7 +6657,6 @@ class Launcher(tk.Tk):
                         state["hat"] = hat
                     held, rest = state["base"]
                     if capture[0] == "button" and capture[1] in DINPUT_DPAD and hat and hat != state["hat"]:
-                        # The hat: the d-pad direction comes from it again (no button).
                         buttons.pop(capture[1], None)
                         state["capture"] = None
                         save()
@@ -4388,7 +6664,7 @@ class Launcher(tk.Tk):
                     state["hat"] = hat
                 if capture:
                     if capture[0] == "button":
-                        state["base"] = (held & pressed, rest)   # buttons held at the click count once released
+                        state["base"] = (held & pressed, rest)
                         fresh = sorted(pressed - held)
                         moves = [(abs(v - rest[i]), i) for i, v in enumerate(values) if i < len(rest)]
                         if fresh:
@@ -4400,7 +6676,6 @@ class Launcher(tk.Tk):
                             state["capture"] = None
                             save()
                         elif capture[1] in trigger_axes and moves and max(moves)[0] > 0.6:
-                            # An analog trigger: its axis, and no button.
                             axes[trigger_axes[capture[1]]] = max(moves)[1]
                             buttons.pop(capture[1], None)
                             state["capture"] = None
@@ -4426,37 +6701,56 @@ class Launcher(tk.Tk):
         def closed(event):
             if event.widget is window:
                 if state["job"]:
-                    window.after_cancel(state["job"])
+                    try:
+                        window.after_cancel(state["job"])
+                    except tk.TclError:
+                        pass
                 reader.close()
 
         window.bind("<Destroy>", closed, add="+")
-        self.reset_link(window, reset)
+        footer = tk.Frame(window.content, bg=t["bg"])
+        footer.pack(fill="x", pady=(10, 0))
+        VectorButton(footer, text=self.t("reset"), icon="reset", variant="secondary", height=36,
+                     command=reset, theme_fn=lambda: self.current_theme, reduced_fn=lambda: self.reduced_motion,
+                     tooltip_title=self.t("reset"), tooltip_desc=self.t("tip_reset"),
+                     tooltip_manager=self).pack(side="left")
         show()
         tick()
 
-    def keys_tab(self, window, tabs):
-        """Two keys or mouse buttons per action: click a box, then press it (Esc cancels, Delete clears)."""
-        outer, body = self.scroll_area(tabs, self.debug_text("Teclado e mouse"), self.debug_text(
-            "Clique numa caixa e pressione a tecla ou o botão do mouse. Esc cancela, Delete limpa.\n"
-            "Movimento e câmera aceitam só teclas. Vale na próxima vez que o jogo abrir."))
+    def _build_keys_subtab(self, content, top_bar, mode, width):
+        t = self.current_theme
+        compact = (mode == "compact")
         bindings = read_controls(read_ini())
         keys_only = {action for _, rows in CONTROLS for action, _, only in rows if only}
         boxes = {}
-        capture = []   # [action, slot] while a box waits for its key or button
+        capture = []
+
+        tk.Label(content, text=self.debug_text(
+            "Clique numa caixa e pressione a tecla ou o botão do mouse. Esc cancela, Delete limpa.\n"
+            "Movimento e câmera aceitam só teclas. Vale na próxima vez que o jogo abrir."),
+            bg=t["bg"], fg=t["muted"], font=ui_font(10), wraplength=max(260, width - 60),
+            justify="left").pack(anchor="w", pady=(0, 12))
 
         def show():
             for (action, slot), box in boxes.items():
+                if not box.winfo_exists():
+                    continue
+                is_cap = capture == [action, slot]
                 source = bindings[action][slot]
-                if source is None:
-                    box.config(text="—", fg=MUTED)
+                if is_cap:
+                    box.config(text=self.debug_text("Pressione..."), fg=t["accent"],
+                               highlightbackground=t["accent"], bg=t["surface_alt"])
+                elif source is None:
+                    box.config(text="—", fg=t["muted"], highlightbackground=t["border"], bg=t["surface_alt"])
                 else:
                     kind, name = source
-                    box.config(text=self.debug_text(MOUSE_NAMES[name] if kind == "mouse" else key_label(name)), fg=TEXT)
+                    box.config(text=self.debug_text(MOUSE_NAMES[name] if kind == "mouse" else key_label(name)),
+                               fg=t["text"], highlightbackground=t["border"], bg=t["surface_alt"])
 
         def assign(source):
             action, slot = capture
             capture.clear()
-            if source is not None:   # a key or button does one thing: it leaves the action that had it
+            if source is not None:
                 same = (source[0], source[1].lower())
                 for sources in bindings.values():
                     sources[:] = [None if s and (s[0], s[1].lower()) == same else s for s in sources]
@@ -4464,13 +6758,16 @@ class Launcher(tk.Tk):
             write_ini(dict(zip(("key_map", "mouse_map"), control_maps(bindings))))
             show()
 
+        def begin_capture(action, slot):
+            capture[:] = [action, slot]
+            show()
+            boxes[action, slot].focus_set()
+
         def press_box(event, action, slot):
             if capture:
                 return press_mouse(MOUSE_BUTTONS.get(event.num))
             if event.num == 1:
-                capture[:] = [action, slot]
-                boxes[action, slot].config(text=self.debug_text("Pressione..."), fg=ACCENT)
-                boxes[action, slot].focus_set()
+                begin_capture(action, slot)
             return "break"
 
         def press_mouse(name):
@@ -4495,22 +6792,44 @@ class Launcher(tk.Tk):
             return "break"
 
         for title, rows in CONTROLS:
-            self.group(body, title)
-            for action, text, _ in rows:
-                row = tk.Frame(body, bg=PANEL)
-                row.pack(anchor="w", pady=1)
-                tk.Label(row, text=self.debug_text(text), width=32, anchor="w", bg=PANEL, fg=TEXT,
-                         font=("Segoe UI", 10)).pack(side="left")
-                for slot in range(CONTROL_SLOTS):
-                    box = tk.Label(row, width=26, bg=BG, fg=TEXT, font=("Segoe UI", 9), cursor="hand2", pady=2,
-                                   highlightthickness=1, highlightbackground="#2c2c2c")
-                    box.pack(side="left", padx=(6, 0))
-                    box.bind("<ButtonPress>", lambda e, a=action, s=slot: press_box(e, a, s))
-                    boxes[action, slot] = box
-        window.bind("<KeyPress>", press_key)
-        window.bind("<ButtonPress>", lambda e: press_mouse(MOUSE_BUTTONS.get(e.num)))
-        window.bind("<MouseWheel>", lambda e: press_mouse("wheel_up" if e.delta > 0 else "wheel_down"))
-        walk_toggle, walk_speed, save_walk = self.walk_options(body)
+            card, body = self._card(content, self.debug_text(title), icon="keyboard")
+            card.pack(fill="x", pady=(0, 12))
+            if not compact:
+                body.columnconfigure(0, weight=1)
+                body.columnconfigure(1, weight=0)
+                body.columnconfigure(2, weight=0)
+            for idx, (action, text, _) in enumerate(rows):
+                if compact:
+                    tk.Label(body, text=self.debug_text(text), anchor="w", bg=t["surface"], fg=t["text"],
+                             font=ui_font(10)).grid(row=idx * 2, column=0, columnspan=2, sticky="w", pady=(6, 2))
+                    for slot in range(CONTROL_SLOTS):
+                        box = tk.Button(body, width=16, bg=t["surface_alt"], fg=t["text"], font=ui_font(10),
+                                        cursor="hand2", bd=0, relief="flat", pady=5, highlightthickness=2,
+                                        highlightbackground=t["border"], highlightcolor=t["accent"],
+                                        activebackground=t["border"], activeforeground=t["accent"],
+                                        command=lambda a=action, s=slot: begin_capture(a, s))
+                        box.grid(row=idx * 2 + 1, column=slot, sticky="ew", padx=(0 if slot == 0 else 6, 0), pady=(0, 4))
+                        box.bind("<ButtonPress>", lambda e, a=action, s=slot: press_box(e, a, s))
+                        boxes[action, slot] = box
+                    body.columnconfigure(0, weight=1)
+                    body.columnconfigure(1, weight=1)
+                else:
+                    tk.Label(body, text=self.debug_text(text), anchor="w", bg=t["surface"], fg=t["text"],
+                             font=ui_font(10)).grid(row=idx, column=0, sticky="w", padx=(0, 12), pady=3)
+                    for slot in range(CONTROL_SLOTS):
+                        box = tk.Button(body, width=22, bg=t["surface_alt"], fg=t["text"], font=ui_font(10),
+                                        cursor="hand2", bd=0, relief="flat", pady=4, highlightthickness=2,
+                                        highlightbackground=t["border"], highlightcolor=t["accent"],
+                                        activebackground=t["border"], activeforeground=t["accent"],
+                                        command=lambda a=action, s=slot: begin_capture(a, s))
+                        box.grid(row=idx, column=slot + 1, padx=(6, 0), pady=3)
+                        box.bind("<ButtonPress>", lambda e, a=action, s=slot: press_box(e, a, s))
+                        boxes[action, slot] = box
+
+        self.bind("<KeyPress>", press_key, add="+")
+        self.bind("<ButtonPress>", lambda e: press_mouse(MOUSE_BUTTONS.get(e.num)), add="+")
+        self.bind("<MouseWheel>", lambda e: press_mouse("wheel_up" if e.delta > 0 else "wheel_down"), add="+")
+        walk_toggle, walk_speed, save_walk = self.walk_options(content)
 
         def reset():
             capture.clear()
@@ -4522,47 +6841,51 @@ class Launcher(tk.Tk):
             save_walk()
             show()
 
-        self.reset_link(outer, reset)
+        VectorButton(top_bar, text=self.t("reset"), icon="reset", variant="secondary", height=36,
+                     command=reset, theme_fn=lambda: self.current_theme, reduced_fn=lambda: self.reduced_motion,
+                     tooltip_title=self.t("reset"), tooltip_desc=self.t("tip_reset"),
+                     tooltip_manager=self).pack(anchor="w" if (self._layout_mode == "compact") else "e",
+                                                side="top" if (self._layout_mode == "compact") else "right",
+                                                pady=(8, 0) if (self._layout_mode == "compact") else 0)
         show()
-        window.press_key, window.press_box = press_key, press_box   # (tests)
+        self.press_key, self.press_box = press_key, press_box
 
-    def walk_options(self, body):
-        """The walk key (runtime_pad.c "walk"): held or toggled by each press (walk_toggle), and how far
-        the left stick goes while walking (walk_speed). Returns the variables and their save."""
+    def walk_options(self, parent):
+        """The walk key (runtime_pad.c 'walk'): held or toggled, and walk speed."""
+        t = self.current_theme
         ini = read_ini()
         try:
-            speed = round(float(ini.get("walk_speed", "0.75")) * 100)
+            speed_val = round(float(ini.get("walk_speed", "0.75")) * 100)
         except ValueError:
-            speed = 75
+            speed_val = 75
         toggle = tk.IntVar(value=1 if ini.get("walk_toggle", "0") == "1" else 0)
-        speed = tk.IntVar(value=min(max(speed, 10), 100))
+        speed = tk.IntVar(value=min(max(speed_val, 10), 100))
         pending = []
 
         def save():
             write_ini({"walk_toggle": toggle.get(), "walk_speed": f"{speed.get() / 100:.2f}"})
 
-        def save_later(_=None):   # the slider writes once it rests
+        def save_later():
             for job in pending:
-                self.after_cancel(job)
+                try:
+                    self.after_cancel(job)
+                except tk.TclError:
+                    pass
             pending[:] = [self.after(300, save)]
 
-        self.group(body, "Tecla de andar")
-        for value, text in ((0, "Segurar a tecla"), (1, "Alternar ao apertar")):
-            tk.Radiobutton(body, text=self.debug_text(text), variable=toggle, value=value, command=save, bg=PANEL,
-                           fg=TEXT, selectcolor=BG, activebackground=PANEL, activeforeground=TEXT,
-                           font=("Segoe UI", 10), bd=0, highlightthickness=0, anchor="w").pack(anchor="w")
-        self.group(body, "Velocidade ao andar (quanto o analógico esquerdo vai)")
-        row = tk.Frame(body, bg=PANEL)
-        row.pack(anchor="w")
-        tk.Scale(row, from_=10, to=100, resolution=5, orient="horizontal", length=420, variable=speed,
-                 showvalue=False, command=save_later, bg=PANEL, fg=TEXT, troughcolor=BG, activebackground=ACCENT,
-                 highlightthickness=0, bd=0).pack(side="left")
-        tk.Label(row, textvariable=speed, width=5, anchor="e", bg=PANEL, fg=TEXT, font=("Segoe UI", 10)).pack(side="left")
-        tk.Label(row, text="%", bg=PANEL, fg=MUTED, font=("Segoe UI", 10)).pack(side="left")
+        card, body = self._card(parent, self.debug_text("Tecla de andar"), icon="controls")
+        card.pack(fill="x")
+        SegmentedControl(body, [(0, self.debug_text("Segurar a tecla")), (1, self.debug_text("Alternar ao apertar"))],
+                         toggle, command=save, theme_fn=lambda: self.current_theme, bg_key="surface").grid(
+            row=0, column=0, sticky="w", pady=(0, 10))
+        tk.Label(body, text=self.debug_text("Velocidade ao andar (quanto o analógico esquerdo vai)"),
+                 bg=t["surface"], fg=t["text"], font=ui_font(10, "bold"), anchor="w").grid(row=1, column=0, sticky="w")
+        SliderControl(body, 10, 100, 5, speed, command=save_later, theme_fn=lambda: self.current_theme,
+                      bg_key="surface").grid(row=2, column=0, sticky="ew", pady=(4, 0))
         return toggle, speed, save
 
-    def mouse_tab(self, tabs):
-        outer, body = self.scroll_area(tabs, self.debug_text("Mouse"), self.debug_text("Vale na próxima vez que o jogo abrir."))
+    def _build_mouse_subtab(self, content, top_bar, mode, width):
+        t = self.current_theme
         ini = read_ini()
 
         def percent(key, default=1.0):
@@ -4583,44 +6906,49 @@ class Launcher(tk.Tk):
         def save():
             write_ini({"mouse": int(enabled.get()), "mouse_sens": f"{sens.get() / 100:.2f}",
                        "mouse_aim_sens": f"{aim.get() / 100:.2f}", "mouse_scope_sens": f"{scope.get() / 100:.2f}",
-                       "mouse_scope_on": int(scope_on.get()),
-                       "mouse_invert": int(invert.get()),
+                       "mouse_scope_on": int(scope_on.get()), "mouse_invert": int(invert.get()),
                        "mouse_invert_x": int(invert_x.get()), "push_steer_classic": int(push_classic.get())})
 
-        def save_later(_=None):   # a slider writes once it rests
+        def save_later():
             for job in pending:
-                self.after_cancel(job)
+                try:
+                    self.after_cancel(job)
+                except tk.TclError:
+                    pass
             pending[:] = [self.after(300, save)]
 
-        tk.Frame(body, bg=PANEL, height=6).pack()
-        self.option(body, "Usar o mouse", enabled, save)
-        for text, variable, bottom, top in (("Sensibilidade do mouse", sens, 10, 500), ("Sensibilidade ao mirar", aim, 10, 500),
-                                            ("Sensibilidade com luneta", scope, 10, 200)):
-            self.group(body, text)
-            row = tk.Frame(body, bg=PANEL)
-            row.pack(anchor="w")
-            tk.Scale(row, from_=bottom, to=top, resolution=5, orient="horizontal", length=420, variable=variable,
-                     showvalue=False, command=save_later, bg=PANEL, fg=TEXT, troughcolor=BG, activebackground=ACCENT,
-                     highlightthickness=0, bd=0).pack(side="left")
-            tk.Label(row, textvariable=variable, width=5, anchor="e", bg=PANEL, fg=TEXT, font=("Segoe UI", 10)).pack(side="left")
-            tk.Label(row, text="%", bg=PANEL, fg=MUTED, font=("Segoe UI", 10)).pack(side="left")
-        self.option(body, "Sensibilidade própria com luneta", scope_on, save)
+        card, body = self._card(content, self.debug_text("Mouse"),
+                                self.debug_text("Vale na próxima vez que o jogo abrir."), icon="controls")
+        card.pack(fill="x", pady=(0, 12))
+        self._switch_row(body, 0, self.debug_text("Usar o mouse"), enabled, command=save)
+        r = 1
+        for text, variable, bottom, top in (
+            ("Sensibilidade do mouse", sens, 10, 500),
+            ("Sensibilidade ao mirar", aim, 10, 500),
+            ("Sensibilidade com luneta", scope, 10, 200),
+        ):
+            tk.Label(body, text=self.debug_text(text), bg=t["surface"], fg=t["text"], font=ui_font(10, "bold"),
+                     anchor="w").grid(row=r, column=0, sticky="w", pady=(10, 2))
+            SliderControl(body, bottom, top, 5, variable, command=save_later,
+                          theme_fn=lambda: self.current_theme, bg_key="surface").grid(row=r + 1, column=0, columnspan=2, sticky="ew")
+            r += 2
+
+        self._switch_row(body, r, self.debug_text("Sensibilidade própria com luneta"), scope_on, command=save)
         tk.Label(body, text=self.debug_text("Desligada: a luneta usa a mesma sensibilidade de quando se mira."),
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=520, justify="left").pack(anchor="w", padx=(22, 0))
-        tk.Frame(body, bg=PANEL, height=8).pack()
-        self.option(body, "Inverter eixo vertical", invert, save)
-        self.option(body, "Inverter eixo horizontal", invert_x, save)
-        tk.Frame(body, bg=PANEL, height=8).pack()
-        # GitHub #211: off (default) = Part I style free camera while pushing (src/runtime_mouselook.c).
-        self.option(body, "Direção antiga de pallets e lixeiras", push_classic, save)
+                 bg=t["surface"], fg=t["muted"], font=ui_font(10), wraplength=max(240, width - 90),
+                 justify="left").grid(row=r + 1, column=0, columnspan=2, sticky="w", pady=(0, 8))
+        self._switch_row(body, r + 2, self.debug_text("Inverter eixo vertical"), invert, command=save)
+        self._switch_row(body, r + 3, self.debug_text("Inverter eixo horizontal"), invert_x, command=save)
+        self._switch_row(body, r + 4, self.debug_text("Direção antiga de pallets e lixeiras"), push_classic, command=save)
         tk.Label(body, text=self.debug_text("Ligada: ao empurrar, o mouse vira o objeto e a câmera o segue (como antes). "
                                             "Desligada: a câmera fica livre e o objeto vira para onde ela olha, como no Part I."),
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=520, justify="left").pack(anchor="w", padx=(22, 0))
-        tk.Frame(body, bg=PANEL, height=8).pack()
-        self.option(body, "Assistência de mira", self.aim_assist, self.save_aim_assist)
+                 bg=t["surface"], fg=t["muted"], font=ui_font(10), wraplength=max(240, width - 90),
+                 justify="left").grid(row=r + 5, column=0, columnspan=2, sticky="w", pady=(0, 8))
+        self._switch_row(body, r + 6, self.debug_text("Assistência de mira"), self.aim_assist, command=self.save_aim_assist)
         tk.Label(body, text=self.debug_text("Desligada: o jogo não ajuda a mira a seguir os inimigos. "
                                             "Vale na próxima vez que o jogo abrir."),
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=520, justify="left").pack(anchor="w", padx=(22, 0))
+                 bg=t["surface"], fg=t["muted"], font=ui_font(10), wraplength=max(240, width - 90),
+                 justify="left").grid(row=r + 7, column=0, columnspan=2, sticky="w")
 
         def reset():
             enabled.set(True)
@@ -4633,29 +6961,33 @@ class Launcher(tk.Tk):
             scope_on.set(True)
             save()
 
-        self.reset_link(outer, reset)
+        VectorButton(top_bar, text=self.t("reset"), icon="reset", variant="secondary", height=36,
+                     command=reset, theme_fn=lambda: self.current_theme, reduced_fn=lambda: self.reduced_motion,
+                     tooltip_title=self.t("reset"), tooltip_desc=self.t("tip_reset"),
+                     tooltip_manager=self).pack(anchor="w" if (self._layout_mode == "compact") else "e",
+                                                side="top" if (self._layout_mode == "compact") else "right",
+                                                pady=(8, 0) if (self._layout_mode == "compact") else 0)
 
     def save_post_effects(self):
-        """Only this key: the game writes the file too (PC SETTINGS), so the launcher's other
-        saves leave it alone."""
         write_ini({"post_effects_off": ",".join(n for n in POST_EFFECTS if n in self.post_off) or "none"})
         self.save()
 
     def open_post_effects(self):
-        """The post-processing effects, one switch each (ticked: the game draws it)."""
         if self.post_window is not None and self.post_window.winfo_exists():
             self.post_window.lift()
             return
-        self.post_window = window = tk.Toplevel(self, bg=BG)
-        window.title(self.t("post_effects").rstrip("."))
-        window.resizable(False, False)
-        window.geometry(f"+{self.winfo_rootx() + 60}+{self.winfo_rooty() + 90}")
-        # The game may have changed them (PC SETTINGS) since the launcher started.
+        t = self.current_theme
+        title = self.t("post_effects").rstrip("….")
+        self.post_window = window = ModalSheet(
+            self, f"{self.t('tab_game')}  /  {title}", title,
+            lambda: self.current_theme, lambda: self.reduced_motion, tooltip_manager=self, width=490, height=480)
         self.post_off = post_effects_off(read_ini(), self.switches())
-        tk.Label(window, text=self.t("post_note"), bg=BG, fg=MUTED, font=("Segoe UI", 9), justify="left",
-                 wraplength=420).grid(row=0, column=0, sticky="w", padx=16, pady=(14, 6))
+        tk.Label(window.content, text=self.t("post_note"), bg=t["bg"], fg=t["muted"], font=ui_font(10),
+                 justify="left", wraplength=430).pack(anchor="w", pady=(0, 10))
+        card, body = self._card(window.content, title, icon="effects")
+        card.pack(fill="both", expand=True)
         window.switches = {}
-        for row, name in enumerate(POST_EFFECTS, start=1):
+        for row, name in enumerate(POST_EFFECTS):
             variable = tk.BooleanVar(value=name not in self.post_off)
 
             def changed(name=name, variable=variable):
@@ -4665,119 +6997,134 @@ class Launcher(tk.Tk):
                     self.post_off.add(name)
                 self.save_post_effects()
 
-            tk.Checkbutton(window, text=self.t("post_" + name), variable=variable, command=changed, bg=BG, fg=TEXT,
-                           selectcolor=PANEL, activebackground=BG, activeforeground=TEXT, font=("Segoe UI", 10), bd=0,
-                           highlightthickness=0, anchor="w").grid(row=row, column=0, sticky="w", padx=16)
-            window.switches[name] = variable    # (tests)
-        tk.Frame(window, bg=BG, height=12).grid(row=len(POST_EFFECTS) + 1, column=0)
+            self._switch_row(body, row, self.t("post_" + name), variable, command=changed)
+            window.switches[name] = variable
 
     def open_light_options(self):
-        """The PS4 Pro's shadows, the camera-ray volumetric light and the extra shadows, each with
-        what it does (the main screen's info texts) under it."""
         if self.light_window is not None and self.light_window.winfo_exists():
             self.light_window.lift()
             return
-        self.light_window = window = tk.Toplevel(self, bg=BG)
-        window.title(self.t("light_options").rstrip("."))
-        window.resizable(False, False)
-        window.geometry(f"+{self.winfo_rootx() + 60}+{self.winfo_rooty() + 90}")
-        tk.Label(window, text=self.t("light_note"), bg=BG, fg=MUTED, font=("Segoe UI", 9), justify="left",
-                 wraplength=460).grid(row=0, column=0, sticky="w", padx=16, pady=(14, 6))
-        infos = INFO_TEXT.get(self.language, INFO_TEXT["en"])
+        t = self.current_theme
+        title = self.t("light_options").rstrip("….")
+        self.light_window = window = ModalSheet(
+            self, f"{self.t('tab_game')}  /  {title}", title,
+            lambda: self.current_theme, lambda: self.reduced_motion, tooltip_manager=self, width=520, height=470)
+        tk.Label(window.content, text=self.t("light_note"), bg=t["bg"], fg=t["muted"], font=ui_font(10),
+                 justify="left", wraplength=460).pack(anchor="w", pady=(0, 10))
+        card, body = self._card(window.content, title, icon="light")
+        card.pack(fill="both", expand=True)
         variables = {"pro_shadows": self.pro_shadows, "volumetric_rays": self.volumetric_rays,
                      "extra_shadows": self.extra_shadows}
         for index, name in enumerate(LIGHT_OPTIONS):
-            tk.Checkbutton(window, text=self.t(name), variable=variables[name], command=self.save, bg=BG, fg=TEXT,
-                           selectcolor=PANEL, activebackground=BG, activeforeground=TEXT, font=("Segoe UI", 10), bd=0,
-                           highlightthickness=0, anchor="w").grid(row=1 + 2 * index, column=0, sticky="w", padx=16,
-                                                                  pady=(6, 0))
-            tk.Label(window, text=infos.get(name) or INFO_TEXT["en"].get(name, ""), bg=BG, fg=MUTED,
-                     font=("Segoe UI", 9), justify="left", wraplength=460).grid(row=2 + 2 * index, column=0,
-                                                                                sticky="w", padx=(40, 16))
-        window.switches = variables    # (tests)
-        tk.Frame(window, bg=BG, height=12).grid(row=2 + 2 * len(LIGHT_OPTIONS), column=0)
+            self._switch_row(body, index * 2, self.t(name), variables[name], command=self.on_setting_change)
+            tk.Label(body, text=self.info_text(name), bg=t["surface"], fg=t["muted"], font=ui_font(10),
+                     justify="left", wraplength=430).grid(row=index * 2 + 1, column=0, columnspan=2, sticky="w",
+                                                          pady=(0, 8))
+        window.switches = variables
 
-    def open_folders(self):
-        if self.folders_window is not None and self.folders_window.winfo_exists():
-            self.folders_window.lift()
-            return
-        self.folders_window = window = tk.Toplevel(self, bg=BG)
-        window.title(self.t("folders"))
-        window.resizable(False, False)
-        window.geometry(f"+{self.winfo_rootx() + 60}+{self.winfo_rooty() + 90}")
-        window.columnconfigure(0, weight=1)
-        for row, (key, (text, default)) in enumerate(FOLDERS.items()):
-            self.folder_row(window, row, key, text, default)
-        tk.Label(window, text=self.t("folders_note"), bg=BG, fg=MUTED, font=("Segoe UI", 9), justify="left",
-                 wraplength=640).grid(row=len(FOLDERS), column=0, columnspan=3, sticky="w", padx=16, pady=(4, 14))
+    def _build_folders_view(self, content, mode, width):
+        t = self.current_theme
+        content.columnconfigure(0, weight=1)
+        for key, (text, default) in FOLDERS.items():
+            self._folder_card(content, key, text, default, mode, width)
+        tk.Label(content, text=self.t("folders_note"), bg=t["bg"], fg=t["muted"], font=ui_font(10),
+                 justify="left", wraplength=max(260, width - 60)).pack(anchor="w", pady=(4, 0))
 
-    def folder_row(self, window, row, key, text, default):
-        area = tk.Frame(window, bg=BG)
-        area.grid(row=row, column=0, sticky="ew", padx=16, pady=(12, 4))
-        area.columnconfigure(0, weight=1)
-        tk.Label(area, text=text and self.t(text), bg=BG, fg=ACCENT, font=("Segoe UI Semibold", 9)).grid(row=0, column=0, sticky="w")
+    def _folder_card(self, parent, key, text, default, mode, width):
+        t = self.current_theme
+        compact = (mode == "compact")
+        card, body = self._card(parent, self.t(text), icon="folders")
+        card.pack(fill="x", pady=(0, 12))
+
         shown = tk.StringVar(value=self.folders.get(key) or str(default))
-        tk.Entry(area, textvariable=shown, state="readonly", readonlybackground=PANEL, fg=TEXT, bd=0, width=70,
-                 font=("Segoe UI", 10)).grid(row=1, column=0, sticky="ew", ipady=4)
-        error = tk.Label(area, bg=BG, fg=ERROR, font=("Segoe UI", 9), justify="left", wraplength=560)
-        error.grid(row=2, column=0, sticky="w")
+        entry = tk.Entry(body, textvariable=shown, state="readonly", readonlybackground=t["surface_alt"],
+                         fg=t["text"], bd=0, highlightthickness=1, highlightbackground=t["border"],
+                         highlightcolor=t["accent"], font=ui_font(10))
+        entry.grid(row=0, column=0, sticky="ew", ipady=7, padx=(0, 0 if compact else 8))
+        tip = HoverFocusTooltip(entry, self.t(text), shown.get(), "", theme_fn=lambda: self.current_theme, manager=self)
+
+        error_row = tk.Frame(body, bg=t["surface"])
+        error_row.grid(row=2 if compact else 1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        error = tk.Label(error_row, bg=t["surface"], fg=t["danger"], font=ui_font(10),
+                         justify="left", wraplength=max(240, width - 90))
+        error.pack(anchor="w")
 
         def change(value):
             if key == "game" and value and not (Path(value) / "eboot.bin").is_file():
-                error.config(text=self.t("no_eboot"), fg=ERROR)
+                error.config(text=self.t("no_eboot"), fg=t["danger"])
                 return
-            error.config(text="", fg=ERROR)
+            error.config(text="", fg=t["danger"])
             if value:
                 self.folders[key] = value
             else:
                 self.folders.pop(key, None)
             shown.set(value or str(default))
+            tip.update_copy(self.t(text), shown.get(), "")
             self.save()
             if key == "game":
-                self.art = load_art(self.WIDTH, self.HEIGHT, game_folder(self.folders))
+                self.art = load_art(420, 220, game_folder(self.folders))
                 self.set_icon()
+                self.ready_message = self.check_install()
                 self.build()
-            if key == "game" and getattr(window, "game_status", None):
-                window.game_status()
+                return
+            if key == "game" and getattr(self, "game_status_cb", None):
+                self.game_status_cb()
 
         if key == "game":
-            status = tk.Label(area, font=("Segoe UI Semibold", 9), bg=BG, justify="left", wraplength=560)
-            status.grid(row=3, column=0, columnspan=3, sticky="w", pady=(2, 0))
+            st_row = tk.Frame(body, bg=t["surface"])
+            st_row.grid(row=3 if compact else 2, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+            st_icon = tk.Canvas(st_row, width=18, height=18, bg=t["surface"], highlightthickness=0)
+            st_icon.pack(side="left", anchor="n", padx=(0, 8), pady=1)
+            st_lbl = tk.Label(st_row, font=ui_font(10, "bold"), bg=t["surface"], anchor="w", justify="left",
+                              wraplength=max(220, width - 110))
+            st_lbl.pack(side="left", fill="x", expand=True)
 
             def game_status():
-                """Green when the game's executable is 1.11's or update 1.11 sits next to it, else red."""
                 found = game_has_update(self.folders)
-                status.config(text=self.t("game_update_found" if found else "game_update_missing"),
-                              fg=OK if found else ERROR)
+                st_icon.delete("all")
+                draw_icon(st_icon, "check_circle" if found else "warning", 9, 9, 15,
+                          t["success"] if found else t["danger"])
+                st_lbl.config(text=self.t("game_update_found" if found else "game_update_missing"),
+                              fg=t["success"] if found else t["danger"])
 
-            window.game_status = game_status
+            self.game_status_cb = game_status
             game_status()
 
         def browse():
-            chosen = filedialog.askdirectory(parent=window, initialdir=shown.get())
+            chosen = filedialog.askdirectory(parent=self, initialdir=shown.get())
             if chosen:
                 change(str(Path(chosen)))
 
         def clear():
             if game_running():
-                error.config(text=self.t("clear_running"), fg=ERROR)
+                error.config(text=self.t("clear_running"), fg=t["danger"])
                 return
             entries = cache_entries(shown.get())
             if not entries:
-                error.config(text=self.t("clear_empty"), fg=MUTED)
+                error.config(text=self.t("clear_empty"), fg=t["muted"])
                 return
-            if not messagebox.askyesno(self.t("cache_folder"), self.t("clear_confirm"), parent=window):
+            if not show_custom_dialog(self, self.t("cache_folder"), self.t("clear_confirm"), kind="confirm"):
                 return
             ok = recycle(entries)
-            error.config(text=self.t("clear_done" if ok else "clear_failed"), fg=MUTED if ok else ERROR)
+            error.config(text=self.t("clear_done" if ok else "clear_failed"),
+                         fg=t["muted"] if ok else t["danger"])
 
-        buttons = [(self.t("browse"), browse), (self.t("default_folder"), lambda: change(""))]
+        btns = tk.Frame(body, bg=t["surface"])
+        if compact:
+            btns.grid(row=1, column=0, sticky="w", pady=(8, 0))
+        else:
+            btns.grid(row=0, column=1, sticky="e")
+
+        actions = [(self.t("browse"), browse, "folders", self.t("tip_browse"), "secondary"),
+                   (self.t("default_folder"), lambda: change(""), "reset", self.t("tip_default_folder"), "secondary")]
         if key == "cache":
-            buttons.append((self.t("clear_cache"), clear))
-        for column, (label, command) in enumerate(buttons):
-            tk.Button(area, text=label, command=command, bg=PANEL, fg=TEXT, bd=0, cursor="hand2", activebackground="#222",
-                      activeforeground=ACCENT, font=("Segoe UI", 9), padx=10).grid(row=1, column=column + 1, padx=(6, 0), ipady=2)
-        area.change = change    # (tests)
+            actions.append((self.t("clear_cache"), clear, "clear", self.t("tip_clear_cache"), "danger"))
+        for idx, (label, command, icon, desc, var) in enumerate(actions):
+            VectorButton(btns, text=label, icon=icon, variant=var, height=36, command=command,
+                         theme_fn=lambda: self.current_theme, reduced_fn=lambda: self.reduced_motion,
+                         tooltip_title=label.rstrip("…"), tooltip_desc=desc,
+                         tooltip_manager=self).pack(side="left", padx=(0 if idx == 0 else 6, 0))
+        card.change = change
 
     def open_log(self):
         if LOG.is_file():
@@ -4785,17 +7132,36 @@ class Launcher(tk.Tk):
                 os.startfile(LOG)
             else:
                 try:
-                    subprocess.Popen(["xdg-open", str(LOG)], stdout=subprocess.DEVNULL,
-                                     stderr=subprocess.DEVNULL)
+                    subprocess.Popen(["xdg-open", str(LOG)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 except OSError:
-                    pass   # no xdg-open (a bare console): the log stays at analysis/tlou/boot.log
+                    pass
+        else:
+            show_custom_dialog(self, self.t("log"), f"{self.t('log')}: {LOG}", kind="info")
 
 
 def main():
     seconds = 0
+    theme = None
+    size = None
+    tab = "video"
+    modal = None
     if "--seconds" in sys.argv:
         seconds = int(sys.argv[sys.argv.index("--seconds") + 1])
-    app = Launcher(seconds)
+    if "--theme" in sys.argv:
+        theme = sys.argv[sys.argv.index("--theme") + 1]
+    if "--size" in sys.argv:
+        size = sys.argv[sys.argv.index("--size") + 1]
+    if "--tab" in sys.argv:
+        tab = sys.argv[sys.argv.index("--tab") + 1]
+    if "--modal" in sys.argv:
+        modal = sys.argv[sys.argv.index("--modal") + 1]
+    app = Launcher(seconds, theme=theme, size=size, initial_tab=tab)
+    if modal == "post":
+        app.after(60, app.open_post_effects)
+    elif modal == "light":
+        app.after(60, app.open_light_options)
+    elif modal == "shortcuts":
+        app.after(60, app.open_shortcuts)
     if "--close-after" in sys.argv:
         app.after(int(sys.argv[sys.argv.index("--close-after") + 1]) * 1000, app.destroy)
     app.mainloop()
