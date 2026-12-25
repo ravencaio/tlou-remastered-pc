@@ -19,7 +19,7 @@ import sys
 import threading
 import time
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -209,7 +209,7 @@ DEBUG_TEXT = {
         'Память',
         'メモリ'),
     'Threads e gravação': (
-        'Threads and Recording',
+        'Threads and recording',
         'Hilos y grabación',
         'Threads et enregistrement',
         'Threads und Aufzeichnung',
@@ -218,7 +218,7 @@ DEBUG_TEXT = {
         'Потоки и запись',
         'スレッドと記録'),
     'Cópias e sincronização': (
-        'Copies and Synchronization',
+        'Copies and synchronization',
         'Copias y sincronización',
         'Copies et synchronisation',
         'Kopien und Synchronisierung',
@@ -227,7 +227,7 @@ DEBUG_TEXT = {
         'Копирование и синхронизация',
         'コピーと同期'),
     'Texturas e estado': (
-        'Textures and State',
+        'Textures and state',
         'Texturas y estado',
         'Textures et état',
         'Texturen und Zustand',
@@ -245,7 +245,7 @@ DEBUG_TEXT = {
         'Потоки',
         'スレッド'),
     'Memória e leitura da GPU': (
-        'Memory and GPU Readback',
+        'Memory and GPU readback',
         'Memoria y lectura de la GPU',
         'Mémoire et relecture GPU',
         'Speicher und GPU-Rücklesen',
@@ -254,7 +254,7 @@ DEBUG_TEXT = {
         'Память и чтение из GPU',
         'メモリと GPU リードバック'),
     'Shaders e proteção': (
-        'Shaders and Protection',
+        'Shaders and protection',
         'Shaders y protección',
         'Shaders et protection',
         'Shader und Schutz',
@@ -263,7 +263,7 @@ DEBUG_TEXT = {
         'Шейдеры и защита',
         'シェーダーと保護'),
     'Cache de regiões de memória': (
-        'Memory Region Cache',
+        'Memory region cache',
         'Caché de regiones de memoria',
         'Cache des régions mémoire',
         'Speicherregionen-Cache',
@@ -272,7 +272,7 @@ DEBUG_TEXT = {
         'Кэш областей памяти',
         'メモリ領域キャッシュ'),
     'Saída rápida do rastreio de páginas': (
-        'Fast Exit From Page Tracking',
+        'Fast exit from page tracking',
         'Salida rápida del rastreo de páginas',
         'Sortie rapide du suivi des pages',
         'Schneller Ausstieg aus der Seitenverfolgung',
@@ -281,7 +281,7 @@ DEBUG_TEXT = {
         'Быстрый выход из отслеживания страниц',
         'ページ追跡の高速終了'),
     'Limite de consulta de operações pendentes': (
-        'Pending Operations Query Limit',
+        'Pending operations query limit',
         'Límite de consulta de operaciones pendientes',
         'Limite de requêtes des opérations en attente',
         'Abfragelimit für ausstehende Operationen',
@@ -290,7 +290,7 @@ DEBUG_TEXT = {
         'Лимит запросов ожидающих операций',
         '保留中の操作の照会制限'),
     'Leitura rastreada por página': (
-        'Tracked Read per Page',
+        'Tracked read per page',
         'Lectura rastreada por página',
         'Lecture suivie par page',
         'Verfolgtes Lesen pro Seite',
@@ -299,7 +299,7 @@ DEBUG_TEXT = {
         'Отслеживаемое чтение по страницам',
         'ページ単位の追跡読み取り'),
     'Páginas quentes': (
-        'Hot Pages',
+        'Hot pages',
         'Páginas calientes',
         'Pages chaudes',
         'Heiße Seiten',
@@ -308,7 +308,7 @@ DEBUG_TEXT = {
         'Горячие страницы',
         'ホットページ'),
     'Janela em torno da falha de escrita': (
-        'Window Around the Write Fault',
+        'Window around the write fault',
         'Ventana alrededor del fallo de escritura',
         "Fenêtre autour de la faute d'écriture",
         'Fenster um den Schreibfehler',
@@ -317,7 +317,7 @@ DEBUG_TEXT = {
         'Окно вокруг ошибки записи',
         '書き込みフォールト周辺のウィンドウ'),
     'Escritas de memória na gravação de draws': (
-        'Memory Writes While Recording Draws',
+        'Memory writes while recording draws',
         'Escrituras de memoria al grabar draws',
         "Écritures mémoire pendant l'enregistrement des draws",
         'Speicherschreibvorgänge bei der Draw-Aufzeichnung',
@@ -326,7 +326,7 @@ DEBUG_TEXT = {
         'Запись в память при записи draw',
         'ドロー記録中のメモリ書き込み'),
     'Escritas do jogo em ordem': (
-        'Game Writes in Order',
+        'Game writes in order',
         'Escrituras del juego en orden',
         "Écritures du jeu dans l'ordre",
         'Spiel-Schreibvorgänge in Reihenfolge',
@@ -335,7 +335,7 @@ DEBUG_TEXT = {
         'Запись игры по порядку',
         'ゲームの書き込みを順序どおりに'),
     'Pipeline de draws em dois estágios': (
-        'Two-Stage Draw Pipeline',
+        'Two-stage draw pipeline',
         'Pipeline de draws en dos etapas',
         'Pipeline de draws à deux étages',
         'Zweistufige Draw-Pipeline',
@@ -344,7 +344,7 @@ DEBUG_TEXT = {
         'Двухэтапный конвейер draw',
         '2 段階のドローパイプライン'),
     'Dispatches na thread de draws': (
-        'Dispatches on the Draw Thread',
+        'Dispatches on the draw thread',
         'Dispatches en el hilo de draws',
         'Dispatches sur le thread de draws',
         'Dispatches im Draw-Thread',
@@ -353,7 +353,7 @@ DEBUG_TEXT = {
         'Dispatch в потоке draw',
         'ドロースレッドでのディスパッチ'),
     'Draws indiretos na thread de draws': (
-        'Indirect Draws on the Draw Thread',
+        'Indirect draws on the draw thread',
         'Draws indirectos en el hilo de draws',
         'Draws indirects sur le thread de draws',
         'Indirekte Draws im Draw-Thread',
@@ -362,7 +362,7 @@ DEBUG_TEXT = {
         'Косвенные draw в потоке draw',
         'ドロースレッドでの間接ドロー'),
     'Tarefas na thread de draws': (
-        'Tasks on the Draw Thread',
+        'Tasks on the draw thread',
         'Tareas en el hilo de draws',
         'Tâches sur le thread de draws',
         'Aufgaben im Draw-Thread',
@@ -371,7 +371,7 @@ DEBUG_TEXT = {
         'Задачи в потоке draw',
         'ドロースレッドでのタスク'),
     'Gravação Vulkan em thread própria': (
-        'Vulkan Recording on Its Own Thread',
+        'Vulkan recording on its own thread',
         'Grabación Vulkan en su propio hilo',
         'Enregistrement Vulkan sur son propre thread',
         'Vulkan-Aufzeichnung in eigenem Thread',
@@ -380,7 +380,7 @@ DEBUG_TEXT = {
         'Запись Vulkan в отдельном потоке',
         '専用スレッドでの Vulkan 記録'),
     'Preparação de draws em workers': (
-        'Draw Preparation on Workers',
+        'Draw preparation on workers',
         'Preparación de draws en workers',
         'Préparation des draws sur les workers',
         'Draw-Vorbereitung auf Workern',
@@ -389,7 +389,7 @@ DEBUG_TEXT = {
         'Подготовка draw в рабочих потоках',
         'ワーカーでのドロー準備'),
     'Recursos preparados nos workers': (
-        'Resources Prepared on Workers',
+        'Resources prepared on workers',
         'Recursos preparados en los workers',
         'Ressources préparées sur les workers',
         'Auf Workern vorbereitete Ressourcen',
@@ -398,7 +398,7 @@ DEBUG_TEXT = {
         'Ресурсы, подготовленные в рабочих потоках',
         'ワーカーで準備されたリソース'),
     'Entradas de draw adiantadas': (
-        'Draw Inputs Ahead of Time',
+        'Draw inputs ahead of time',
         'Entradas de draw adelantadas',
         'Entrées de draw anticipées',
         'Vorgezogene Draw-Eingaben',
@@ -407,7 +407,7 @@ DEBUG_TEXT = {
         'Опережающие входные данные draw',
         'ドロー入力の先行処理'),
     'Ajudante de texturas (causou bugs gráficos)': (
-        'Texture Helper (Caused Graphics Bugs)',
+        'Texture helper (caused graphics bugs)',
         'Ayudante de texturas (causó errores gráficos)',
         'Assistant de textures (a causé des bugs graphiques)',
         'Textur-Helfer (verursachte Grafikfehler)',
@@ -416,7 +416,7 @@ DEBUG_TEXT = {
         'Помощник текстур (вызывал графические ошибки)',
         'テクスチャヘルパー(グラフィックバグの原因)'),
     'Prefetch de gravação': (
-        'Recording Prefetch',
+        'Recording prefetch',
         'Prefetch de grabación',
         "Prefetch d'enregistrement",
         'Aufzeichnungs-Prefetch',
@@ -425,7 +425,7 @@ DEBUG_TEXT = {
         'Предвыборка записи',
         '記録のプリフェッチ'),
     'Uploads na thread de gravação': (
-        'Uploads on the Recording Thread',
+        'Uploads on the recording thread',
         'Subidas en el hilo de grabación',
         "Envois sur le thread d'enregistrement",
         'Uploads im Aufzeichnungs-Thread',
@@ -434,7 +434,7 @@ DEBUG_TEXT = {
         'Загрузки в потоке записи',
         '記録スレッドでのアップロード'),
     'Cópias curtas na thread de gravação': (
-        'Short Copies on the Recording Thread',
+        'Short copies on the recording thread',
         'Copias cortas en el hilo de grabación',
         "Copies courtes sur le thread d'enregistrement",
         'Kurze Kopien im Aufzeichnungs-Thread',
@@ -443,7 +443,7 @@ DEBUG_TEXT = {
         'Короткие копии в потоке записи',
         '記録スレッドでの短いコピー'),
     'Cópias grandes em threads paralelas': (
-        'Large Copies on Parallel Threads',
+        'Large copies on parallel threads',
         'Copias grandes en hilos paralelos',
         'Grandes copies sur des threads parallèles',
         'Große Kopien in parallelen Threads',
@@ -452,7 +452,7 @@ DEBUG_TEXT = {
         'Большие копии в параллельных потоках',
         '並列スレッドでの大きなコピー'),
     'Cópias curtas em lote': (
-        'Short Copies in Batches',
+        'Short copies in batches',
         'Copias cortas por lotes',
         'Copies courtes par lots',
         'Kurze Kopien im Stapel',
@@ -461,7 +461,7 @@ DEBUG_TEXT = {
         'Короткие копии пакетами',
         '短いコピーのバッチ処理'),
     'Fences assíncronas': (
-        'Asynchronous Fences',
+        'Asynchronous fences',
         'Fences asíncronas',
         'Fences asynchrones',
         'Asynchrone Fences',
@@ -470,7 +470,7 @@ DEBUG_TEXT = {
         'Асинхронные fence',
         '非同期フェンス'),
     'Esperas de fence adiadas': (
-        'Deferred Fence Waits',
+        'Deferred fence waits',
         'Esperas de fence aplazadas',
         'Attentes de fence différées',
         'Verzögertes Warten auf Fences',
@@ -479,7 +479,7 @@ DEBUG_TEXT = {
         'Отложенное ожидание fence',
         'フェンス待機の遅延'),
     'Fences na thread Vulkan': (
-        'Fences on the Vulkan Thread',
+        'Fences on the Vulkan thread',
         'Fences en el hilo Vulkan',
         'Fences sur le thread Vulkan',
         'Fences im Vulkan-Thread',
@@ -488,7 +488,7 @@ DEBUG_TEXT = {
         'Fence в потоке Vulkan',
         'Vulkan スレッドでのフェンス'),
     'Upload sem trava': (
-        'Lock-Free Upload',
+        'Lock-free upload',
         'Subida sin bloqueo',
         'Envoi sans verrou',
         'Upload ohne Sperre',
@@ -497,7 +497,7 @@ DEBUG_TEXT = {
         'Загрузка без блокировки',
         'ロックなしアップロード'),
     'Anel de constantes': (
-        'Constant Ring',
+        'Constant ring',
         'Anillo de constantes',
         'Anneau de constantes',
         'Konstanten-Ring',
@@ -506,7 +506,7 @@ DEBUG_TEXT = {
         'Кольцо констант',
         '定数リング'),
     'Shader de cópia múltipla': (
-        'Multi-Copy Shader',
+        'Multi-copy shader',
         'Shader de copia múltiple',
         'Shader de copie multiple',
         'Mehrfachkopie-Shader',
@@ -515,7 +515,7 @@ DEBUG_TEXT = {
         'Шейдер множественного копирования',
         'マルチコピーシェーダー'),
     'Cache de fetch shaders': (
-        'Fetch Shader Cache',
+        'Fetch shader cache',
         'Caché de fetch shaders',
         'Cache des fetch shaders',
         'Fetch-Shader-Cache',
@@ -524,7 +524,7 @@ DEBUG_TEXT = {
         'Кэш fetch-шейдеров',
         'フェッチシェーダーキャッシュ'),
     'Cache de descritores de textura': (
-        'Texture Descriptor Cache',
+        'Texture descriptor cache',
         'Caché de descriptores de textura',
         'Cache des descripteurs de texture',
         'Texturdeskriptor-Cache',
@@ -533,7 +533,7 @@ DEBUG_TEXT = {
         'Кэш дескрипторов текстур',
         'テクスチャ記述子キャッシュ'),
     'Cache de busca de imagens': (
-        'Image Lookup Cache',
+        'Image lookup cache',
         'Caché de búsqueda de imágenes',
         "Cache de recherche d'images",
         'Bildsuch-Cache',
@@ -542,7 +542,7 @@ DEBUG_TEXT = {
         'Кэш поиска изображений',
         '画像検索キャッシュ'),
     'Memo de barreiras': (
-        'Barrier Memo',
+        'Barrier memo',
         'Memo de barreras',
         'Mémo des barrières',
         'Barrieren-Memo',
@@ -551,7 +551,7 @@ DEBUG_TEXT = {
         'Мемо барьеров',
         'バリアのメモ'),
     'Memo de bind de texturas': (
-        'Texture Bind Memo',
+        'Texture bind memo',
         'Memo de bind de texturas',
         'Mémo des binds de textures',
         'Textur-Bind-Memo',
@@ -560,7 +560,7 @@ DEBUG_TEXT = {
         'Мемо привязки текстур',
         'テクスチャバインドのメモ'),
     'Memo de views de textura': (
-        'Texture View Memo',
+        'Texture view memo',
         'Memo de vistas de textura',
         'Mémo des vues de texture',
         'Texturansicht-Memo',
@@ -569,7 +569,7 @@ DEBUG_TEXT = {
         'Мемо представлений текстур',
         'テクスチャビューのメモ'),
     'Memo de estado de render': (
-        'Render State Memo',
+        'Render state memo',
         'Memo de estado de render',
         "Mémo de l'état de rendu",
         'Renderzustand-Memo',
@@ -578,7 +578,7 @@ DEBUG_TEXT = {
         'Мемо состояния рендера',
         'レンダー状態のメモ'),
     'Memo de conjuntos de textura': (
-        'Texture Set Memo',
+        'Texture set memo',
         'Memo de conjuntos de textura',
         'Mémo des ensembles de textures',
         'Textursatz-Memo',
@@ -587,7 +587,7 @@ DEBUG_TEXT = {
         'Мемо наборов текстур',
         'テクスチャセットのメモ'),
     'Caminho rápido de UpdateImage': (
-        'UpdateImage Fast Path',
+        'UpdateImage fast path',
         'Ruta rápida de UpdateImage',
         "Chemin rapide d'UpdateImage",
         'Schneller UpdateImage-Pfad',
@@ -596,7 +596,7 @@ DEBUG_TEXT = {
         'Быстрый путь UpdateImage',
         'UpdateImage の高速パス'),
     'Pipeline de draws': (
-        'Draw Pipeline',
+        'Draw pipeline',
         'Pipeline de draws',
         'Pipeline de draws',
         'Draw-Pipeline',
@@ -605,7 +605,7 @@ DEBUG_TEXT = {
         'Конвейер draw',
         'ドローパイプライン'),
     'Prioridade alta nas threads da GPU': (
-        'High Priority on GPU Threads',
+        'High priority on GPU threads',
         'Prioridad alta en los hilos de la GPU',
         'Priorité élevée pour les threads GPU',
         'Hohe Priorität für GPU-Threads',
@@ -614,7 +614,7 @@ DEBUG_TEXT = {
         'Высокий приоритет потоков GPU',
         'GPU スレッドの高優先度'),
     'Fixar threads da GPU em núcleos': (
-        'Pin GPU Threads to CPU Cores',
+        'Pin GPU threads to CPU cores',
         'Fijar los hilos de la GPU a núcleos de CPU',
         'Épingler les threads GPU sur des cœurs CPU',
         'GPU-Threads auf CPU-Kerne fixieren',
@@ -623,7 +623,7 @@ DEBUG_TEXT = {
         'Закрепить потоки GPU за ядрами CPU',
         'GPU スレッドを CPU コアに固定'),
     'Prioridades das threads do jogo': (
-        'Game Thread Priorities',
+        "Game thread priorities",
         'Prioridades de los hilos del juego',
         'Priorités des threads du jeu',
         'Prioritäten der Spiel-Threads',
@@ -632,7 +632,7 @@ DEBUG_TEXT = {
         'Приоритеты потоков игры',
         'ゲームスレッドの優先度'),
     'Quadros em andamento': (
-        'Frames in Flight',
+        'Frames in flight',
         'Fotogramas en curso',
         'Images en cours',
         'Frames in Bearbeitung',
@@ -641,7 +641,7 @@ DEBUG_TEXT = {
         'Кадры в обработке',
         '処理中のフレーム'),
     'Menos esperas entre estágios': (
-        'Fewer Waits Between Stages',
+        'Fewer waits between stages',
         'Menos esperas entre etapas',
         "Moins d'attentes entre étages",
         'Weniger Wartezeiten zwischen Stufen',
@@ -650,7 +650,7 @@ DEBUG_TEXT = {
         'Меньше ожиданий между этапами',
         'ステージ間の待機を削減'),
     'Busca de dados sem bloquear': (
-        'Non-Blocking Data Fetch',
+        'Non-blocking data fetch',
         'Búsqueda de datos sin bloqueo',
         'Lecture de données non bloquante',
         'Datenabruf ohne Blockieren',
@@ -659,7 +659,7 @@ DEBUG_TEXT = {
         'Получение данных без блокировки',
         'ブロックしないデータ取得'),
     'Timer de 1 ms': (
-        '1 ms Timer',
+        '1 ms timer',
         'Temporizador de 1 ms',
         'Minuteur de 1 ms',
         '1-ms-Timer',
@@ -668,7 +668,7 @@ DEBUG_TEXT = {
         'Таймер 1 мс',
         '1 ms タイマー'),
     'Sem limitação de energia': (
-        'No Power Throttling',
+        'No power throttling',
         'Sin limitación de energía',
         "Sans limitation d'énergie",
         'Keine Energiedrosselung',
@@ -677,7 +677,7 @@ DEBUG_TEXT = {
         'Без ограничения питания',
         '電力制限なし'),
     'Condition variables rápidas': (
-        'Fast Condition Variables',
+        'Fast condition variables',
         'Condition variables rápidas',
         'Condition variables rapides',
         'Schnelle Condition Variables',
@@ -686,7 +686,7 @@ DEBUG_TEXT = {
         'Быстрые условные переменные',
         '高速条件変数'),
     'Reaproveitar buffers de draws': (
-        'Reuse Draw Buffers',
+        'Reuse draw buffers',
         'Reutilizar buffers de draws',
         'Réutiliser les tampons de draws',
         'Draw-Puffer wiederverwenden',
@@ -695,7 +695,7 @@ DEBUG_TEXT = {
         'Повторное использование буферов draw',
         'ドローバッファの再利用'),
     'Economias por draw': (
-        'Per-Draw Savings',
+        'Per-draw savings',
         'Ahorros por draw',
         'Économies par draw',
         'Einsparungen pro Draw',
@@ -704,7 +704,7 @@ DEBUG_TEXT = {
         'Экономия на draw',
         'ドローごとの節約'),
     'Escritas ao lado de dados da GPU sem espera': (
-        'Writes Beside GPU Data Without Waiting',
+        'Writes beside GPU data without waiting',
         'Escrituras junto a datos de la GPU sin espera',
         'Écritures à côté des données GPU sans attente',
         'Schreiben neben GPU-Daten ohne Warten',
@@ -713,7 +713,7 @@ DEBUG_TEXT = {
         'Запись рядом с данными GPU без ожидания',
         'GPU データ隣接の書き込みを待機なしで'),
     'Resultados de DMA no fim do pipe': (
-        'DMA Results at End of Pipe',
+        'DMA results at end of pipe',
         'Resultados de DMA al final del pipe',
         'Résultats DMA en fin de pipe',
         'DMA-Ergebnisse am Pipe-Ende',
@@ -722,7 +722,7 @@ DEBUG_TEXT = {
         'Результаты DMA в конце конвейера',
         'パイプ終端での DMA 結果'),
     'Cópia de imagens minúsculas (foco da mira)': (
-        'Tiny Image Copy (Aim Focus)',
+        'Tiny image copy (aim focus)',
         'Copia de imágenes diminutas (enfoque de la mira)',
         'Copie des toutes petites images (mise au point de la visée)',
         'Kopie winziger Bilder (Zielfokus)',
@@ -731,7 +731,7 @@ DEBUG_TEXT = {
         'Копия крошечных изображений (фокус прицела)',
         '極小画像のコピー(照準フォーカス)'),
     'Leitura das cópias da GPU (NPCs pulando)': (
-        'GPU Copy Readback (NPCs Jumping)',
+        'GPU copy readback (NPCs jumping)',
         'Lectura de las copias de la GPU (NPC saltando)',
         'Relecture des copies GPU (PNJ qui sautent)',
         'Rücklesen der GPU-Kopien (springende NPCs)',
@@ -740,7 +740,7 @@ DEBUG_TEXT = {
         'Обратное чтение копий GPU (прыгающие NPC)',
         'GPU コピーの読み戻し (NPC が跳ねる)'),
     'Juntas do tecido em todos os tamanhos': (
-        'Cloth Joints for Every Cloth Size',
+        'Cloth joints for every cloth size',
         'Articulaciones de la tela en todos los tamaños',
         'Articulations du tissu pour toutes les tailles',
         'Stoffgelenke für alle Stoffgrößen',
@@ -749,7 +749,7 @@ DEBUG_TEXT = {
         'Суставы ткани для всех размеров',
         'すべてのサイズの布のジョイント'),
     'Acesso direto à memória': (
-        'Direct Memory Access',
+        'Direct memory access',
         'Acceso directo a la memoria',
         'Accès direct à la mémoire',
         'Direkter Speicherzugriff',
@@ -767,7 +767,7 @@ DEBUG_TEXT = {
         'Нативный TSC',
         'ネイティブ TSC'),
     'Buffer grande de staging reservado': (
-        'Large Reserved Staging Buffer',
+        'Large reserved staging buffer',
         'Búfer grande de staging reservado',
         'Grand tampon de staging réservé',
         'Großer reservierter Staging-Puffer',
@@ -776,7 +776,7 @@ DEBUG_TEXT = {
         'Большой зарезервированный staging-буфер',
         '予約済みの大きなステージングバッファ'),
     'Cache de pipelines': (
-        'Pipeline Cache',
+        'Pipeline cache',
         'Caché de pipelines',
         'Cache des pipelines',
         'Pipeline-Cache',
@@ -785,7 +785,7 @@ DEBUG_TEXT = {
         'Кэш конвейеров',
         'パイプラインキャッシュ'),
     'Binários de pipeline': (
-        'Pipeline Binaries',
+        'Pipeline binaries',
         'Binarios de pipeline',
         'Binaires de pipeline',
         'Pipeline-Binärdateien',
@@ -794,7 +794,7 @@ DEBUG_TEXT = {
         'Двоичные файлы конвейеров',
         'パイプラインバイナリ'),
     'Prefetch de pipelines': (
-        'Pipeline Prefetch',
+        'Pipeline prefetch',
         'Prefetch de pipelines',
         'Prefetch des pipelines',
         'Pipeline-Prefetch',
@@ -803,7 +803,7 @@ DEBUG_TEXT = {
         'Предвыборка конвейеров',
         'パイプラインのプリフェッチ'),
     'Proteção da red zone': (
-        'Red Zone Protection',
+        'Red zone protection',
         'Protección de la red zone',
         'Protection de la red zone',
         'Red-Zone-Schutz',
@@ -812,7 +812,7 @@ DEBUG_TEXT = {
         'Защита red zone',
         'レッドゾーン保護'),
     'Correção da chuva branca': (
-        'White Rain Fix',
+        'White rain fix',
         'Corrección de la lluvia blanca',
         'Correction de la pluie blanche',
         'Korrektur des weißen Regens',
@@ -821,7 +821,7 @@ DEBUG_TEXT = {
         'Исправление белого дождя',
         '白い雨の修正'),
     'Contorno do tecido na GTX 900/10 (evita crash)': (
-        'Cloth Workaround on GTX 900/10 (Avoids a Crash)',
+        'Cloth workaround on GTX 900/10 (avoids a crash)',
         'Solución de la tela en GTX 900/10 (evita un cierre)',
         'Contournement du tissu sur GTX 900/10 (évite un plantage)',
         'Stoff-Umgehung auf GTX 900/10 (verhindert Absturz)',
@@ -839,7 +839,7 @@ DEBUG_TEXT = {
         'Экран',
         '画面'),
     'Camadas do HUD até as bordas (ultrawide)': (
-        'HUD Layers Reach the Screen Edges (Ultrawide)',
+        'HUD layers reach the screen edges (ultrawide)',
         'Capas del HUD hasta los bordes (ultrawide)',
         "Calques de l'interface jusqu'aux bords (ultrawide)",
         'HUD-Ebenen bis zum Bildrand (Ultrawide)',
@@ -848,7 +848,7 @@ DEBUG_TEXT = {
         'Слои HUD до краёв экрана (ultrawide)',
         'HUDのレイヤーを画面端まで表示 (ウルトラワイド)'),
     'Menu do jogo': (
-        'Game Menu',
+        "Game menu",
         "Menú del juego",
         "Menu du jeu",
         "Spielmenü",
@@ -857,7 +857,7 @@ DEBUG_TEXT = {
         "Меню игры",
         "ゲームのメニュー"),
     'Hooks do menu do jogo (botão Sair, Configurações de PC, lista de saves)': (
-        'Game Menu Hooks (Quit Button, PC Settings, Save List)',
+        "Game menu hooks (Quit button, PC Settings, save list)",
         "Hooks del menú del juego (botón Salir, Configuración de PC, lista de partidas)",
         "Hooks du menu du jeu (bouton Quitter, Paramètres PC, liste des sauvegardes)",
         "Hooks im Spielmenü (Beenden-Taste, PC-Einstellungen, Spielstandliste)",
@@ -866,7 +866,7 @@ DEBUG_TEXT = {
         "Хуки меню игры (кнопка выхода, настройки ПК, список сохранений)",
         "ゲームメニューのフック (終了ボタン、PC設定、セーブ一覧)"),
     'Página Configurações de PC': (
-        'PC Settings Page',
+        "PC Settings page",
         "Página Configuración de PC",
         "Page Paramètres PC",
         "Seite PC-Einstellungen",
@@ -875,7 +875,7 @@ DEBUG_TEXT = {
         "Страница настроек ПК",
         "PC設定のページ"),
     'Lista de saves no menu do jogo': (
-        'Save List in the Game’s Menu',
+        "Save list in the game's menu",
         "Lista de partidas en el menú del juego",
         "Liste des sauvegardes dans le menu du jeu",
         "Spielstandliste im Spielmenü",
@@ -884,7 +884,7 @@ DEBUG_TEXT = {
         "Список сохранений в меню игры",
         "ゲームのメニューでのセーブ一覧"),
     'Otimizações recentes': (
-        'Recent Optimizations',
+        'Recent optimizations',
         'Optimizaciones recientes',
         'Optimisations récentes',
         'Neue Optimierungen',
@@ -893,7 +893,7 @@ DEBUG_TEXT = {
         'Новые оптимизации',
         '最近の最適化'),
     'Page watchers sob demanda (512 MiB a menos de RAM)': (
-        'Page Watchers on Demand (512 MiB Less RAM)',
+        'Page watchers on demand (512 MiB less RAM)',
         'Vigilantes de páginas bajo demanda (512 MiB menos de RAM)',
         'Surveillance des pages à la demande (512 Mio de RAM en moins)',
         'Seitenwächter bei Bedarf (512 MiB weniger RAM)',
@@ -902,7 +902,7 @@ DEBUG_TEXT = {
         'Отслеживание страниц по запросу (на 512 МиБ меньше ОЗУ)',
         'ページ監視をオンデマンドで確保 (RAMを512 MiB削減)'),
     'Lock rápido da tabela de memória': (
-        'Fast Memory Table Lock',
+        'Fast memory table lock',
         'Bloqueo rápido de la tabla de memoria',
         'Verrou rapide de la table mémoire',
         'Schnelle Sperre der Speichertabelle',
@@ -911,7 +911,7 @@ DEBUG_TEXT = {
         'Быстрая блокировка таблицы памяти',
         'メモリテーブルの高速ロック'),
     'Busca rápida de locks, semáforos e threads': (
-        'Fast Lookup of Locks, Semaphores and Threads',
+        'Fast lookup of locks, semaphores and threads',
         'Búsqueda rápida de bloqueos, semáforos e hilos',
         'Recherche rapide des verrous, sémaphores et threads',
         'Schnelle Suche nach Sperren, Semaphoren und Threads',
@@ -920,7 +920,7 @@ DEBUG_TEXT = {
         'Быстрый поиск блокировок, семафоров и потоков',
         'ロック・セマフォ・スレッドの高速検索'),
     'Busca direta de fences adiados': (
-        'Direct Lookup of Deferred Fences',
+        'Direct lookup of deferred fences',
         'Búsqueda directa de fences diferidos',
         'Recherche directe des fences différés',
         'Direkte Suche verzögerter Fences',
@@ -929,7 +929,7 @@ DEBUG_TEXT = {
         'Прямой поиск отложенных fence',
         '遅延フェンスの直接検索'),
     'Busca de imagens só na primeira página': (
-        'Image Lookup in the First Page Only',
+        'Image lookup in the first page only',
         'Búsqueda de imágenes solo en la primera página',
         'Recherche d’images dans la première page seulement',
         'Bildsuche nur auf der ersten Seite',
@@ -938,7 +938,7 @@ DEBUG_TEXT = {
         'Поиск изображений только на первой странице',
         '最初のページのみで画像を検索'),
     'Staging das cópias do tamanho da cópia': (
-        'Copy Staging Sized to the Copy',
+        'Copy staging sized to the copy',
         'Staging de copias del tamaño de la copia',
         'Tampon des copies à la taille de la copie',
         'Kopierpuffer in Kopiergröße',
@@ -947,7 +947,7 @@ DEBUG_TEXT = {
         'Буфер копирования по размеру копии',
         'コピーサイズに合わせたステージング'),
     'Ritmo de quadros estável após engasgos': (
-        'Even Frame Pacing After Hitches',
+        'Even frame pacing after hitches',
         'Ritmo de fotogramas estable tras tirones',
         'Rythme d’images régulier après les saccades',
         'Gleichmäßiges Frame-Pacing nach Rucklern',
@@ -956,7 +956,7 @@ DEBUG_TEXT = {
         'Ровный темп кадров после подтормаживаний',
         'カクつき後のフレーム間隔を安定化'),
     'Aquecer só os 1.000 shaders mais recentes (menos RAM)': (
-        'Warm Up Only the 1,000 Most Recent Shaders (Less RAM)',
+        'Warm up only the 1,000 most recent shaders (less RAM)',
         'Precargar solo los 1.000 shaders más recientes (menos RAM)',
         'Préchauffer seulement les 1 000 shaders les plus récents (moins de RAM)',
         'Nur die 1.000 neuesten Shader vorladen (weniger RAM)',
@@ -965,7 +965,7 @@ DEBUG_TEXT = {
         'Прогревать только 1000 последних шейдеров (меньше ОЗУ)',
         '最近の1,000個のシェーダーのみ事前読み込み (RAM削減)'),
     'Duas threads no aquecimento de shaders (NVIDIA)': (
-        'Two Threads for the Shader Warm-Up (NVIDIA)',
+        'Two threads for the shader warm-up (NVIDIA)',
         'Dos hilos para la precarga de shaders (NVIDIA)',
         'Deux threads pour le préchauffage des shaders (NVIDIA)',
         'Zwei Threads für das Shader-Vorladen (NVIDIA)',
@@ -974,7 +974,7 @@ DEBUG_TEXT = {
         'Два потока для прогрева шейдеров (NVIDIA)',
         'シェーダー事前読み込みに2スレッド (NVIDIA)'),
     'Workers de jobs ociosos esperam 1 ms (não 10)': (
-        'Idle Job Workers Wait 1 ms (Not 10)',
+        'Idle job workers wait 1 ms (not 10)',
         'Los workers de trabajos inactivos esperan 1 ms (no 10)',
         'Les workers de tâches inactifs attendent 1 ms (pas 10)',
         'Untätige Job-Worker warten 1 ms (nicht 10)',
@@ -983,7 +983,7 @@ DEBUG_TEXT = {
         'Простаивающие обработчики задач ждут 1 мс (не 10)',
         '待機中のジョブワーカーは1 ms待機 (10 msではなく)'),
     'Envios à GPU pela thread de gravação Vulkan': (
-        'GPU Submissions on the Vulkan Recording Thread',
+        'GPU submissions on the Vulkan recording thread',
         'Envíos a la GPU desde el hilo de grabación de Vulkan',
         'Envois au GPU par le thread d’enregistrement Vulkan',
         'GPU-Übermittlungen durch den Vulkan-Aufnahme-Thread',
@@ -992,7 +992,7 @@ DEBUG_TEXT = {
         'Отправка в GPU из потока записи Vulkan',
         'Vulkan記録スレッドからのGPU送信'),
     'Telas de loading sem limite de FPS (carrega mais rápido)': (
-        'Loading Screens Without the FPS Limit (Faster Loads)',
+        'Loading screens without the FPS limit (faster loads)',
         'Pantallas de carga sin límite de FPS (carga más rápida)',
         'Écrans de chargement sans limite de FPS (chargement plus rapide)',
         'Ladebildschirme ohne FPS-Limit (schnelleres Laden)',
@@ -1001,7 +1001,7 @@ DEBUG_TEXT = {
         'Экраны загрузки без ограничения FPS (быстрее загрузка)',
         'ロード画面で FPS 制限を解除 (ロードが速くなる)'),
     'Login de pacotes em lote no loading (carrega mais rápido)': (
-        'Batched Package Login on Loading Screens (Faster Loads)',
+        'Batched package login on loading screens (faster loads)',
         'Login de paquetes por lotes en la carga (carga más rápida)',
         'Connexion des paquets par lots au chargement (chargement plus rapide)',
         'Paket-Login gebündelt beim Laden (schnelleres Laden)',
@@ -1010,7 +1010,7 @@ DEBUG_TEXT = {
         'Пакетный вход пакетов при загрузке (быстрее загрузка)',
         'ロード中にパッケージのログインを一括処理 (ロードが速くなる)'),
     'Enviar o quadro à GPU quando ela fica sem trabalho (exceto AMD)': (
-        'Send the Frame to the GPU When It Runs Out of Work (Not on AMD)',
+        'Send the frame to the GPU when it runs out of work (not on AMD)',
         'Enviar el fotograma a la GPU cuando se queda sin trabajo (excepto AMD)',
         'Envoyer l’image à la GPU quand elle n’a plus de travail (sauf AMD)',
         'Bild an die GPU senden, wenn sie keine Arbeit mehr hat (außer AMD)',
@@ -1170,12 +1170,13 @@ LINUX_CHAR_SC = frozenset({
     ",", ".", "/",
 })
 CONTROL_TEXT = {
-    'Teclado e mouse': ('Keyboard and Mouse', 'Teclado y ratón', 'Clavier et souris', 'Tastatur und Maus',
+    'Teclado e mouse': ('Keyboard and mouse', 'Teclado y ratón', 'Clavier et souris', 'Tastatur und Maus',
                         'Tastiera e mouse', 'Klawiatura i mysz', 'Клавиатура и мышь', 'キーボードとマウス'),
     'Mouse': ('Mouse', 'Ratón', 'Souris', 'Maus', 'Mouse', 'Mysz', 'Мышь', 'マウス'),
     'Clique numa caixa e pressione a tecla ou o botão do mouse. Esc cancela, Delete limpa.\n'
     'Movimento e câmera aceitam só teclas. Vale na próxima vez que o jogo abrir.': (
-        'Click a Box and Press the Key or Mouse Button. Esc Cancels, Delete Clears.\nMovement and Camera Take Keys Only. Takes Effect the Next Time the Game Starts.',
+        'Click a box and press the key or mouse button. Esc cancels, Delete clears.\n'
+        'Movement and camera take keys only. Takes effect the next time the game starts.',
         'Haz clic en una casilla y pulsa la tecla o el botón del ratón. Esc cancela, Supr borra.\n'
         'Movimiento y cámara solo aceptan teclas. Se aplica la próxima vez que se abra el juego.',
         'Cliquez sur une case puis appuyez sur la touche ou le bouton de la souris. Échap annule, Suppr efface.\n'
@@ -1191,43 +1192,43 @@ CONTROL_TEXT = {
         '枠をクリックしてキーかマウスボタンを押してください。Esc で取り消し、Delete で解除。\n'
         '移動とカメラはキーのみ。次回ゲーム起動時に反映されます。'),
     'Vale na próxima vez que o jogo abrir.': (
-        'Takes Effect the Next Time the Game Starts.', 'Se aplica la próxima vez que se abra el juego.',
+        'Takes effect the next time the game starts.', 'Se aplica la próxima vez que se abra el juego.',
         'S\'applique au prochain lancement du jeu.', 'Gilt beim nächsten Spielstart.',
         'Vale al prossimo avvio del gioco.', 'Działa od następnego uruchomienia gry.',
         'Действует при следующем запуске игры.', '次回ゲーム起動時に反映されます。'),
-    'Pressione...': ('Press Key or Button', 'Pulsa...', 'Appuyez...', 'Taste drücken...', 'Premi...', 'Naciśnij...',
+    'Pressione...': ('Press...', 'Pulsa...', 'Appuyez...', 'Taste drücken...', 'Premi...', 'Naciśnij...',
                      'Нажмите...', '入力待ち...'),
     'Movimento': ('Movement', 'Movimiento', 'Déplacement', 'Bewegung', 'Movimento', 'Ruch', 'Движение', '移動'),
     'Câmera': ('Camera', 'Cámara', 'Caméra', 'Kamera', 'Telecamera', 'Kamera', 'Камера', 'カメラ'),
     'Botões': ('Buttons', 'Botones', 'Boutons', 'Tasten', 'Pulsanti', 'Przyciski', 'Кнопки', 'ボタン'),
-    'Direcional': ('D-Pad', 'Cruceta', 'Croix directionnelle', 'Steuerkreuz', 'Croce direzionale', 'Krzyżak',
+    'Direcional': ('D-pad', 'Cruceta', 'Croix directionnelle', 'Steuerkreuz', 'Croce direzionale', 'Krzyżak',
                    'Крестовина', '方向キー'),
-    'Andar para frente': ('Move Forward', 'Avanzar', 'Avancer', 'Vorwärts', 'Avanti', 'Do przodu', 'Вперёд', '前進'),
-    'Andar para trás': ('Move Back', 'Retroceder', 'Reculer', 'Rückwärts', 'Indietro', 'Do tyłu', 'Назад', '後退'),
-    'Andar para a esquerda': ('Move Left', 'Moverse a la izquierda', 'Aller à gauche', 'Nach links', 'Sinistra',
+    'Andar para frente': ('Move forward', 'Avanzar', 'Avancer', 'Vorwärts', 'Avanti', 'Do przodu', 'Вперёд', '前進'),
+    'Andar para trás': ('Move back', 'Retroceder', 'Reculer', 'Rückwärts', 'Indietro', 'Do tyłu', 'Назад', '後退'),
+    'Andar para a esquerda': ('Move left', 'Moverse a la izquierda', 'Aller à gauche', 'Nach links', 'Sinistra',
                               'W lewo', 'Влево', '左へ移動'),
-    'Andar para a direita': ('Move Right', 'Moverse a la derecha', 'Aller à droite', 'Nach rechts', 'Destra',
+    'Andar para a direita': ('Move right', 'Moverse a la derecha', 'Aller à droite', 'Nach rechts', 'Destra',
                              'W prawo', 'Вправо', '右へ移動'),
     'Andar devagar': ('Walk', 'Caminar', 'Marcher', 'Gehen', 'Camminare', 'Chód', 'Шагом', '歩く'),
-    'Tecla de andar': ('Walk Key', 'Tecla de caminar', 'Touche de marche', 'Geh-Taste', 'Tasto per camminare',
+    'Tecla de andar': ('Walk key', 'Tecla de caminar', 'Touche de marche', 'Geh-Taste', 'Tasto per camminare',
                        'Klawisz chodu', 'Клавиша ходьбы', '歩きキー'),
-    'Segurar a tecla': ('Hold the Key', 'Mantener la tecla', 'Maintenir la touche', 'Taste halten',
+    'Segurar a tecla': ('Hold the key', 'Mantener la tecla', 'Maintenir la touche', 'Taste halten',
                         'Tieni premuto il tasto', 'Przytrzymaj klawisz', 'Удерживать клавишу', 'キーを押し続ける'),
-    'Alternar ao apertar': ('Toggle on Press', 'Alternar al pulsar', 'Basculer à chaque appui', 'Bei Druck umschalten',
+    'Alternar ao apertar': ('Toggle on press', 'Alternar al pulsar', 'Basculer à chaque appui', 'Bei Druck umschalten',
                             'Alterna alla pressione', 'Przełącz naciśnięciem', 'Переключать нажатием',
                             '押すたびに切り替え'),
     'Velocidade ao andar (quanto o analógico esquerdo vai)': (
-        'Walk Speed (How Far the Left Stick Goes)', 'Velocidad al caminar (cuánto se mueve el stick izquierdo)',
+        'Walk speed (how far the left stick goes)', 'Velocidad al caminar (cuánto se mueve el stick izquierdo)',
         'Vitesse de marche (course du stick gauche)', 'Gehtempo (wie weit der linke Stick geht)',
         'Velocità camminando (quanto va lo stick sinistro)', 'Prędkość chodu (wychylenie lewej gałki)',
         'Скорость шага (отклонение левого стика)', '歩く速さ (左スティックの倒し具合)'),
-    'Olhar para cima': ('Look Up', 'Mirar arriba', 'Regarder en haut', 'Nach oben schauen', 'Guarda su',
+    'Olhar para cima': ('Look up', 'Mirar arriba', 'Regarder en haut', 'Nach oben schauen', 'Guarda su',
                         'Patrz w górę', 'Смотреть вверх', '上を見る'),
-    'Olhar para baixo': ('Look Down', 'Mirar abajo', 'Regarder en bas', 'Nach unten schauen', 'Guarda giù',
+    'Olhar para baixo': ('Look down', 'Mirar abajo', 'Regarder en bas', 'Nach unten schauen', 'Guarda giù',
                          'Patrz w dół', 'Смотреть вниз', '下を見る'),
-    'Olhar para a esquerda': ('Look Left', 'Mirar a la izquierda', 'Regarder à gauche', 'Nach links schauen',
+    'Olhar para a esquerda': ('Look left', 'Mirar a la izquierda', 'Regarder à gauche', 'Nach links schauen',
                               'Guarda a sinistra', 'Patrz w lewo', 'Смотреть влево', '左を見る'),
-    'Olhar para a direita': ('Look Right', 'Mirar a la derecha', 'Regarder à droite', 'Nach rechts schauen',
+    'Olhar para a direita': ('Look right', 'Mirar a la derecha', 'Regarder à droite', 'Nach rechts schauen',
                              'Guarda a destra', 'Patrz w prawo', 'Смотреть вправо', '右を見る'),
     'Xis (×)': ('Cross (×)', 'Equis (×)', 'Croix (×)', 'Kreuz (×)', 'Croce (×)', 'Krzyżyk (×)', 'Крест (×)', 'バツ (×)'),
     'Círculo (○)': ('Circle (○)', 'Círculo (○)', 'Rond (○)', 'Kreis (○)', 'Cerchio (○)', 'Kółko (○)', 'Круг (○)',
@@ -1236,19 +1237,19 @@ CONTROL_TEXT = {
                      'Квадрат (□)', 'シカク (□)'),
     'Triângulo (△)': ('Triangle (△)', 'Triángulo (△)', 'Triangle (△)', 'Dreieck (△)', 'Triangolo (△)',
                       'Trójkąt (△)', 'Треугольник (△)', 'サンカク (△)'),
-    'L2 (mirar)': ('L2 (Aim)', 'L2 (apuntar)', 'L2 (viser)', 'L2 (zielen)', 'L2 (mirare)', 'L2 (celowanie)',
+    'L2 (mirar)': ('L2 (aim)', 'L2 (apuntar)', 'L2 (viser)', 'L2 (zielen)', 'L2 (mirare)', 'L2 (celowanie)',
                    'L2 (прицел)', 'L2 (構える)'),
-    'R2 (atirar)': ('R2 (Fire)', 'R2 (disparar)', 'R2 (tirer)', 'R2 (schießen)', 'R2 (sparare)', 'R2 (strzał)',
+    'R2 (atirar)': ('R2 (fire)', 'R2 (disparar)', 'R2 (tirer)', 'R2 (schießen)', 'R2 (sparare)', 'R2 (strzał)',
                     'R2 (выстрел)', 'R2 (撃つ)'),
-    'Options (pausa)': ('Options (Pause)', 'Options (pausa)', 'Options (pause)', 'Options (Pause)', 'Options (pausa)',
+    'Options (pausa)': ('Options (pause)', 'Options (pausa)', 'Options (pause)', 'Options (Pause)', 'Options (pausa)',
                         'Options (pauza)', 'Options (пауза)', 'OPTIONS (ポーズ)'),
-    'Touchpad, lado esquerdo': ('Touchpad, Left Side', 'Panel táctil, lado izquierdo', 'Pavé tactile, côté gauche',
+    'Touchpad, lado esquerdo': ('Touchpad, left side', 'Panel táctil, lado izquierdo', 'Pavé tactile, côté gauche',
                                 'Touchpad, linke Seite', 'Touchpad, lato sinistro', 'Touchpad, lewa strona',
                                 'Сенсорная панель, слева', 'タッチパッド左'),
-    'Touchpad, lado direito': ('Touchpad, Right Side', 'Panel táctil, lado derecho', 'Pavé tactile, côté droit',
+    'Touchpad, lado direito': ('Touchpad, right side', 'Panel táctil, lado derecho', 'Pavé tactile, côté droit',
                                'Touchpad, rechte Seite', 'Touchpad, lato destro', 'Touchpad, prawa strona',
                                'Сенсорная панель, справа', 'タッチパッド右'),
-    'Agitar o controle (lanterna)': ('Shake the Controller (Flashlight)', 'Agitar el mando (linterna)',
+    'Agitar o controle (lanterna)': ('Shake the controller (flashlight)', 'Agitar el mando (linterna)',
                                      'Secouer la manette (lampe)', 'Controller schütteln (Taschenlampe)',
                                      'Scuoti il controller (torcia)', 'Potrząśnij padem (latarka)',
                                      'Встряхнуть геймпад (фонарик)', 'コントローラーを振る (ライト)'),
@@ -1256,42 +1257,43 @@ CONTROL_TEXT = {
     'Baixo': ('Down', 'Abajo', 'Bas', 'Unten', 'Giù', 'Dół', 'Вниз', '下'),
     'Esquerda': ('Left', 'Izquierda', 'Gauche', 'Links', 'Sinistra', 'Lewo', 'Влево', '左'),
     'Direita': ('Right', 'Derecha', 'Droite', 'Rechts', 'Destra', 'Prawo', 'Вправо', '右'),
-    'Usar o mouse': ('Use the Mouse', 'Usar el ratón', 'Utiliser la souris', 'Maus verwenden', 'Usa il mouse',
+    'Usar o mouse': ('Use the mouse', 'Usar el ratón', 'Utiliser la souris', 'Maus verwenden', 'Usa il mouse',
                      'Używaj myszy', 'Использовать мышь', 'マウスを使う'),
-    'Sensibilidade do mouse': ('Mouse Sensitivity', 'Sensibilidad del ratón', 'Sensibilité de la souris',
+    'Sensibilidade do mouse': ('Mouse sensitivity', 'Sensibilidad del ratón', 'Sensibilité de la souris',
                                'Mausempfindlichkeit', 'Sensibilità del mouse', 'Czułość myszy',
                                'Чувствительность мыши', 'マウス感度'),
-    'Sensibilidade ao mirar': ('Aim Sensitivity', 'Sensibilidad al apuntar', 'Sensibilité en visée',
+    'Sensibilidade ao mirar': ('Aim sensitivity', 'Sensibilidad al apuntar', 'Sensibilité en visée',
                                'Empfindlichkeit beim Zielen', 'Sensibilità in mira', 'Czułość podczas celowania',
                                'Чувствительность при прицеливании', 'エイム時の感度'),
-    'Sensibilidade própria com luneta': ('Separate Scope Sensitivity', 'Sensibilidad propia con mira telescópica',
+    'Sensibilidade própria com luneta': ('Separate scope sensitivity', 'Sensibilidad propia con mira telescópica',
                                          'Sensibilité de lunette séparée', 'Eigene Zielfernrohr-Empfindlichkeit',
                                          'Sensibilità mirino separata', 'Osobna czułość z lunetą',
                                          'Отдельная чувствительность с прицелом', 'スコープ専用の感度'),
     'Desligada: a luneta usa a mesma sensibilidade de quando se mira.': (
-        'Off: Scopes Use the Same Sensitivity As Aiming.', 'Desactivada: la mira telescópica usa la misma sensibilidad que al apuntar.',
+        'Off: scopes use the same sensitivity as aiming.', 'Desactivada: la mira telescópica usa la misma sensibilidad que al apuntar.',
         'Désactivée : la lunette utilise la même sensibilité que la visée.',
         'Aus: Zielfernrohre nutzen dieselbe Empfindlichkeit wie beim Zielen.',
         'Disattivata: il mirino usa la stessa sensibilità della mira.',
         'Wyłączona: luneta używa tej samej czułości co celowanie.',
         'Выключено: прицел использует ту же чувствительность, что и прицеливание.',
         'オフ：スコープはエイム時と同じ感度を使います。'),
-    'Sensibilidade com luneta': ('Scope Sensitivity', 'Sensibilidad con mira telescópica', 'Sensibilité avec lunette',
+    'Sensibilidade com luneta': ('Scope sensitivity', 'Sensibilidad con mira telescópica', 'Sensibilité avec lunette',
                                  'Empfindlichkeit mit Zielfernrohr', 'Sensibilità con mirino', 'Czułość z lunetą',
                                  'Чувствительность с прицелом', 'スコープ時の感度'),
-    'Inverter eixo vertical': ('Invert Vertical Axis', 'Invertir eje vertical', "Inverser l'axe vertical",
+    'Inverter eixo vertical': ('Invert vertical axis', 'Invertir eje vertical', "Inverser l'axe vertical",
                                'Vertikale Achse umkehren', 'Inverti asse verticale', 'Odwróć oś pionową',
                                'Инвертировать вертикальную ось', '上下を反転'),
-    'Inverter eixo horizontal': ('Invert Horizontal Axis', 'Invertir eje horizontal', "Inverser l'axe horizontal",
+    'Inverter eixo horizontal': ('Invert horizontal axis', 'Invertir eje horizontal', "Inverser l'axe horizontal",
                                  'Horizontale Achse umkehren', 'Inverti asse orizzontale', 'Odwróć oś poziomą',
                                  'Инвертировать горизонтальную ось', '左右を反転'),
     'Direção antiga de pallets e lixeiras': (
-        'Old Pallet and Dumpster Steering', 'Dirección antigua de palés y contenedores',
+        'Old pallet and dumpster steering', 'Dirección antigua de palés y contenedores',
         'Ancienne direction des palettes et bennes', 'Alte Steuerung für Paletten und Container',
         'Vecchio controllo di pallet e cassonetti', 'Stare sterowanie paletami i kontenerami',
         'Старое управление поддонами и мусорными баками', '旧式のパレット・ゴミ箱操作'),
     'Ligada: ao empurrar, o mouse vira o objeto e a câmera o segue (como antes). Desligada: a câmera fica livre e o objeto vira para onde ela olha, como no Part I.': (
-        'On: While Pushing, the Mouse Turns the Object and the Camera Follows It (As Before). Off: The Camera Stays Free and the Object Turns Where It Looks, As in Part I.',
+        'On: while pushing, the mouse turns the object and the camera follows it (as before). Off: the camera '
+        'stays free and the object turns where it looks, as in Part I.',
         'Activada: al empujar, el ratón gira el objeto y la cámara lo sigue (como antes). Desactivada: la cámara '
         'queda libre y el objeto gira hacia donde mira, como en Part I.',
         "Activée : en poussant, la souris tourne l'objet et la caméra le suit (comme avant). Désactivée : la "
@@ -1319,28 +1321,28 @@ CONTROL_TEXT = {
                      '左Alt'),
     'Alt direito': ('Right Alt', 'Alt derecho', 'Alt droit', 'Alt rechts', 'Alt destro', 'Prawy Alt', 'Правый Alt',
                     '右Alt'),
-    'Botão esquerdo do mouse': ('Left Mouse Button', 'Botón izquierdo del ratón', 'Bouton gauche de la souris',
+    'Botão esquerdo do mouse': ('Left mouse button', 'Botón izquierdo del ratón', 'Bouton gauche de la souris',
                                 'Linke Maustaste', 'Tasto sinistro del mouse', 'Lewy przycisk myszy',
                                 'Левая кнопка мыши', 'マウス左ボタン'),
-    'Botão direito do mouse': ('Right Mouse Button', 'Botón derecho del ratón', 'Bouton droit de la souris',
+    'Botão direito do mouse': ('Right mouse button', 'Botón derecho del ratón', 'Bouton droit de la souris',
                                'Rechte Maustaste', 'Tasto destro del mouse', 'Prawy przycisk myszy',
                                'Правая кнопка мыши', 'マウス右ボタン'),
-    'Botão do meio do mouse': ('Middle Mouse Button', 'Botón central del ratón', 'Bouton du milieu de la souris',
+    'Botão do meio do mouse': ('Middle mouse button', 'Botón central del ratón', 'Bouton du milieu de la souris',
                                'Mittlere Maustaste', 'Tasto centrale del mouse', 'Środkowy przycisk myszy',
                                'Средняя кнопка мыши', 'マウス中ボタン'),
-    'Botão lateral 1 do mouse': ('Mouse Side Button 1', 'Botón lateral 1 del ratón', 'Bouton latéral 1 de la souris',
+    'Botão lateral 1 do mouse': ('Mouse side button 1', 'Botón lateral 1 del ratón', 'Bouton latéral 1 de la souris',
                                  'Maus-Seitentaste 1', 'Tasto laterale 1 del mouse', 'Boczny przycisk myszy 1',
                                  'Боковая кнопка мыши 1', 'マウスサイドボタン1'),
-    'Botão lateral 2 do mouse': ('Mouse Side Button 2', 'Botón lateral 2 del ratón', 'Bouton latéral 2 de la souris',
+    'Botão lateral 2 do mouse': ('Mouse side button 2', 'Botón lateral 2 del ratón', 'Bouton latéral 2 de la souris',
                                  'Maus-Seitentaste 2', 'Tasto laterale 2 del mouse', 'Boczny przycisk myszy 2',
                                  'Боковая кнопка мыши 2', 'マウスサイドボタン2'),
-    'Roda do mouse para cima': ('Mouse Wheel Up', 'Rueda del ratón arriba', 'Molette vers le haut', 'Mausrad hoch',
+    'Roda do mouse para cima': ('Mouse wheel up', 'Rueda del ratón arriba', 'Molette vers le haut', 'Mausrad hoch',
                                 'Rotella su', 'Kółko myszy w górę', 'Колесо мыши вверх', 'ホイール上'),
-    'Roda do mouse para baixo': ('Mouse Wheel Down', 'Rueda del ratón abajo', 'Molette vers le bas', 'Mausrad runter',
+    'Roda do mouse para baixo': ('Mouse wheel down', 'Rueda del ratón abajo', 'Molette vers le bas', 'Mausrad runter',
                                  'Rotella giù', 'Kółko myszy w dół', 'Колесо мыши вниз', 'ホイール下'),
     'Controle': ('Controller', 'Mando', 'Manette', 'Controller', 'Controller', 'Pad', 'Геймпад', 'コントローラー'),
     'Mexa no controle ou aperte as teclas e os botões do mouse configurados: o desenho mostra cada comando.': (
-        'Move the Controller or Press the Bound Keys and Mouse Buttons: The Drawing Shows Each Input.',
+        'Move the controller or press the bound keys and mouse buttons: the drawing shows each input.',
         'Mueve el mando o pulsa las teclas y botones del ratón asignados: el dibujo muestra cada entrada.',
         'Bougez la manette ou appuyez sur les touches et boutons de souris assignés : le dessin montre chaque commande.',
         'Bewege den Controller oder drücke die belegten Tasten und Maustasten: die Zeichnung zeigt jede Eingabe.',
@@ -1348,15 +1350,15 @@ CONTROL_TEXT = {
         'Porusz padem lub naciśnij przypisane klawisze i przyciski myszy: rysunek pokazuje każde wejście.',
         'Подвигайте геймпад или нажмите назначенные клавиши и кнопки мыши: рисунок показывает каждое нажатие.',
         'コントローラーを動かすか、割り当てたキーやマウスボタンを押すと、図に入力が表示されます。'),
-    'Controle conectado: {}': ('Controller Connected: {}', 'Mando conectado: {}', 'Manette connectée : {}',
+    'Controle conectado: {}': ('Controller connected: {}', 'Mando conectado: {}', 'Manette connectée : {}',
                                'Controller verbunden: {}', 'Controller collegato: {}', 'Pad podłączony: {}',
                                'Геймпад подключён: {}', 'コントローラー接続中: {}'),
-    'Nenhum controle conectado.': ('No Controller Connected.', 'Ningún mando conectado.', 'Aucune manette connectée.',
+    'Nenhum controle conectado.': ('No controller connected.', 'Ningún mando conectado.', 'Aucune manette connectée.',
                                    'Kein Controller verbunden.', 'Nessun controller collegato.',
                                    'Brak podłączonego pada.', 'Геймпад не подключён.',
                                    'コントローラーが接続されていません。'),
     'Leitura do controle indisponível (SDL3.dll não encontrado).': (
-        'Controller Reading Unavailable (SDL3.dll Not Found).',
+        'Controller reading unavailable (SDL3.dll not found).',
         'Lectura del mando no disponible (no se encontró SDL3.dll).',
         'Lecture de la manette indisponible (SDL3.dll introuvable).',
         'Controller kann nicht gelesen werden (SDL3.dll nicht gefunden).',
@@ -1365,7 +1367,7 @@ CONTROL_TEXT = {
         'Чтение геймпада недоступно (SDL3.dll не найден).',
         'コントローラーを読み取れません (SDL3.dll が見つかりません)。'),
     'Leitura do controle indisponível (biblioteca SDL3 não encontrada).': (
-        'Controller Reading Unavailable (the SDL3 Library Was Not Found).',
+        'Controller reading unavailable (the SDL3 library was not found).',
         'Lectura del mando no disponible (no se encontró la biblioteca SDL3).',
         'Lecture de la manette indisponible (bibliothèque SDL3 introuvable).',
         'Controller kann nicht gelesen werden (SDL3-Bibliothek nicht gefunden).',
@@ -1373,18 +1375,18 @@ CONTROL_TEXT = {
         'Odczyt pada niedostępny (nie znaleziono biblioteki SDL3).',
         'Чтение геймпада недоступно (библиотека SDL3 не найдена).',
         'コントローラーを読み取れません (SDL3 ライブラリが見つかりません)。'),
-    'Vibração do controle': ('Controller Vibration', 'Vibración del mando', 'Vibration de la manette',
+    'Vibração do controle': ('Controller vibration', 'Vibración del mando', 'Vibration de la manette',
                              'Controller-Vibration', 'Vibrazione del controller', 'Wibracje pada',
                              'Вибрация геймпада', 'コントローラーの振動'),
     'Vibração': ('Vibration', 'Vibración', 'Vibration', 'Vibration', 'Vibrazione', 'Wibracje', 'Вибрация', '振動'),
-    'Testar vibração': ('Test Vibration', 'Probar vibración', 'Tester la vibration', 'Vibration testen',
+    'Testar vibração': ('Test vibration', 'Probar vibración', 'Tester la vibration', 'Vibration testen',
                         'Prova vibrazione', 'Testuj wibracje', 'Проверить вибрацию', '振動をテスト'),
     'Mira': ('Aiming', 'Puntería', 'Visée', 'Zielen', 'Mira', 'Celowanie', 'Прицеливание', '照準'),
-    'Assistência de mira': ('Aim Assist', 'Asistencia de apuntado', 'Aide à la visée', 'Zielhilfe',
+    'Assistência de mira': ('Aim assist', 'Asistencia de apuntado', 'Aide à la visée', 'Zielhilfe',
                             'Assistenza alla mira', 'Wspomaganie celowania', 'Помощь в прицеливании',
                             'エイムアシスト'),
     'Desligada: o jogo não ajuda a mira a seguir os inimigos. Vale na próxima vez que o jogo abrir.': (
-        'Off: The Game Does Not Help the Crosshair Follow Enemies. Applies the Next Time the Game Starts.',
+        'Off: the game does not help the crosshair follow enemies. Applies the next time the game starts.',
         'Desactivada: el juego no ayuda a la mira a seguir a los enemigos. Se aplica la próxima vez que se abra '
         'el juego.',
         "Désactivée : le jeu n'aide pas le réticule à suivre les ennemis. S'applique au prochain lancement du jeu.",
@@ -1395,11 +1397,12 @@ CONTROL_TEXT = {
         'オフ: 照準が敵を追うのをゲームが補助しません。次回のゲーム起動時から有効です。'),
     'Lanterna': ('Flashlight', 'Linterna', 'Lampe torche', 'Taschenlampe', 'Torcia', 'Latarka', 'Фонарик',
                  '懐中電灯'),
-    'Lanterna nunca falha': ('Flashlight Never Flickers', 'La linterna nunca falla', 'La lampe ne faiblit jamais',
+    'Lanterna nunca falha': ('Flashlight never flickers', 'La linterna nunca falla', 'La lampe ne faiblit jamais',
                              'Taschenlampe flackert nie', 'La torcia non si guasta mai', 'Latarka nigdy nie migocze',
                              'Фонарик никогда не мигает', '懐中電灯がちらつかない'),
     'Ligada: a lanterna não pisca nem apaga, sem precisar agitar o controle. Vale na próxima vez que o jogo abrir.': (
-        'On: The Flashlight Does Not Flicker or Go Out, With No Need to Shake the Controller. Applies the Next Time the Game Starts.',
+        'On: the flashlight does not flicker or go out, with no need to shake the controller. Applies the next time '
+        'the game starts.',
         'Activada: la linterna no parpadea ni se apaga, sin necesidad de agitar el mando. Se aplica la próxima vez '
         'que se abra el juego.',
         "Activée : la lampe ne clignote pas et ne s'éteint pas, sans secouer la manette. S'applique au prochain "
@@ -1411,21 +1414,22 @@ CONTROL_TEXT = {
         'Włączone: latarka nie migocze ani nie gaśnie, bez potrząsania padem. Działa od następnego uruchomienia gry.',
         'Вкл.: фонарик не мигает и не гаснет, трясти геймпад не нужно. Действует со следующего запуска игры.',
         'オン: コントローラーを振らなくても懐中電灯がちらついたり消えたりしません。次回のゲーム起動時から有効です。'),
-    'Controle DirectInput': ('DirectInput Controller', 'Mando DirectInput', 'Manette DirectInput',
+    'Controle DirectInput': ('DirectInput controller', 'Mando DirectInput', 'Manette DirectInput',
                              'DirectInput-Controller', 'Controller DirectInput', 'Pad DirectInput',
                              'Геймпад DirectInput', 'DirectInput コントローラー'),
-    'Só controles não reconhecidos': ('Unrecognized Controllers Only', 'Solo mandos no reconocidos',
+    'Só controles não reconhecidos': ('Unrecognized controllers only', 'Solo mandos no reconocidos',
                                       'Manettes non reconnues seulement', 'Nur nicht erkannte Controller',
                                       'Solo controller non riconosciuti', 'Tylko nierozpoznane pady',
                                       'Только нераспознанные', '認識されないコントローラーのみ'),
-    'Todos os controles': ('All Controllers', 'Todos los mandos', 'Toutes les manettes', 'Alle Controller',
+    'Todos os controles': ('All controllers', 'Todos los mandos', 'Toutes les manettes', 'Alle Controller',
                            'Tutti i controller', 'Wszystkie pady', 'Все геймпады', 'すべてのコントローラー'),
     'Desligado': ('Off', 'Desactivado', 'Désactivé', 'Aus', 'Disattivato', 'Wyłączone', 'Выкл.', 'オフ'),
     'Remapear…': ('Remap…', 'Reasignar…', 'Réassigner…', 'Neu belegen…', 'Rimappa…', 'Zmień przypisanie…',
                   'Переназначить…', '割り当て…'),
     'Para controles que o jogo não reconhece. "Todos os controles" usa este mapeamento também nos reconhecidos '
     '(sem vibração). Vale na próxima vez que o jogo abrir.': (
-        'For Controllers the Game Does Not Recognize. “All Controllers” Uses This Mapping for Recognized Ones Too (Without Vibration). Applies the Next Time the Game Starts.',
+        'For controllers the game does not recognize. "All controllers" uses this mapping for recognized ones too '
+        '(without vibration). Applies the next time the game starts.',
         'Para mandos que el juego no reconoce. "Todos los mandos" usa esta asignación también en los reconocidos '
         '(sin vibración). Se aplica la próxima vez que se abra el juego.',
         'Pour les manettes que le jeu ne reconnaît pas. « Toutes les manettes » utilise cette assignation aussi '
@@ -1440,13 +1444,14 @@ CONTROL_TEXT = {
         '(без вибрации). Действует со следующего запуска игры.',
         'ゲームが認識しないコントローラー用です。「すべてのコントローラー」は認識されるものにもこの割り当てを使います '
         '(振動なし)。次回のゲーム起動時から有効です。'),
-    'Remapear controle DirectInput': ('Remap DirectInput Controller', 'Reasignar mando DirectInput',
+    'Remapear controle DirectInput': ('Remap DirectInput controller', 'Reasignar mando DirectInput',
                                       'Réassigner la manette DirectInput', 'DirectInput-Controller neu belegen',
                                       'Rimappa controller DirectInput', 'Przypisz pad DirectInput',
                                       'Переназначить геймпад DirectInput', 'DirectInput コントローラーの割り当て'),
     'Clique numa caixa e aperte o botão do controle, ou mova o stick. Esc cancela, Delete limpa. O direcional do '
     'controle é sempre o direcional.': (
-        'Click a Box and Press the Controller’s Button, or Move the Stick. Esc Cancels, Delete Clears. The Controller’s D-Pad Is Always the D-Pad.',
+        "Click a box and press the controller's button, or move the stick. Esc cancels, Delete clears. The "
+        "controller's d-pad is always the d-pad.",
         'Haz clic en una casilla y pulsa el botón del mando, o mueve el stick. Esc cancela, Supr borra. La cruceta '
         'del mando es siempre la cruceta.',
         'Cliquez sur une case et appuyez sur le bouton de la manette, ou bougez le stick. Échap annule, Suppr '
@@ -1461,19 +1466,20 @@ CONTROL_TEXT = {
         'Крестовина геймпада всегда остаётся крестовиной.',
         '枠をクリックしてコントローラーのボタンを押すか、スティックを動かします。Escで取り消し、Deleteで消去。'
         '方向パッドは常に方向パッドです。'),
-    'Aperte um botão…': ('Press a Button…', 'Pulsa un botón…', 'Appuyez sur un bouton…', 'Taste drücken…',
+    'Aperte um botão…': ('Press a button…', 'Pulsa un botón…', 'Appuyez sur un bouton…', 'Taste drücken…',
                          'Premi un pulsante…', 'Naciśnij przycisk…', 'Нажмите кнопку…', 'ボタンを押して…'),
-    'Mova o stick…': ('Move the Stick…', 'Mueve el stick…', 'Bougez le stick…', 'Stick bewegen…',
+    'Mova o stick…': ('Move the stick…', 'Mueve el stick…', 'Bougez le stick…', 'Stick bewegen…',
                       'Muovi lo stick…', 'Porusz gałką…', 'Сдвиньте стик…', 'スティックを動かして…'),
     'Botão {}': ('Button {}', 'Botón {}', 'Bouton {}', 'Taste {}', 'Pulsante {}', 'Przycisk {}', 'Кнопка {}',
                  'ボタン {}'),
     'Eixo {}': ('Axis {}', 'Eje {}', 'Axe {}', 'Achse {}', 'Asse {}', 'Oś {}', 'Ось {}', '軸 {}'),
     'Sticks': ('Sticks', 'Sticks', 'Sticks', 'Sticks', 'Stick', 'Gałki', 'Стики', 'スティック'),
-    'Direcional (hat)': ('D-Pad (Hat)', 'Cruceta (hat)', 'Croix (hat)', 'Steuerkreuz (Hat)', 'Croce (hat)',
+    'Direcional (hat)': ('D-pad (hat)', 'Cruceta (hat)', 'Croix (hat)', 'Steuerkreuz (Hat)', 'Croce (hat)',
                          'Krzyżak (hat)', 'Крестовина (hat)', '方向パッド (ハット)'),
     'Sensor de movimento funcionando: agitar o controle já conserta a lanterna no jogo, sem mapear nada (menos '
     'com "Todos os controles").': (
-        'Motion Sensor Working: Shaking the Controller Already Fixes the Flashlight in the Game, With Nothing to Map (Except With “All Controllers”).',
+        'Motion sensor working: shaking the controller already fixes the flashlight in the game, with nothing to '
+        'map (except with "All controllers").',
         'Sensor de movimiento funcionando: agitar el mando ya arregla la linterna en el juego, sin asignar nada '
         '(salvo con "Todos los mandos").',
         "Capteur de mouvement actif : secouer la manette répare déjà la lampe dans le jeu, sans rien assigner "
@@ -1488,33 +1494,33 @@ CONTROL_TEXT = {
         '(кроме режима «Все геймпады»).',
         'モーションセンサー動作中: コントローラーを振るだけでゲーム内の懐中電灯が直ります。割り当ては不要です '
         '(「すべてのコントローラー」以外)。'),
-    'Aperte um botão ou mexa o eixo…': ('Press a Button or Move the Axis…', 'Pulsa un botón o mueve el eje…',
+    'Aperte um botão ou mexa o eixo…': ('Press a button or move the axis…', 'Pulsa un botón o mueve el eje…',
                                         "Appuyez sur un bouton ou bougez l'axe…", 'Taste drücken oder Achse bewegen…',
                                         "Premi un pulsante o muovi l'asse…", 'Naciśnij przycisk lub porusz oś…',
                                         'Нажмите кнопку или сдвиньте ось…', 'ボタンを押すか軸を動かして…'),
-    'Aperte um botão ou gatilho…': ('Press a Button or Trigger…', 'Pulsa un botón o gatillo…',
+    'Aperte um botão ou gatilho…': ('Press a button or trigger…', 'Pulsa un botón o gatillo…',
                                     'Appuyez sur un bouton ou une gâchette…', 'Taste oder Trigger drücken…',
                                     'Premi un pulsante o grilletto…', 'Naciśnij przycisk lub spust…',
                                     'Нажмите кнопку или курок…', 'ボタンかトリガーを押して…'),
-    'Stick esquerdo, horizontal': ('Left Stick, Horizontal', 'Stick izquierdo, horizontal',
+    'Stick esquerdo, horizontal': ('Left stick, horizontal', 'Stick izquierdo, horizontal',
                                    'Stick gauche, horizontal', 'Linker Stick, horizontal',
                                    'Stick sinistro, orizzontale', 'Lewa gałka, poziomo', 'Левый стик, по горизонтали',
                                    '左スティック、横'),
-    'Stick esquerdo, vertical': ('Left Stick, Vertical', 'Stick izquierdo, vertical', 'Stick gauche, vertical',
+    'Stick esquerdo, vertical': ('Left stick, vertical', 'Stick izquierdo, vertical', 'Stick gauche, vertical',
                                  'Linker Stick, vertikal', 'Stick sinistro, verticale', 'Lewa gałka, pionowo',
                                  'Левый стик, по вертикали', '左スティック、縦'),
-    'Stick direito, horizontal': ('Right Stick, Horizontal', 'Stick derecho, horizontal', 'Stick droit, horizontal',
+    'Stick direito, horizontal': ('Right stick, horizontal', 'Stick derecho, horizontal', 'Stick droit, horizontal',
                                   'Rechter Stick, horizontal', 'Stick destro, orizzontale', 'Prawa gałka, poziomo',
                                   'Правый стик, по горизонтали', '右スティック、横'),
-    'Stick direito, vertical': ('Right Stick, Vertical', 'Stick derecho, vertical', 'Stick droit, vertical',
+    'Stick direito, vertical': ('Right stick, vertical', 'Stick derecho, vertical', 'Stick droit, vertical',
                                 'Rechter Stick, vertikal', 'Stick destro, verticale', 'Prawa gałka, pionowo',
                                 'Правый стик, по вертикали', '右スティック、縦'),
-    'Nenhum controle conectado.': ('No Controller Connected.', 'Ningún mando conectado.', 'Aucune manette connectée.',
+    'Nenhum controle conectado.': ('No controller connected.', 'Ningún mando conectado.', 'Aucune manette connectée.',
                                    'Kein Controller verbunden.', 'Nessun controller collegato.',
                                    'Brak podłączonego pada.', 'Геймпад не подключён.',
                                    'コントローラーが接続されていません。'),
     'O jogo reconhece este controle: o mapeamento só vale para ele com "Todos os controles".': (
-        'The Game Recognizes This Controller: The Mapping Applies to It Only With “All Controllers”.',
+        'The game recognizes this controller: the mapping applies to it only with "All controllers".',
         'El juego reconoce este mando: la asignación solo se aplica con "Todos los mandos".',
         'Le jeu reconnaît cette manette : l\'assignation ne s\'applique qu\'avec « Toutes les manettes ».',
         'Das Spiel erkennt diesen Controller: Die Belegung gilt nur mit „Alle Controller“.',
@@ -1522,20 +1528,21 @@ CONTROL_TEXT = {
         'Gra rozpoznaje ten pad: przypisanie działa tylko z „Wszystkie pady”.',
         'Игра распознаёт этот геймпад: раскладка действует только с «Все геймпады».',
         'このコントローラーはゲームが認識します: 割り当ては「すべてのコントローラー」の時のみ有効です。'),
-    'eixos': ('Axes', 'ejes', 'axes', 'Achsen', 'assi', 'osie', 'осей', '軸'),
-    'botões': ('Buttons', 'botones', 'boutons', 'Tasten', 'pulsanti', 'przyciski', 'кнопок', 'ボタン'),
-    'Apertados agora: {}': ('Pressed Now: {}', 'Pulsados ahora: {}', 'Appuyés : {}', 'Gerade gedrückt: {}',
+    'eixos': ('axes', 'ejes', 'axes', 'Achsen', 'assi', 'osie', 'осей', '軸'),
+    'botões': ('buttons', 'botones', 'boutons', 'Tasten', 'pulsanti', 'przyciski', 'кнопок', 'ボタン'),
+    'Apertados agora: {}': ('Pressed now: {}', 'Pulsados ahora: {}', 'Appuyés : {}', 'Gerade gedrückt: {}',
                             'Premuti ora: {}', 'Wciśnięte teraz: {}', 'Нажаты сейчас: {}', '押されているボタン: {}'),
-    'Ícones dos botões': ('Button Icons', 'Iconos de los botones', 'Icônes des boutons', 'Tastensymbole',
+    'Ícones dos botões': ('Button icons', 'Iconos de los botones', 'Icônes des boutons', 'Tastensymbole',
                           'Icone dei pulsanti', 'Ikony przycisków', 'Значки кнопок', 'ボタンアイコン'),
     'Automático': ('Automatic', 'Automático', 'Automatique', 'Automatisch', 'Automatico', 'Automatycznie',
                    'Автоматически', '自動'),
-    'Do controle conectado': ('Connected Controller', 'Del mando conectado', 'De la manette connectée',
+    'Do controle conectado': ('Connected controller', 'Del mando conectado', 'De la manette connectée',
                               'Vom verbundenen Controller', 'Del controller collegato', 'Podłączonego pada',
                               'Подключённого геймпада', '接続中のコントローラー'),
     'Automático troca entre teclado e controle conforme o que você usa. "Do controle conectado" segue o tipo '
     'do controle (letras da Nintendo, por exemplo). Vale na próxima vez que o jogo abrir.': (
-        'Automatic Switches Between Keyboard and Controller As You Play. “Connected Controller” Follows the Controller’s Type (Nintendo Letters, for Example). Applies the Next Time the Game Starts.',
+        'Automatic switches between keyboard and controller as you play. "Connected controller" follows the '
+        "controller's type (Nintendo letters, for example). Applies the next time the game starts.",
         'Automático cambia entre teclado y mando según lo que uses. "Del mando conectado" sigue el tipo de mando '
         '(letras de Nintendo, por ejemplo). Se aplica la próxima vez que se abra el juego.',
         'Automatique passe du clavier à la manette selon ce que vous utilisez. « De la manette connectée » suit '
@@ -1567,8 +1574,8 @@ KEYS = ("subtitle video game language ui_language display resolution fps upscale
 TEXT_TABLE = {
     "pt": ["Port para PC", "Vídeo", "Jogo", "Idioma", "Idioma do launcher", "Modo de tela", "Resolução",
            "Limite de FPS", "Upscaler", "Qualidade do upscaler", "VSync", "Mostrar FPS no jogo", "Motion blur",
-           "Reduzir uso de CPU ocioso", "Gravar perfil de desempenho (cerca de 10% menos FPS)", "Jogar", "Em execução",
-           "Iniciando", "Pronto", "Debug", "Abrir log", "Jogo não encontrado em {}",
+           "Reduzir uso de CPU ocioso", "Gravar perfil de desempenho (cerca de 10% menos FPS)", "JOGAR", "EM EXECUÇÃO",
+           "INICIANDO...", "Pronto", "Debug", "Abrir log", "Jogo não encontrado em {}",
            "Executável não encontrado: rode gow3_pc/build.sh", "Sem borda", "Tela cheia", "Janela", "Desligado", "Nativo",
            "Qualidade", "Equilibrado", "Desempenho", "Ultra desempenho",
            "Para diagnóstico. Algumas opções podem travar o jogo ou causar bugs gráficos.", "Ao vivo", "Ao iniciar",
@@ -1578,32 +1585,32 @@ TEXT_TABLE = {
            "Arquivos do jogo",
            "Saves",
            "Cache de shaders",
-           "Procurar…",
+           "Procurar",
            "Padrão",
            "A atualização é procurada ao lado da pasta do jogo, com '-patch' no nome. Mudar a pasta de saves ou de cache não move os arquivos: o jogo começa sem saves, ou recompila os shaders.",
            "Esta pasta não tem eboot.bin",
            "Compilar shaders em segundo plano", "Controles", "Sombras do PS4 Pro (maior resolução)"],
-    "en": ["PC Port", "Video", "Game", "Language", "Launcher Language", "Display Mode", "Resolution",
-           "FPS Limit", "Upscaler", "Upscaler Quality", "VSync", "Show FPS in Game", "Motion Blur",
-           "Reduce Idle CPU Use", "Record Performance Profile (About 10% Fewer FPS)", "Launch Game", "Game Running", "Starting Game",
-           "Ready", "Diagnostics", "Open Log", "Game Not Found in {}", "Executable Not Found: Run gow3_pc/build.sh", "Borderless",
-           "Fullscreen", "Windowed", "Off", "Native", "Quality", "Balanced", "Performance", "Ultra Performance",
-           "For Diagnostics. Some Options May Hang the Game or Cause Graphics Bugs.", "Live", "At Start",
-           "Apply at Once, With the Game Open, for This Run Only.", "Apply the Next Time the Game Opens.",
-           "Restore Defaults",
+    "en": ["PC port", "Video", "Game", "Language", "Launcher language", "Display mode", "Resolution",
+           "FPS limit", "Upscaler", "Upscaler quality", "VSync", "Show FPS in game", "Motion blur",
+           "Reduce idle CPU use", "Record a performance profile (about 10% fewer FPS)", "PLAY", "RUNNING", "STARTING...",
+           "Ready", "Debug", "Open log", "Game not found in {}", "Executable not found: run gow3_pc/build.sh", "Borderless",
+           "Fullscreen", "Windowed", "Off", "Native", "Quality", "Balanced", "Performance", "Ultra performance",
+           "For diagnostics. Some options may hang the game or cause graphics bugs.", "Live", "At start",
+           "Apply at once, with the game open, for this run only.", "Apply the next time the game opens.",
+           "Restore defaults",
            "Folders",
-           "Game Files",
+           "Game files",
            "Saves",
-           "Shader Cache",
-           "Browse…",
+           "Shader cache",
+           "Browse",
            "Default",
-           "The Update Is Looked for Beside the Game Folder, With ‘-patch’ in Its Name. Changing the Saves or Cache Folder Does Not Move Files: The Game Starts With No Saves or Recompiles Shaders.",
-           "This Folder Has No eboot.bin.",
-           "Compile Shaders in the Background", "Controls", "PS4 Pro Shadows (Higher Resolution)"],
+           "The update is looked for beside the game folder, with '-patch' in its name. Changing the saves or cache folder does not move the files: the game starts with no saves, or compiles its shaders again.",
+           "This folder has no eboot.bin",
+           "Compile shaders in the background", "Controls", "PS4 Pro shadows (higher resolution)"],
     "es": ["Port para PC", "Vídeo", "Juego", "Idioma", "Idioma del launcher", "Modo de pantalla",
            "Resolución", "Límite de FPS", "Upscaler", "Calidad del upscaler", "VSync", "Mostrar FPS en el juego",
            "Desenfoque de movimiento", "Reducir el uso de CPU inactiva",
-           "Grabar perfil de rendimiento (cerca de 10% menos FPS)", "Jugar", "En ejecución", "Iniciando", "Listo", "Debug",
+           "Grabar perfil de rendimiento (cerca de 10% menos FPS)", "JUGAR", "EN EJECUCIÓN", "INICIANDO...", "Listo", "Debug",
            "Abrir registro", "Juego no encontrado en {}", "Ejecutable no encontrado: ejecuta gow3_pc/build.sh", "Sin bordes",
            "Pantalla completa", "Ventana", "Desactivado", "Nativo", "Calidad", "Equilibrado", "Rendimiento",
            "Ultra rendimiento", "Para diagnóstico. Algunas opciones pueden bloquear el juego o causar errores gráficos.",
@@ -1613,15 +1620,15 @@ TEXT_TABLE = {
            "Archivos del juego",
            "Partidas guardadas",
            "Caché de shaders",
-           "Examinar…",
+           "Examinar",
            "Predeterminada",
            "La actualización se busca junto a la carpeta del juego, con '-patch' en el nombre. Cambiar la carpeta de partidas o de caché no mueve los archivos: el juego empieza sin partidas o vuelve a compilar los shaders.",
            "Esta carpeta no tiene eboot.bin",
            "Compilar shaders en segundo plano", "Controles", "Sombras de PS4 Pro (mayor resolución)"],
     "fr": ["Portage PC", "Vidéo", "Jeu", "Langue", "Langue du launcher", "Mode d'affichage", "Résolution",
            "Limite d'IPS", "Upscaler", "Qualité de l'upscaler", "VSync", "Afficher les IPS en jeu", "Flou de mouvement",
-           "Réduire l'usage du CPU au repos", "Enregistrer un profil de performance (environ 10 % d'IPS en moins)", "Jouer",
-           "En cours", "Démarrage", "Prêt", "Debug", "Ouvrir le journal", "Jeu introuvable dans {}",
+           "Réduire l'usage du CPU au repos", "Enregistrer un profil de performance (environ 10 % d'IPS en moins)", "JOUER",
+           "EN COURS", "DÉMARRAGE...", "Prêt", "Debug", "Ouvrir le journal", "Jeu introuvable dans {}",
            "Exécutable introuvable : lancez gow3_pc/build.sh", "Sans bordure", "Plein écran", "Fenêtré", "Désactivé", "Natif",
            "Qualité", "Équilibré", "Performance", "Ultra performance",
            "Pour le diagnostic. Certaines options peuvent bloquer le jeu ou causer des bugs graphiques.", "En direct",
@@ -1631,15 +1638,15 @@ TEXT_TABLE = {
            "Fichiers du jeu",
            "Sauvegardes",
            "Cache des shaders",
-           "Parcourir…",
+           "Parcourir",
            "Par défaut",
            "La mise à jour est cherchée à côté du dossier du jeu, avec '-patch' dans son nom. Changer le dossier des sauvegardes ou du cache ne déplace pas les fichiers : le jeu démarre sans sauvegardes ou recompile ses shaders.",
            "Ce dossier ne contient pas eboot.bin",
            "Compiler les shaders en arrière-plan", "Commandes", "Ombres de la PS4 Pro (meilleure résolution)"],
     "de": ["PC-Port", "Video", "Spiel", "Sprache", "Launcher-Sprache", "Anzeigemodus", "Auflösung", "FPS-Limit",
            "Upscaler", "Upscaler-Qualität", "VSync", "FPS im Spiel anzeigen", "Bewegungsunschärfe",
-           "CPU-Last im Leerlauf senken", "Leistungsprofil aufzeichnen (etwa 10 % weniger FPS)", "Spielen", "Läuft",
-           "Startet", "Bereit", "Debug", "Log öffnen", "Spiel nicht gefunden in {}",
+           "CPU-Last im Leerlauf senken", "Leistungsprofil aufzeichnen (etwa 10 % weniger FPS)", "SPIELEN", "LÄUFT",
+           "STARTET...", "Bereit", "Debug", "Log öffnen", "Spiel nicht gefunden in {}",
            "Programmdatei nicht gefunden: gow3_pc/build.sh ausführen", "Randlos", "Vollbild", "Fenster", "Aus", "Nativ",
            "Qualität", "Ausgewogen", "Leistung", "Ultra-Leistung",
            "Zur Diagnose. Manche Optionen können das Spiel einfrieren oder Grafikfehler verursachen.", "Live", "Beim Start",
@@ -1649,7 +1656,7 @@ TEXT_TABLE = {
            "Spieldateien",
            "Spielstände",
            "Shader-Cache",
-           "Durchsuchen…",
+           "Durchsuchen",
            "Standard",
            "Das Update wird neben dem Spielordner gesucht, mit '-patch' im Namen. Ein anderer Ordner für Spielstände oder Cache verschiebt die Dateien nicht: Das Spiel startet ohne Spielstände oder kompiliert die Shader neu.",
            "Dieser Ordner enthält keine eboot.bin",
@@ -1657,7 +1664,7 @@ TEXT_TABLE = {
     "it": ["Port per PC", "Video", "Gioco", "Lingua", "Lingua del launcher", "Modalità schermo",
            "Risoluzione", "Limite FPS", "Upscaler", "Qualità dell'upscaler", "VSync", "Mostra FPS in gioco",
            "Sfocatura di movimento", "Riduci l'uso della CPU inattiva",
-           "Registra profilo prestazioni (circa 10% di FPS in meno)", "Gioca", "In esecuzione", "Avvio", "Pronto", "Debug",
+           "Registra profilo prestazioni (circa 10% di FPS in meno)", "GIOCA", "IN ESECUZIONE", "AVVIO...", "Pronto", "Debug",
            "Apri log", "Gioco non trovato in {}", "Eseguibile non trovato: esegui gow3_pc/build.sh", "Senza bordi",
            "Schermo intero", "Finestra", "Disattivato", "Nativo", "Qualità", "Bilanciato", "Prestazioni", "Ultra prestazioni",
            "Per la diagnostica. Alcune opzioni possono bloccare il gioco o causare errori grafici.", "Dal vivo", "All'avvio",
@@ -1667,14 +1674,14 @@ TEXT_TABLE = {
            "File del gioco",
            "Salvataggi",
            "Cache degli shader",
-           "Sfoglia…",
+           "Sfoglia",
            "Predefinita",
            "L'aggiornamento viene cercato accanto alla cartella del gioco, con '-patch' nel nome. Cambiare la cartella dei salvataggi o della cache non sposta i file: il gioco parte senza salvataggi o ricompila gli shader.",
            "Questa cartella non contiene eboot.bin",
            "Compila gli shader in background", "Comandi", "Ombre di PS4 Pro (risoluzione più alta)"],
     "pl": ["Port na PC", "Obraz", "Gra", "Język", "Język launchera", "Tryb ekranu", "Rozdzielczość", "Limit FPS",
            "Upscaler", "Jakość upscalera", "VSync", "Pokazuj FPS w grze", "Rozmycie ruchu", "Mniejsze użycie CPU w bezczynności",
-           "Nagrywaj profil wydajności (około 10% mniej FPS)", "Graj", "Uruchomiono", "Uruchamianie", "Gotowe", "Debug",
+           "Nagrywaj profil wydajności (około 10% mniej FPS)", "GRAJ", "URUCHOMIONO", "URUCHAMIANIE...", "Gotowe", "Debug",
            "Otwórz log", "Nie znaleziono gry w {}", "Nie znaleziono pliku wykonywalnego: uruchom gow3_pc/build.sh",
            "Bez ramek", "Pełny ekran", "Okno", "Wyłączone", "Natywna", "Jakość", "Zrównoważona", "Wydajność", "Ultra wydajność",
            "Do diagnostyki. Niektóre opcje mogą zawiesić grę lub powodować błędy grafiki.", "Na żywo", "Przy starcie",
@@ -1684,15 +1691,15 @@ TEXT_TABLE = {
            "Pliki gry",
            "Zapisy",
            "Pamięć podręczna shaderów",
-           "Przeglądaj…",
+           "Przeglądaj",
            "Domyślny",
            "Aktualizacja jest szukana obok folderu gry, z '-patch' w nazwie. Zmiana folderu zapisów lub pamięci podręcznej nie przenosi plików: gra zacznie bez zapisów albo ponownie skompiluje shadery.",
            "Ten folder nie zawiera eboot.bin",
            "Kompiluj shadery w tle", "Sterowanie", "Cienie z PS4 Pro (wyższa rozdzielczość)"],
     "ru": ["Порт для ПК", "Видео", "Игра", "Язык", "Язык лаунчера", "Режим экрана", "Разрешение", "Лимит FPS",
            "Апскейлер", "Качество апскейлера", "VSync", "Показывать FPS в игре", "Размытие в движении",
-           "Снизить нагрузку на ЦП в простое", "Записывать профиль производительности (примерно на 10% меньше FPS)", "Играть",
-           "Запущено", "Запуск", "Готово", "Отладка", "Открыть журнал", "Игра не найдена в {}",
+           "Снизить нагрузку на ЦП в простое", "Записывать профиль производительности (примерно на 10% меньше FPS)", "ИГРАТЬ",
+           "ЗАПУЩЕНО", "ЗАПУСК...", "Готово", "Отладка", "Открыть журнал", "Игра не найдена в {}",
            "Исполняемый файл не найден: запустите gow3_pc/build.sh", "Без рамки", "Полный экран", "В окне", "Выключено",
            "Родное", "Качество", "Баланс", "Производительность", "Ультрапроизводительность",
            "Для диагностики. Некоторые параметры могут привести к зависанию или графическим ошибкам.", "На лету", "При запуске",
@@ -1702,14 +1709,14 @@ TEXT_TABLE = {
            "Файлы игры",
            "Сохранения",
            "Кэш шейдеров",
-           "Обзор…",
+           "Обзор",
            "По умолчанию",
            "Обновление ищется рядом с папкой игры, с '-patch' в имени. Смена папки сохранений или кэша не переносит файлы: игра начнётся без сохранений или заново скомпилирует шейдеры.",
            "В этой папке нет eboot.bin",
            "Компилировать шейдеры в фоне", "Управление", "Тени PS4 Pro (более высокое разрешение)"],
     "ja": ["PC移植版", "映像", "ゲーム", "言語", "ランチャーの言語", "表示モード", "解像度", "FPS上限", "アップスケーラー",
            "アップスケーラーの品質", "VSync", "ゲーム内にFPSを表示", "モーションブラー", "待機時のCPU使用を減らす",
-           "パフォーマンスプロファイルを記録(FPSが約10%低下)", "プレイ", "実行中", "起動中", "準備完了", "デバッグ", "ログを開く",
+           "パフォーマンスプロファイルを記録(FPSが約10%低下)", "プレイ", "実行中", "起動中...", "準備完了", "デバッグ", "ログを開く",
            "ゲームが見つかりません: {}", "実行ファイルが見つかりません: gow3_pc/build.sh を実行してください", "ボーダーレス", "フルスクリーン",
            "ウィンドウ", "オフ", "ネイティブ", "品質", "バランス", "パフォーマンス", "ウルトラパフォーマンス",
            "診断用です。一部のオプションはゲームの停止や表示の不具合を起こす場合があります。", "ライブ", "起動時",
@@ -1718,7 +1725,7 @@ TEXT_TABLE = {
            "ゲームファイル",
            "セーブデータ",
            "シェーダーキャッシュ",
-           "参照…",
+           "参照",
            "既定",
            "アップデートはゲームフォルダーの隣にある名前に「-patch」が付いたフォルダーから探します。セーブやキャッシュのフォルダーを変更してもファイルは移動しません。セーブなしで始まるか、シェーダーが再コンパイルされます。",
            "このフォルダーには eboot.bin がありません",
@@ -1731,9 +1738,9 @@ CLEAR_TABLE = {
     "pt": ["Limpar", "Mover o cache de shaders para a Lixeira? O jogo compila os shaders de novo e terá pausas curtas até terminar.",
            "Cache movido para a Lixeira.", "O cache já está vazio.", "Feche o jogo antes de limpar o cache.",
            "Não foi possível mover o cache para a Lixeira."],
-    "en": ["Clear Cache", "Move the Shader Cache to the Recycle Bin? The Game Compiles Its Shaders Again, With Short Pauses Until It Is Done.",
-           "Cache Moved to the Recycle Bin.", "The Cache Is Already Empty.", "Close the Game Before Clearing the Cache.",
-           "The Cache Could Not Be Moved to the Recycle Bin."],
+    "en": ["Clear", "Move the shader cache to the Recycle Bin? The game compiles its shaders again, with short pauses until it is done.",
+           "Cache moved to the Recycle Bin.", "The cache is already empty.", "Close the game before clearing the cache.",
+           "The cache could not be moved to the Recycle Bin."],
     "es": ["Borrar", "¿Mover la caché de shaders a la Papelera? El juego vuelve a compilar los shaders, con pausas cortas hasta terminar.",
            "Caché movida a la Papelera.", "La caché ya está vacía.", "Cierra el juego antes de borrar la caché.",
            "No se pudo mover la caché a la Papelera."],
@@ -1761,7 +1768,7 @@ for _code, _values in CLEAR_TABLE.items():
 # The ambient shadows' size (Video section; tools/probe_tlou.py AMBIENT_SHADOWS_HALF, #66).
 AMBIENT_TEXT = {
     "pt": "Sombras de contato em meia resolução (menos contorno)",
-    "en": "Contact Shadows at Half Resolution (Less Outline)",
+    "en": "Contact shadows at half resolution (less outline)",
     "es": "Sombras de contacto a media resolución (menos contorno)",
     "fr": "Ombres de contact en demi-résolution (moins de contour)",
     "de": "Kontaktschatten in halber Auflösung (weniger Umriss)",
@@ -1776,7 +1783,7 @@ for _code, _value in AMBIENT_TEXT.items():
 # the farthest of each 4x4 block (GOW3_QUARTER_DEPTH, quarter_depth_pass.cpp, #5/#66).
 DEPTH_TEXT = {
     "pt": "Alinhar sombras de contato com a borda dos objetos",
-    "en": "Align Contact Shadows With Object Edges",
+    "en": "Align contact shadows with object edges",
     "es": "Alinear sombras de contacto con el borde de los objetos",
     "fr": "Aligner les ombres de contact sur le bord des objets",
     "de": "Kontaktschatten an Objektkanten ausrichten",
@@ -1791,7 +1798,7 @@ for _code, _value in DEPTH_TEXT.items():
 # renderer_vulkan/vk_volumetric_light.h, #55).
 VOLUMETRIC_TEXT = {
     "pt": "Feixes de luz sem degraus (luz volumétrica por raios)",
-    "en": "Light Beams Without Steps (Ray-Traced Volumetric Light)",
+    "en": "Light beams without steps (ray-traced volumetric light)",
     "es": "Haces de luz sin escalones (luz volumétrica por rayos)",
     "fr": "Rayons de lumière sans paliers (lumière volumétrique par rayons)",
     "de": "Lichtstrahlen ohne Stufen (volumetrisches Licht per Strahlen)",
@@ -1806,7 +1813,7 @@ for _code, _value in VOLUMETRIC_TEXT.items():
 # game's PC SETTINGS; src/probe.c submit_fire_point_light).
 EXTRA_SHADOWS_TEXT = {
     "pt": "Sombras extras do fogo e dos lampiões",
-    "en": "Extra Shadows From Fire and Lanterns",
+    "en": "Extra shadows from fire and lanterns",
     "es": "Sombras extra del fuego y los faroles",
     "fr": "Ombres supplémentaires du feu et des lanternes",
     "de": "Zusätzliche Schatten von Feuer und Laternen",
@@ -1836,7 +1843,7 @@ for _code, _value in SHADER_PREP_TEXT.items():
 # Video memory (LOW_VRAM): the label and its three choices.
 VRAM_TEXT = {
     "pt": ("Memória de vídeo", "Automático", "2-3 GB (modo econômico)", "4 GB ou mais"),
-    "en": ("Video Memory", "Automatic", "2-3 GB (Saving Mode)", "4 GB or More"),
+    "en": ("Video memory", "Automatic", "2-3 GB (saving mode)", "4 GB or more"),
     "es": ("Memoria de vídeo", "Automático", "2-3 GB (modo de ahorro)", "4 GB o más"),
     "fr": ("Mémoire vidéo", "Automatique", "2-3 Go (mode économe)", "4 Go ou plus"),
     "de": ("Videospeicher", "Automatisch", "2-3 GB (Sparmodus)", "4 GB oder mehr"),
@@ -1851,7 +1858,7 @@ for _code, (_label, _auto, _low, _normal) in VRAM_TEXT.items():
 # its Off choice (the game's own filtering); the levels are 2x-16x in every language.
 ANISO_TEXT = {
     "pt": ("Filtragem anisotrópica", "Padrão do jogo"),
-    "en": ("Anisotropic Filtering", "Off (Game Default)"),
+    "en": ("Anisotropic filtering", "Off (the game's own)"),
     "es": ("Filtrado anisotrópico", "Desactivado (del juego)"),
     "fr": ("Filtrage anisotrope", "Désactivé (celui du jeu)"),
     "de": ("Anisotrope Filterung", "Aus (Spielstandard)"),
@@ -1868,7 +1875,7 @@ ANISO_LEVELS = ("2", "4", "8", "16")
 # the two texture choices and the 100% choice (the game's own); the other percents are numbers.
 QUALITY_TEXT = {
     "pt": ("Qualidade das texturas", "Alta (padrão do jogo)", "Baixa", "Distância de detalhe", "100% (padrão do jogo)"),
-    "en": ("Texture Quality", "High (Game Default)", "Low", "Object Detail Distance", "100% (Game Default)"),
+    "en": ("Texture quality", "High (the game's own)", "Low", "Object detail distance", "100% (the game's own)"),
     "es": ("Calidad de texturas", "Alta (del juego)", "Baja", "Distancia de detalle", "100% (del juego)"),
     "fr": ("Qualité des textures", "Élevée (celle du jeu)", "Basse", "Distance des détails", "100 % (celle du jeu)"),
     "de": ("Texturqualität", "Hoch (Spielstandard)", "Niedrig", "Detaildistanz", "100 % (Spielstandard)"),
@@ -1900,13 +1907,13 @@ VSYNC_TEXT = {
            "Ligado (FIFO): uma fila, sem tearing; abaixo da taxa do monitor os quadros alternam entre 1 e 2 atualizações (engasgos). "
            "Adaptativo (FIFO Relaxed): como Ligado, mas um quadro atrasado aparece na hora com um corte em vez de esperar mais uma atualização. "
            "Mais recente (FIFO Latest Ready): como Ligado, mostrando sempre o quadro pronto mais novo."),
-    "en": (("Off (Immediate)", "No Tearing (Mailbox)", "On (FIFO)", "Adaptive (FIFO Relaxed)",
+    "en": (("Off (Immediate)", "No tearing (Mailbox)", "On (FIFO)", "Adaptive (FIFO Relaxed)",
             "Newest (FIFO Latest Ready)"),
-           "How Each Frame Reaches the Screen. Off (Immediate): At Once, With Tearing, the Least Delay. "
-           "No Tearing (Mailbox): The Newest Frame at Each Monitor Refresh, No Tearing and No Waiting for the Monitor. "
-           "On (FIFO): A Queue, No Tearing; Below the Monitor’s Rate Frames Alternate Between 1 and 2 Refreshes (Stutter). "
-           "Adaptive (FIFO Relaxed): Like On, but a Late Frame Is Shown at Once With a Tear Instead of Waiting One More Refresh. "
-           "Newest (FIFO Latest Ready): Like On, Always Showing the Newest Finished Frame."),
+           "How each frame reaches the screen. Off (Immediate): at once, with tearing, the least delay. "
+           "No tearing (Mailbox): the newest frame at each monitor refresh, no tearing and no waiting for the monitor. "
+           "On (FIFO): a queue, no tearing; below the monitor's rate frames alternate between 1 and 2 refreshes (stutter). "
+           "Adaptive (FIFO Relaxed): like On, but a late frame is shown at once with a tear instead of waiting one more refresh. "
+           "Newest (FIFO Latest Ready): like On, always showing the newest finished frame."),
     "es": (("Desactivado (Immediate)", "Sin cortes (Mailbox)", "Activado (FIFO)", "Adaptativo (FIFO Relaxed)",
             "Más reciente (FIFO Latest Ready)"),
            "Cómo llega cada fotograma a la pantalla. Desactivado (Immediate): al instante, con cortes en la imagen (tearing), el menor retraso. "
@@ -1968,9 +1975,9 @@ POST_TEXT = {
     "pt": ("Efeitos de pós-processamento...", "Marque os efeitos que o jogo deve desenhar. Também dá para mudar durante o jogo em Opções > CONFIGURAÇÕES DE PC, sem reiniciar.",
            ("Desfoque de movimento", "Profundidade de campo", "Bloom (brilho em volta das luzes)", "Reflexo de lente do sol",
             "Feixes de luz (raios de sol na tela)", "Vinheta (bordas escuras)", "Granulação de filme", "Correção de cor (LUT)")),
-    "en": ("Post-Processing Effects…", "Select the Effects the Game Should Draw. They Can Also Be Changed in Game in Options > PC Settings, Without Restarting.",
-           ("Motion Blur", "Depth of Field", "Bloom (Glow Around Lights)", "Sun Lens Flare",
-            "Light Shafts (Screen-Space Sun Rays)", "Vignette (Dark Edges)", "Film Grain", "Color Grading (LUT)")),
+    "en": ("Post-processing effects...", "Tick the effects the game should draw. They can also be changed in game in Options > PC SETTINGS, without restarting.",
+           ("Motion blur", "Depth of field", "Bloom (glow around lights)", "Sun lens flare",
+            "Light shafts (screen-space sun rays)", "Vignette (dark edges)", "Film grain", "Color grading (LUT)")),
     "es": ("Efectos de posprocesado...", "Marca los efectos que el juego debe dibujar. También se pueden cambiar durante el juego en Opciones > AJUSTES DE PC, sin reiniciar.",
            ("Desenfoque de movimiento", "Profundidad de campo", "Bloom (resplandor de las luces)", "Destello de lente del sol",
             "Rayos de luz (rayos de sol en pantalla)", "Viñeta (bordes oscuros)", "Grano de película", "Corrección de color (LUT)")),
@@ -2004,7 +2011,7 @@ for _code, (_button, _note, _names) in POST_TEXT.items():
 LIGHT_OPTIONS = ("pro_shadows", "volumetric_rays", "extra_shadows")
 LIGHT_TEXT = {
     "pt": ("Melhorias gráficas...", "Opções de sombras e iluminação além do visual do PS4. Todas pesam um pouco mais na GPU."),
-    "en": ("Graphics Enhancements…", "Shadow and Lighting Options Beyond the PS4’s Look. Each Costs Some GPU Time."),
+    "en": ("Graphics enhancements...", "Shadow and lighting options beyond the PS4's look. Each costs some GPU time."),
     "es": ("Mejoras gráficas...", "Opciones de sombras e iluminación además del aspecto de PS4. Cada una cuesta algo de GPU."),
     "fr": ("Améliorations graphiques...", "Options d'ombres et d'éclairage au-delà du rendu PS4. Chacune coûte un peu de GPU."),
     "de": ("Grafikverbesserungen...", "Schatten- und Beleuchtungsoptionen über den PS4-Look hinaus. Jede kostet etwas GPU-Leistung."),
@@ -2221,7 +2228,7 @@ SYSTEM_LANGUAGES = {"1": "English", "2": "Français", "3": "Español (España)",
                     "19": "Türkçe", "23": "Čeština", "25": "Ελληνικά"}
 SYSTEM_LANGUAGE_TEXT = {
     "pt": ("Idioma do jogo", "O idioma em que o jogo começa; depois ele pode ser trocado no menu do jogo. Coreano e chinês só aparecem no menu com eles escolhidos aqui. Dublagens além de inglês, francês, espanhol latino e português do Brasil precisam do arquivo <idioma>-sp.psarc da versão de outra região em build/ps4/main/sound1/streams/speech; sem ele essa dublagem não aparece em Diálogo."),
-    "en": ("Game Language", "The Language the Game Starts in; It Can Then Be Changed in the Game’s Menu. Korean and Chinese Appear in the Menu Only When Chosen Here. Dubs Other Than English, French, Latin American Spanish and Brazilian Portuguese Need the <language>-sp.psarc File of Another Region’s Release in build/ps4/main/sound1/streams/speech; Without It That Dub Is Not Offered Under Dialogue."),
+    "en": ("Game language", "The language the game starts in; it can then be changed in the game's menu. Korean and Chinese appear in the menu only when chosen here. Dubs other than English, French, Latin American Spanish and Brazilian Portuguese need the <language>-sp.psarc file of another region's release in build/ps4/main/sound1/streams/speech; without it that dub is not offered under Dialogue."),
     "es": ("Idioma del juego", "El idioma en que empieza el juego; después se puede cambiar en el menú del juego. El coreano y el chino solo aparecen en el menú si se eligen aquí. Los doblajes distintos de inglés, francés, español latino y portugués de Brasil necesitan el archivo <idioma>-sp.psarc de la versión de otra región en build/ps4/main/sound1/streams/speech; sin él ese doblaje no aparece en Diálogo."),
     "fr": ("Langue du jeu", "La langue dans laquelle le jeu démarre ; elle peut ensuite être changée dans le menu du jeu. Le coréen et le chinois n'apparaissent dans le menu que s'ils sont choisis ici. Les doublages autres que l'anglais, le français, l'espagnol d'Amérique latine et le portugais du Brésil demandent le fichier <langue>-sp.psarc de la version d'une autre région dans build/ps4/main/sound1/streams/speech ; sans lui ce doublage n'est pas proposé dans Dialogue."),
     "de": ("Spielsprache", "Die Sprache, in der das Spiel startet; danach lässt sie sich im Spielmenü ändern. Koreanisch und Chinesisch erscheinen im Menü nur, wenn sie hier gewählt sind. Synchronisationen außer Englisch, Französisch, lateinamerikanischem Spanisch und brasilianischem Portugiesisch brauchen die Datei <sprache>-sp.psarc der Version einer anderen Region in build/ps4/main/sound1/streams/speech; ohne sie wird diese Synchronisation unter Dialog nicht angeboten."),
@@ -2236,55 +2243,55 @@ for _code, (_label, _info) in SYSTEM_LANGUAGE_TEXT.items():
 # Updates from the GitHub releases (launcher/updater.py): {} is the version, then the size in MB.
 UPDATE_KEYS = "update_button update_available update_confirm update_downloading update_installing update_failed update_close_game".split()
 UPDATE_TABLE = {
-    "pt": ["Atualizar para {}…", "Versão {} disponível. Saves e configurações são mantidos.",
+    "pt": ["ATUALIZAR PARA {}", "Versão {} disponível. Saves e configurações são mantidos.",
            "Instalar a versão {} (download de {} MB)?\n\nSaves, configurações e o cache de shaders são mantidos. "
            "O launcher fecha, instala a atualização e abre de novo.",
-           "Baixando a atualização… {}", "Instalando a atualização…",
+           "Baixando a atualização... {}", "Instalando a atualização...",
            "Não foi possível atualizar. A versão instalada continua a mesma.\n\n{}", "Feche o jogo antes de atualizar."],
-    "en": ["Update to {}…", "Version {} Is Available. Saves and Settings Are Kept.",
-           "Install Version {} ({} MB Download)?\n\nSaves, Settings and the Shader Cache Are Kept. "
-           "The Launcher Closes, Installs the Update and Opens Again.",
-           "Downloading Update… {}", "Installing Update…",
-           "The Update Could Not Be Installed. The Installed Version Is Unchanged.\n\n{}", "Close the Game Before Updating."],
-    "es": ["Actualizar a {}…", "Versión {} disponible. Se conservan partidas y ajustes.",
+    "en": ["UPDATE TO {}", "Version {} is available. Saves and settings are kept.",
+           "Install version {} ({} MB download)?\n\nSaves, settings and the shader cache are kept. "
+           "The launcher closes, installs the update and opens again.",
+           "Downloading the update... {}", "Installing the update...",
+           "The update could not be installed. The installed version is unchanged.\n\n{}", "Close the game before updating."],
+    "es": ["ACTUALIZAR A {}", "Versión {} disponible. Se conservan partidas y ajustes.",
            "¿Instalar la versión {} (descarga de {} MB)?\n\nSe conservan las partidas, los ajustes y la caché de shaders. "
            "El launcher se cierra, instala la actualización y se abre de nuevo.",
-           "Descargando la actualización… {}", "Instalando la actualización…",
+           "Descargando la actualización... {}", "Instalando la actualización...",
            "No se pudo actualizar. La versión instalada no cambia.\n\n{}", "Cierra el juego antes de actualizar."],
-    "fr": ["Mettre à jour vers {}…", "Version {} disponible. Sauvegardes et réglages conservés.",
+    "fr": ["METTRE À JOUR EN {}", "Version {} disponible. Sauvegardes et réglages conservés.",
            "Installer la version {} (téléchargement de {} Mo) ?\n\nLes sauvegardes, les réglages et le cache des shaders "
            "sont conservés. Le launcher se ferme, installe la mise à jour et se rouvre.",
-           "Téléchargement de la mise à jour… {}", "Installation de la mise à jour…",
+           "Téléchargement de la mise à jour... {}", "Installation de la mise à jour...",
            "La mise à jour n'a pas pu être installée. La version installée reste inchangée.\n\n{}",
            "Fermez le jeu avant la mise à jour."],
-    "de": ["Auf {} aktualisieren…", "Version {} ist verfügbar. Spielstände und Einstellungen bleiben erhalten.",
+    "de": ["AUF {} AKTUALISIEREN", "Version {} ist verfügbar. Spielstände und Einstellungen bleiben erhalten.",
            "Version {} installieren ({} MB Download)?\n\nSpielstände, Einstellungen und der Shader-Cache bleiben erhalten. "
            "Der Launcher schließt sich, installiert das Update und startet neu.",
-           "Update wird heruntergeladen… {}", "Update wird installiert…",
+           "Update wird heruntergeladen... {}", "Update wird installiert...",
            "Das Update konnte nicht installiert werden. Die installierte Version bleibt unverändert.\n\n{}",
            "Schließe das Spiel vor dem Update."],
-    "it": ["Aggiorna a {}…", "Versione {} disponibile. Salvataggi e impostazioni vengono mantenuti.",
+    "it": ["AGGIORNA A {}", "Versione {} disponibile. Salvataggi e impostazioni vengono mantenuti.",
            "Installare la versione {} (download di {} MB)?\n\nSalvataggi, impostazioni e cache degli shader vengono "
            "mantenuti. Il launcher si chiude, installa l'aggiornamento e si riapre.",
-           "Download dell'aggiornamento… {}", "Installazione dell'aggiornamento…",
+           "Download dell'aggiornamento... {}", "Installazione dell'aggiornamento...",
            "Impossibile installare l'aggiornamento. La versione installata non cambia.\n\n{}",
            "Chiudi il gioco prima di aggiornare."],
-    "pl": ["Aktualizuj do {}…", "Dostępna wersja {}. Zapisy i ustawienia zostaną zachowane.",
+    "pl": ["AKTUALIZUJ DO {}", "Dostępna wersja {}. Zapisy i ustawienia zostaną zachowane.",
            "Zainstalować wersję {} (pobieranie {} MB)?\n\nZapisy, ustawienia i pamięć podręczna shaderów zostaną "
            "zachowane. Launcher zamknie się, zainstaluje aktualizację i uruchomi ponownie.",
-           "Pobieranie aktualizacji… {}", "Instalowanie aktualizacji…",
+           "Pobieranie aktualizacji... {}", "Instalowanie aktualizacji...",
            "Nie udało się zainstalować aktualizacji. Zainstalowana wersja się nie zmienia.\n\n{}",
            "Zamknij grę przed aktualizacją."],
-    "ru": ["Обновить до {}…", "Доступна версия {}. Сохранения и настройки останутся.",
+    "ru": ["ОБНОВИТЬ ДО {}", "Доступна версия {}. Сохранения и настройки останутся.",
            "Установить версию {} (загрузка {} МБ)?\n\nСохранения, настройки и кэш шейдеров останутся. "
            "Лаунчер закроется, установит обновление и откроется снова.",
-           "Загрузка обновления… {}", "Установка обновления…",
+           "Загрузка обновления... {}", "Установка обновления...",
            "Не удалось установить обновление. Установленная версия не изменилась.\n\n{}",
            "Закройте игру перед обновлением."],
-    "ja": ["{} に更新…", "バージョン {} が利用可能です。セーブと設定は保持されます。",
+    "ja": ["{} に更新", "バージョン {} が利用可能です。セーブと設定は保持されます。",
            "バージョン {} をインストールしますか?({} MB のダウンロード)\n\nセーブ、設定、シェーダーキャッシュは保持されます。"
            "ランチャーは閉じてアップデートをインストールし、再び開きます。",
-           "アップデートをダウンロード中… {}", "アップデートをインストール中…",
+           "アップデートをダウンロード中... {}", "アップデートをインストール中...",
            "アップデートをインストールできませんでした。インストール済みのバージョンは変わりません。\n\n{}",
            "アップデートの前にゲームを閉じてください。"],
 }
@@ -2296,7 +2303,9 @@ MERGED_TEXT = {
     "pt": "Os arquivos da atualização 1.11 foram mesclados nesta pasta, mas o eboot.bin ainda é o da versão 1.00, "
           "e o port só roda o executável da 1.11.\n\nCopie eboot.bin, sce_module e sce_sys da atualização por cima "
           "dos do jogo (substituindo os arquivos), ou deixe a atualização numa pasta própria ao lado do jogo ({}-patch).",
-    "en": "Update 1.11’s Files Were Merged Into This Folder, but Its eboot.bin Is Still Version 1.00’s, and the Port Only Runs 1.11’s Executable.\n\nCopy the Update’s eboot.bin, sce_module and sce_sys Over the Game’s (Replacing Files), or Keep the Update in Its Own Folder Next to the Game ({}-patch).",
+    "en": "Update 1.11's files were merged into this folder, but its eboot.bin is still version 1.00's, and the port "
+          "only runs 1.11's executable.\n\nCopy the update's eboot.bin, sce_module and sce_sys over the game's "
+          "(replacing the files), or keep the update in its own folder next to the game ({}-patch).",
     "es": "Los archivos de la actualización 1.11 se combinaron en esta carpeta, pero su eboot.bin sigue siendo el de "
           "la versión 1.00, y el port solo ejecuta el de la 1.11.\n\nCopia eboot.bin, sce_module y sce_sys de la "
           "actualización sobre los del juego (reemplazando los archivos), o deja la actualización en su propia "
@@ -2341,8 +2350,8 @@ GAME_UPDATE_KEYS = ("game_update_found", "game_update_missing")
 GAME_UPDATE_TEXT = {
     "pt": ["Jogo com atualização v1.11 achada",
            "O executável do jogo não tem a atualização v1.11, e nenhuma pasta com a atualização foi achada ao lado"],
-    "en": ["Game With Update v1.11 Found.",
-           "The Game’s Executable Does Not Have Update v1.11, and No Folder With the Update Was Found Next to It."],
+    "en": ["Game with update v1.11 found",
+           "The game's executable does not have update v1.11, and no folder with the update was found next to it"],
     "es": ["Juego con actualización v1.11 encontrado",
            "El ejecutable del juego no tiene la actualización v1.11, y no se encontró ninguna carpeta con la "
            "actualización junto a él"],
@@ -2506,15 +2515,6 @@ THEMES = {
         "lit_dim": "#f0d5ab",
     },
 }
-BG = THEMES["dark"]["bg"]
-PANEL = THEMES["dark"]["surface"]
-TEXT = THEMES["dark"]["text"]
-MUTED = THEMES["dark"]["muted"]
-ACCENT = THEMES["dark"]["accent"]
-ACCENT_HOT = THEMES["dark"]["accent_hot"]
-DISABLED = THEMES["dark"]["disabled"]
-ERROR = THEMES["dark"]["danger"]
-OK = THEMES["dark"]["success"]
 
 UI_EXTRA_TEXT = {
     "pt": {
@@ -2579,51 +2579,51 @@ UI_EXTRA_TEXT = {
         "tab_controls": "Controls",
         "tab_folders": "Folders",
         "tab_diagnostics": "Diagnostics",
-        "theme_toggle": "Switch Theme",
-        "theme_dark": "Dark Mode",
-        "theme_light": "Light Mode",
+        "theme_toggle": "Switch theme",
+        "theme_dark": "Dark mode",
+        "theme_light": "Light mode",
         "shortcuts": "Shortcuts",
-        "shortcuts_title": "Keyboard Shortcuts",
-        "shortcuts_note": "Navigate Every Screen, Tab, and Control Using Only the Keyboard.",
-        "reduced_motion": "Reduced Motion",
-        "reduced_motion_info": "Disables Smooth Color and Slider Transitions Across the Launcher.",
-        "appearance": "Appearance and Accessibility",
-        "section_display": "Display and Scaling",
-        "section_quality": "Image Quality and Memory",
-        "section_shaders": "Shaders and Performance",
-        "section_visuals": "Post-Processing and Lighting",
-        "readiness": "Game Readiness",
-        "active_profile": "Active Profile",
-        "game_exe_ok": "Game Files Found",
-        "game_exe_missing": "Game Files Missing",
-        "runtime_ok": "Runtime Ready",
-        "runtime_missing": "Runtime Not Built",
-        "no_art_title": "No Game Dump Selected",
-        "no_art_body": "Choose Your CUSA00552 Folder to Load Cover Art and Verify Update v1.11.",
-        "select_game_folder": "Select Game Folder…",
+        "shortcuts_title": "Keyboard shortcuts",
+        "shortcuts_note": "Every screen, tab and control also works from the keyboard.",
+        "reduced_motion": "Reduced motion",
+        "reduced_motion_info": "Turns off the launcher's color and slider transitions.",
+        "appearance": "Appearance and accessibility",
+        "section_display": "Display and scaling",
+        "section_quality": "Image quality and memory",
+        "section_shaders": "Shaders and performance",
+        "section_visuals": "Post-processing and lighting",
+        "readiness": "Game status",
+        "active_profile": "Active profile",
+        "game_exe_ok": "Game files found",
+        "game_exe_missing": "Game files missing",
+        "runtime_ok": "Runtime ready",
+        "runtime_missing": "Runtime not built",
+        "no_art_title": "No game folder selected",
+        "no_art_body": "Choose your CUSA00552 folder to load the cover art and check update v1.11.",
+        "select_game_folder": "Select game folder…",
         "close": "Close",
         "cancel": "Cancel",
         "confirm": "Confirm",
-        "ok": "Acknowledge",
-        "tip_theme": "Toggle Between Light Mode and Dark Mode.",
-        "tip_shortcuts": "Open the Complete Keyboard Shortcuts Reference.",
-        "tip_play": "Save Current Settings and Launch the Game.",
-        "tip_update": "Download and Install the Latest Port Release.",
-        "tip_open_log": "Open the Latest Boot Log File.",
-        "tip_reset": "Restore Default Values for This Section.",
-        "tip_clear_cache": "Move Compiled Shader Cache to the Recycle Bin.",
-        "tip_browse": "Choose a Custom Directory on Disk.",
-        "tip_default_folder": "Reset This Path to the Default Folder.",
-        "tip_remap": "Open the DirectInput Controller Remapping Tool.",
-        "tip_test_rumble": "Send a Short Rumble Pulse to the Connected Controller.",
-        "tip_info": "Show Detailed Explanation for This Setting.",
-        "sc_play": "Save Settings and Launch Game",
-        "sc_theme": "Toggle Light and Dark Theme",
-        "sc_shortcuts": "Open Keyboard Shortcuts Legend",
-        "sc_tabs": "Switch Main Navigation Tabs",
-        "sc_arrows": "Navigate Tabs, Options, and Sliders",
-        "sc_activate": "Activate Focused Button or Switch",
-        "sc_escape": "Dismiss Active Tooltip, Menu, or Dialog",
+        "ok": "OK",
+        "tip_theme": "Changes between the light and the dark theme.",
+        "tip_shortcuts": "Shows every keyboard shortcut.",
+        "tip_play": "Saves the settings and starts the game.",
+        "tip_update": "Downloads and installs the latest release of the port.",
+        "tip_open_log": "Opens the last run's log.",
+        "tip_reset": "Restores this section's defaults.",
+        "tip_clear_cache": "Moves the compiled shader cache to the Recycle Bin.",
+        "tip_browse": "Chooses another folder.",
+        "tip_default_folder": "Goes back to the default folder.",
+        "tip_remap": "Remaps a DirectInput controller.",
+        "tip_test_rumble": "Vibrates the connected controller for a moment.",
+        "tip_info": "Explains this setting.",
+        "sc_play": "Save the settings and start the game",
+        "sc_theme": "Light or dark theme",
+        "sc_shortcuts": "Keyboard shortcuts",
+        "sc_tabs": "Go to a tab",
+        "sc_arrows": "Move through tabs, options and sliders",
+        "sc_activate": "Press the selected button or switch",
+        "sc_escape": "Close the tooltip, list or dialog",
     },
     "es": {
         "app_title": "The Last of Us",
@@ -3007,6 +3007,34 @@ UI_EXTRA_TEXT = {
 for _code, _extra in UI_EXTRA_TEXT.items():
     TEXTS[_code].update(_extra)
 
+# The launcher's two looks ("look" in launcher.json): the tabs of this file, or the single column of
+# classic_look.py. Each has the list that changes to the other.
+LOOK_TEXT = {
+    "pt": ("Visual do launcher", "Novo", "Antigo",
+           "Novo: as opções em abas, com tema claro e escuro. Antigo: todas as opções numa coluna ao lado da arte do jogo. O launcher reabre na hora, com as mesmas configurações."),
+    "en": ("Launcher look", "New", "Classic",
+           "New: the options in tabs, with a light and a dark theme. Classic: every option in one column beside the game's art. The launcher reopens at once, with the same settings."),
+    "es": ("Aspecto del launcher", "Nuevo", "Clásico",
+           "Nuevo: las opciones en pestañas, con tema claro y oscuro. Clásico: todas las opciones en una columna junto al arte del juego. El launcher se reabre al instante, con la misma configuración."),
+    "fr": ("Apparence du launcher", "Nouvelle", "Classique",
+           "Nouvelle : les options en onglets, avec un thème clair et sombre. Classique : toutes les options dans une colonne à côté de l'illustration du jeu. Le launcher se rouvre aussitôt, avec les mêmes réglages."),
+    "de": ("Aussehen des Launchers", "Neu", "Klassisch",
+           "Neu: die Optionen in Reitern, mit hellem und dunklem Design. Klassisch: alle Optionen in einer Spalte neben der Grafik des Spiels. Der Launcher öffnet sich sofort neu, mit denselben Einstellungen."),
+    "it": ("Aspetto del launcher", "Nuovo", "Classico",
+           "Nuovo: le opzioni in schede, con tema chiaro e scuro. Classico: tutte le opzioni in una colonna accanto all'arte del gioco. Il launcher si riapre subito, con le stesse impostazioni."),
+    "pl": ("Wygląd launchera", "Nowy", "Klasyczny",
+           "Nowy: opcje w zakładkach, z jasnym i ciemnym motywem. Klasyczny: wszystkie opcje w jednej kolumnie obok grafiki gry. Launcher otworzy się od razu ponownie, z tymi samymi ustawieniami."),
+    "ru": ("Внешний вид лаунчера", "Новый", "Классический",
+           "Новый: настройки на вкладках, со светлой и тёмной темой. Классический: все настройки в одном столбце рядом с артом игры. Лаунчер перезапустится сразу, с теми же настройками."),
+    "ja": ("ランチャーの見た目", "新デザイン", "クラシック",
+           "新デザイン: オプションをタブに分け、ライトとダークのテーマがあります。クラシック: すべてのオプションを、ゲーム画像の横の一列にまとめます。ランチャーはすぐに再起動し、同じ設定のままです。"),
+}
+for _code, (_label, _new, _classic, _info) in LOOK_TEXT.items():
+    TEXTS[_code].update(look=_label, look_new=_new, look_classic=_classic)
+    INFO_TEXT[_code]["look"] = _info
+# Texts the old look writes in capitals; the new one shows them as sentences.
+CAPITALS = ("play", "running", "starting", "update_button")
+
 
 def read_ini(path=None):
     """{key: value} of the settings file; {} when it does not exist yet."""
@@ -3173,6 +3201,26 @@ def read_ui_language(path=None):
     except (OSError, ValueError, AttributeError):
         return DEFAULT_LANGUAGE
     return saved if saved in TEXTS else DEFAULT_LANGUAGE
+
+
+def read_look(path=None):
+    try:
+        saved = json.loads((path or SWITCHES).read_text(encoding="utf-8")).get("look")
+    except (OSError, ValueError, AttributeError):
+        return "new"
+    return saved if saved == "classic" else "new"
+
+
+def write_switches(changes, path=None):
+    """Sets these keys of launcher.json; the others stay, so each look keeps what only the other has."""
+    path = path or SWITCHES
+    try:
+        values = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        values = {}
+    values = {**(values if isinstance(values, dict) else {}), **changes}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(values, indent=2) + "\n", encoding="utf-8")
 
 
 def os_reduced_motion():
@@ -3763,6 +3811,43 @@ class GameReader:
         self.ready = False
 
 
+def work_area(window):
+    """(x, y, width, height) of the screen `window` is on without its taskbar, in Tk's pixels. The
+    launcher is not DPI aware: at a Windows scale of 150% a 1920x1080 screen is 1280x720 here."""
+    if sys.platform == "win32":
+        class Rect(ctypes.Structure):
+            _fields_ = [(name, ctypes.c_long) for name in ("left", "top", "right", "bottom")]
+
+        class MonitorInfo(ctypes.Structure):
+            _fields_ = [("size", ctypes.c_ulong), ("monitor", Rect), ("work", Rect), ("flags", ctypes.c_ulong)]
+
+        user32 = ctypes.WinDLL("user32")
+        user32.MonitorFromWindow.restype = ctypes.c_void_p
+        user32.MonitorFromWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        user32.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        info = MonitorInfo(size=ctypes.sizeof(MonitorInfo))
+        if user32.GetMonitorInfoW(user32.MonitorFromWindow(window.winfo_id(), 2), ctypes.byref(info)):
+            work = info.work
+            return work.left, work.top, work.right - work.left, work.bottom - work.top
+    return 0, 0, window.winfo_screenwidth(), window.winfo_screenheight()
+
+
+def window_frame():
+    """(width, height) a window's borders and title bar add to its contents."""
+    if sys.platform != "win32":
+        return 0, 80   # the desktop's own: a title bar and a panel
+    metric = ctypes.windll.user32.GetSystemMetrics
+    padding = metric(92)   # SM_CXPADDEDBORDER, then SM_CXSIZEFRAME, SM_CYCAPTION and SM_CYSIZEFRAME
+    return 2 * (metric(32) + padding), metric(4) + 2 * (metric(33) + padding)
+
+
+def inside_area(window, x, y, width, height):
+    """(x, y) moved so that width x height stays on the screen `window` is on."""
+    left, top, area_width, area_height = work_area(window)
+    return (max(left + 8, min(x, left + area_width - width - 8)),
+            max(top + 8, min(y, top + area_height - height - 8)))
+
+
 def ui_font(size, weight="normal", mono=False):
     """Consistent single-family font tuple across Windows and Linux."""
     if mono:
@@ -4004,14 +4089,12 @@ class HoverFocusTooltip:
 
         win.update_idletasks()
         tw, th = win.winfo_reqwidth(), win.winfo_reqheight()
-        sw, sh = self.widget.winfo_screenwidth(), self.widget.winfo_screenheight()
-        wx = self.widget.winfo_rootx()
+        _, top, _, area_height = work_area(self.widget)
         wy = self.widget.winfo_rooty()
-        wh = self.widget.winfo_height()
-        x = max(8, min(wx, sw - tw - 8))
-        y = wy + wh + 6
-        if y + th > sh - 8:
-            y = max(8, wy - th - 6)
+        y = wy + self.widget.winfo_height() + 6
+        if y + th > top + area_height - 8:
+            y = wy - th - 6
+        x, y = inside_area(self.widget, self.widget.winfo_rootx(), y, tw, th)
         win.wm_geometry(f"+{x}+{y}")
 
         def tip_enter(_):
@@ -4529,11 +4612,11 @@ class SelectControl(tk.Frame):
         pop.update_idletasks()
         pw = max(self.box.winfo_width(), 220)
         ph = min(300, pop.winfo_reqheight())
-        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
-        rx = max(8, min(self.box.winfo_rootx(), sw - pw - 8))
+        _, top, _, area_height = work_area(self)
         ry = self.box.winfo_rooty() + self.box.winfo_height() + 4
-        if ry + ph > sh - 12:
-            ry = max(8, self.box.winfo_rooty() - ph - 4)
+        if ry + ph > top + area_height - 8:
+            ry = self.box.winfo_rooty() - ph - 4
+        rx, ry = inside_area(self, self.box.winfo_rootx(), ry, pw, ph)
         pop.wm_geometry(f"{pw}x{ph}+{rx}+{ry}")
 
         def commit(_=None):
@@ -4965,6 +5048,7 @@ class ModalSheet(tk.Toplevel):
     """Focus-trapped, Escape-dismissible modal window with breadcrumb header and focus restoration."""
 
     def __init__(self, parent, breadcrumb, title, theme_fn, reduced_fn, tooltip_manager=None, width=560, height=None):
+        """Without `height`, call fit() once the contents are in."""
         t = theme_fn()
         super().__init__(parent, bg=t["bg"])
         self.parent_win = parent
@@ -4975,14 +5059,10 @@ class ModalSheet(tk.Toplevel):
         self.transient(parent)
         self.title(title)
 
-        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
-        w = min(width, sw - 32)
-        if height:
-            h = min(height, sh - 64)
-            self.geometry(f"{w}x{h}+{max(8, parent.winfo_rootx() + 40)}+{max(8, parent.winfo_rooty() + 30)}")
-        else:
-            self.geometry(f"{w}x{min(520, sh - 80)}+{max(8, parent.winfo_rootx() + 40)}+{max(8, parent.winfo_rooty() + 30)}")
-        self.minsize(min(340, w), 240)
+        self.sheet_width = width
+        self.sheet_size = None
+        self.resize_to(height or 300)
+        self.minsize(min(340, width), 200)
 
         header = tk.Frame(self, bg=t["surface"], padx=18, pady=14)
         header.pack(fill="x")
@@ -4999,13 +5079,39 @@ class ModalSheet(tk.Toplevel):
         close_btn.grid(row=0, column=1, rowspan=2, sticky="e", padx=(8, 0))
         tk.Frame(self, bg=t["border"], height=1).pack(fill="x")
 
-        self.content = tk.Frame(self, bg=t["bg"], padx=18, pady=14)
+        self.header = header
+        if height:
+            self.content = tk.Frame(self, bg=t["bg"], padx=18, pady=14)
+        else:
+            self.scroll = ScrollableFrame(self, theme_fn, bg_key="bg")
+            self.scroll.pack(fill="both", expand=True)
+            self._active_scroll = self.scroll
+            self.content = tk.Frame(self.scroll.body, bg=t["bg"], padx=18, pady=14)
         self.content.pack(fill="both", expand=True)
 
         self.bind("<Escape>", lambda _: self.close())
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.grab_set()
         self.after_idle(close_btn.focus_set)
+
+    def resize_to(self, height):
+        """Beside the launcher's corner, `height` tall or what the screen has."""
+        _, _, area_width, area_height = work_area(self.parent_win)
+        frame = window_frame()
+        width, height = min(self.sheet_width, area_width - frame[0]), min(height, area_height - frame[1])
+        if (width, height) != self.sheet_size:
+            self.sheet_size = width, height
+            x, y = inside_area(self.parent_win, self.parent_win.winfo_rootx() + 40, self.parent_win.winfo_rooty() + 30,
+                               width + frame[0], height + frame[1])
+            self.geometry(f"{width}x{height}+{x}+{y}")
+
+    def fit(self):
+        def fitted(_=None):
+            self.resize_to(self.header.winfo_reqheight() + 1 + self.content.winfo_reqheight())
+
+        self.update_idletasks()
+        fitted()
+        self.content.bind("<Configure>", fitted, add="+")   # texts that wrap once their width is known
 
     def close(self):
         try:
@@ -5025,7 +5131,7 @@ def show_custom_dialog(parent, title, message, kind="info", confirm_label=None, 
     t = parent.current_theme
     result = {"ok": False}
     dlg = ModalSheet(parent, "", title, lambda: parent.current_theme, lambda: parent.reduced_motion,
-                     tooltip_manager=parent, width=480, height=250)
+                     tooltip_manager=parent, width=480)
     row = tk.Frame(dlg.content, bg=t["bg"])
     row.pack(fill="both", expand=True)
     ico = tk.Canvas(row, width=28, height=28, bg=t["bg"], highlightthickness=0)
@@ -5057,6 +5163,7 @@ def show_custom_dialog(parent, title, message, kind="info", confirm_label=None, 
                               command=accept, theme_fn=lambda: parent.current_theme,
                               reduced_fn=lambda: parent.reduced_motion)
         ok_btn.pack(side="right")
+    dlg.fit()
     dlg.bind("<Return>", lambda _: accept())
     dlg.after_idle(ok_btn.focus_set)
     parent.wait_window(dlg)
@@ -5274,21 +5381,24 @@ class Launcher(tk.Tk):
         self.title("The Last of Us Remastered")
         self.configure(bg=self.current_theme["bg"])
         self.resizable(True, True)
-        self.minsize(360, 540)
 
-        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        # As large as the screen allows, the taskbar left out.
+        left, top, area_width, area_height = work_area(self)
+        frame = window_frame()
+        w, h = self.WIDTH, self.HEIGHT
         if size and "x" in size:
             try:
                 w, h = (int(p) for p in size.lower().split("x", 1))
             except ValueError:
-                w, h = min(self.WIDTH, sw - 48), min(self.HEIGHT, sh - 72)
-        else:
-            w, h = min(self.WIDTH, sw - 48), min(self.HEIGHT, sh - 72)
-        x, y = max(0, (sw - w) // 2), max(0, (sh - h) // 2 - 12)
-        self.geometry(f"{w}x{h}+{x}+{y}")
+                pass
+        w, h = min(w, area_width - frame[0]), min(h, area_height - frame[1])
+        self.start_width = w
+        self.minsize(min(360, w), min(420, h))
+        self.geometry(f"{w}x{h}+{left + (area_width - w - frame[0]) // 2}+{top + (area_height - h - frame[1]) // 2}")
 
-        self.art = load_art(420, 220, game_folder(self.folders))
         self.card_art = None
+        self.views = {}      # the tabs built so far: {key: ScrollableFrame}
+        self.next_look = False   # closed to open again in the other look (main)
         self.game_icon = None
         self.set_icon()
         self.ready_message = None
@@ -5307,8 +5417,8 @@ class Launcher(tk.Tk):
         for idx, tab_key in enumerate(("video", "game", "controls", "folders", "diagnostics"), start=1):
             self.bind(f"<Control-Key-{idx}>", lambda _, k=tab_key: self.switch_tab(k))
         self.bind_all("<MouseWheel>", self._on_mousewheel)
-        self.bind_all("<Button-4>", lambda _: self._scroll_active(-1))
-        self.bind_all("<Button-5>", lambda _: self._scroll_active(1))
+        self.bind_all("<Button-4>", lambda e: self._scroll_active(e, -1))
+        self.bind_all("<Button-5>", lambda e: self._scroll_active(e, 1))
         self.bind("<Configure>", self._on_configure)
         self.bind("<Destroy>", self._on_destroy)
 
@@ -5332,13 +5442,15 @@ class Launcher(tk.Tk):
         return None
 
     def _on_mousewheel(self, event):
-        units = -1 if event.delta > 0 else 1
-        self._scroll_active(units)
+        self._scroll_active(event, -1 if event.delta > 0 else 1)
 
-    def _scroll_active(self, units):
-        sc = self._active_scroll
-        if sc is not None and sc.winfo_exists():
-            sc.scroll_wheel(units)
+    def _scroll_active(self, event, units):
+        """Scrolls the page of the window under the pointer: a dialog's own, and none for an open list."""
+        if isinstance(event.widget, str):
+            return
+        page = getattr(event.widget.winfo_toplevel(), "_active_scroll", None)
+        if page is not None and page.winfo_exists():
+            page.scroll_wheel(units)
 
     def _on_destroy(self, event):
         if event.widget is self:
@@ -5371,14 +5483,16 @@ class Launcher(tk.Tk):
         if not self._alive or not self.winfo_exists():
             return
         w = max(360, self.winfo_width())
-        new_mode = self._mode_for_width(w)
-        if new_mode != self._layout_mode or self.active_tab == "controls":
+        if self._mode_for_width(w) != self._layout_mode:
             self.build()
+        elif self.active_tab == "controls":
+            self.rebuild_view()
 
     def _init_variables(self):
         ini, switches = read_ini(), read_switches()
         self.ui_labels = {name: code for code, name in UI_LANGUAGES.items()}
         self.ui_language = tk.StringVar(value=UI_LANGUAGES[self.language])
+        self.look = tk.StringVar(value=self.t("look_new"))
         self.system_labels = {name: code for code, name in SYSTEM_LANGUAGES.items()}
         system = ini.get("system_language", "1")
         self.system_language = tk.StringVar(value=SYSTEM_LANGUAGES.get(system, SYSTEM_LANGUAGES["1"]))
@@ -5461,7 +5575,8 @@ class Launcher(tk.Tk):
             threading.Thread(target=game_shortcut, args=(game,), daemon=True).start()
 
     def t(self, key):
-        return TEXTS[self.language][key]
+        text = TEXTS[self.language][key]
+        return text.capitalize() if key in CAPITALS else text
 
     def info_text(self, key):
         texts = INFO_TEXT.get(self.language, INFO_TEXT["en"])
@@ -5488,18 +5603,15 @@ class Launcher(tk.Tk):
 
     def build(self):
         """Build the responsive unified launcher shell and active workspace tab."""
-        if self._pad_stop_cb:
-            self._pad_stop_cb()
-            self._pad_stop_cb = None
-        if self._active_tooltip:
-            self._active_tooltip.hide()
+        self.leave_view()
+        self.views = {}
         for child in self.winfo_children():
             if child not in (self.post_window, self.light_window, self.dinput_window, self.shortcuts_window):
                 child.destroy()
 
         t = self.current_theme
         self.configure(bg=t["bg"])
-        w = max(360, self.winfo_width() if self.winfo_width() > 100 else self.WIDTH)
+        w = max(360, self.winfo_width() if self.winfo_width() > 100 else self.start_width)
         self._layout_mode = mode = self._mode_for_width(w)
         compact = (mode == "compact")
 
@@ -5562,24 +5674,8 @@ class Launcher(tk.Tk):
         self.tab_bar.pack(fill="x")
         tk.Frame(self, bg=t["border"], height=1).grid(row=1, column=0, sticky="sew")
 
-        # Row 2: Scrollable Main Workspace
-        self.workspace = ScrollableFrame(self, theme_fn=lambda: self.current_theme, bg_key="bg")
-        self.workspace.grid(row=2, column=0, sticky="nsew")
-        self._active_scroll = self.workspace
-        pad = 14 if compact else 24
-        content = tk.Frame(self.workspace.body, bg=t["bg"], padx=pad, pady=16)
-        content.pack(fill="both", expand=True)
-
-        if self.active_tab == "video":
-            self._build_video_view(content, mode, w)
-        elif self.active_tab == "game":
-            self._build_game_view(content, mode, w)
-        elif self.active_tab == "controls":
-            self._build_controls_view(content, mode, w)
-        elif self.active_tab == "folders":
-            self._build_folders_view(content, mode, w)
-        else:
-            self._build_diagnostics_view(content, mode, w)
+        # Row 2: the active tab
+        self.show_view()
 
         # Row 3-4: Divider and Sticky Action Footer
         tk.Frame(self, bg=t["border"], height=1).grid(row=3, column=0, sticky="ew")
@@ -5617,6 +5713,42 @@ class Launcher(tk.Tk):
 
         self.ready_message = self.check_install()
         self.show_state(self.process is not None and self.process.poll() is None)
+
+    def show_view(self):
+        """Shows the active tab. Each is built the first time it is opened and then kept, but the
+        controls, which read the controller while they are shown."""
+        for key, view in self.views.items():
+            if key != self.active_tab:
+                view.grid_remove()
+        view = self.views.get(self.active_tab)
+        if view is None:
+            mode = self._layout_mode
+            width = max(360, self.winfo_width() if self.winfo_width() > 100 else self.start_width)
+            view = self.views[self.active_tab] = ScrollableFrame(self, theme_fn=lambda: self.current_theme, bg_key="bg")
+            content = tk.Frame(view.body, bg=self.current_theme["bg"], padx=14 if mode == "compact" else 24, pady=16)
+            content.pack(fill="both", expand=True)
+            {"video": self._build_video_view, "game": self._build_game_view, "controls": self._build_controls_view,
+             "folders": self._build_folders_view,
+             "diagnostics": self._build_diagnostics_view}[self.active_tab](content, mode, width)
+        view.grid(row=2, column=0, sticky="nsew")
+        self.workspace = self._active_scroll = view
+
+    def leave_view(self):
+        """Stops what the shown tab runs: the controller's reader, a key being chosen, a tooltip."""
+        if self._pad_stop_cb:
+            self._pad_stop_cb()
+            self._pad_stop_cb = None
+        for event in ("<KeyPress>", "<ButtonPress>", "<MouseWheel>"):   # _build_keys_subtab
+            self.unbind(event)
+        if self._active_tooltip:
+            self._active_tooltip.hide()
+
+    def rebuild_view(self):
+        self.leave_view()
+        view = self.views.pop(self.active_tab, None)
+        if view is not None:
+            view.destroy()
+        self.show_view()
 
     def _card(self, parent, title, subtitle="", icon=None):
         t = self.current_theme
@@ -5679,8 +5811,28 @@ class Launcher(tk.Tk):
         art_h = round(art_w * 0.52)
         self.card_art = self._load_card_art(art_w, art_h)
         if self.card_art:
-            art_lbl = tk.Label(body, image=self.card_art, bg=t["surface_alt"], bd=0)
-            art_lbl.pack(fill="x", pady=(0, 12))
+            # In a frame that asks for no width: the picture follows its card, never the other way round.
+            holder = tk.Frame(body, bg=t["surface_alt"], width=1, height=self.card_art.height())
+            holder.pack_propagate(False)
+            holder.pack(fill="x", pady=(0, 12))
+            art_lbl = tk.Label(holder, image=self.card_art, bg=t["surface_alt"], bd=0)
+            art_lbl.pack(fill="both", expand=True)
+            shown = {"width": art_w, "job": None}
+
+            def fill():
+                shown["job"] = None
+                self.card_art = self._load_card_art(shown["width"], min(300, round(shown["width"] * 0.52)))
+                art_lbl.configure(image=self.card_art)
+                holder.configure(height=self.card_art.height())
+
+            def resized(event):
+                if event.width > 100 and event.width != shown["width"]:
+                    shown["width"] = event.width
+                    if shown["job"]:
+                        holder.after_cancel(shown["job"])
+                    shown["job"] = holder.after(60, fill)
+
+            holder.bind("<Configure>", resized)
         else:
             empty = tk.Frame(body, bg=t["surface_alt"], highlightthickness=1, highlightbackground=t["border"],
                              padx=14, pady=16)
@@ -5730,7 +5882,9 @@ class Launcher(tk.Tk):
             content.columnconfigure(0, weight=1)
             left = tk.Frame(content, bg=self.current_theme["bg"])
             left.grid(row=0, column=0, sticky="ew")
-            self._readiness_card(left, width - 32).pack(fill="x", pady=(0, 14))
+            missing = bool(self.check_install()) or not game_has_update(self.folders)
+            if missing:
+                self._readiness_card(left, width - 32).pack(fill="x", pady=(0, 14))
 
         lang_card, lang_body = self._card(left, self.t("language"), icon="language")
         lang_card.pack(fill="x", pady=(0, 14))
@@ -5738,6 +5892,8 @@ class Launcher(tk.Tk):
                          command=self.change_language, compact=compact)
         self._choice_row(lang_body, 1, self.t("system_language"), list(self.system_labels), self.system_language,
                          info_key="system_language", compact=compact)
+        self._choice_row(lang_body, 2, self.t("look"), [self.t("look_new"), self.t("look_classic")], self.look,
+                         command=self.change_look, info_key="look", compact=compact)
 
         disp_card, disp_body = self._card(left, self.t("section_display"), icon="video")
         disp_card.pack(fill="x", pady=(0, 14))
@@ -5764,6 +5920,8 @@ class Launcher(tk.Tk):
                          self.texture_quality, info_key="texture_quality", compact=compact)
         self._choice_row(qual_body, 8 if compact else 5, self.t("detail_distance"), list(self.detail_labels),
                          self.detail_distance, info_key="detail_distance", compact=compact)
+        if not wide and not missing:
+            self._readiness_card(left, width - 32).pack(fill="x", pady=(14, 0))
 
     def _build_game_view(self, content, mode, width):
         compact = (mode == "compact")
@@ -5780,9 +5938,9 @@ class Launcher(tk.Tk):
             row.grid(row=r, column=0, sticky="ew", pady=5)
             VectorButton(row, text=self.t(btn_key), icon=icon, variant="secondary", height=40,
                          command=cmd, theme_fn=lambda: self.current_theme, reduced_fn=lambda: self.reduced_motion,
-                         tooltip_title=self.t(btn_key).rstrip("…"), tooltip_desc=self.info_text(info_key),
+                         tooltip_title=self.t(btn_key).rstrip("…."), tooltip_desc=self.info_text(info_key),
                          tooltip_manager=self).pack(side="left")
-            InfoButton(row, self.t(btn_key).rstrip("…"), self.info_text(info_key),
+            InfoButton(row, self.t(btn_key).rstrip("…."), self.info_text(info_key),
                        lambda: self.current_theme, self).pack(side="left", padx=(8, 0))
 
         sh_card, sh_body = self._card(content, self.t("section_shaders"), icon="game")
@@ -5799,8 +5957,12 @@ class Launcher(tk.Tk):
     def switch_tab(self, key):
         if key == self.active_tab:
             return
+        self.leave_view()
+        if self.active_tab == "controls":
+            self.views.pop("controls").destroy()
         self.active_tab = key
-        self.build()
+        self.tab_bar.select(key)
+        self.show_view()
 
     def toggle_theme(self):
         self.theme_name = "light" if self.theme_name == "dark" else "dark"
@@ -5819,6 +5981,18 @@ class Launcher(tk.Tk):
             if win is not None and win.winfo_exists():
                 win.destroy()
         self.build()
+
+    def change_look(self):
+        """Opens the launcher again in the old look (main), but not while an update downloads."""
+        if self.look.get() == self.t("look_new"):
+            return
+        if self.update_busy:
+            self.look.set(self.t("look_new"))
+            return
+        self.save()
+        write_switches({"look": "classic"})
+        self.next_look = True
+        self.after(1, close_window, self)   # the list that called this closes first
 
     def check_install(self):
         game = game_folder(self.folders)
@@ -5856,11 +6030,9 @@ class Launcher(tk.Tk):
                    "fade_distance": self.detail_labels[self.detail_distance.get()],
                    "show_fps": int(self.show_fps.get()), "fire_shadows": int(self.extra_shadows.get()),
                    "system_language": self.system_labels[self.system_language.get()]})
-        SWITCHES.parent.mkdir(parents=True, exist_ok=True)
-        SWITCHES.write_text(json.dumps({**self.switches(), "ui_language": self.language, "theme": self.theme_name,
-                                        "reduced_motion": self.reduced_motion, "folders": self.folders,
-                                        "overrides": self.overrides},
-                                       indent=2) + "\n", encoding="utf-8")
+        write_switches({**self.switches(), "ui_language": self.language, "theme": self.theme_name,
+                        "reduced_motion": self.reduced_motion, "folders": self.folders,
+                        "overrides": self.overrides})
 
     def refresh(self):
         """Keeps Launch button and status line current, also for a game started some other way."""
@@ -5973,7 +6145,7 @@ class Launcher(tk.Tk):
         self.update_button.config(text=self.t("update_button").format(ver),
                                   state="disabled" if self.update_busy else "normal")
         if self.update_button.tooltip:
-            self.update_button.tooltip.update_copy(self.t("update_button").format(ver).rstrip("…"),
+            self.update_button.tooltip.update_copy(self.t("update_button").format(ver).rstrip("…."),
                                                    self.t("tip_update"), "")
         self.update_button.pack(side="right", padx=(0, 8))
 
@@ -5986,7 +6158,7 @@ class Launcher(tk.Tk):
             return
         version = updater.version_text(release["version"])
         msg = self.t("update_confirm").format(version, round(release["size"] / 1e6)) + f"\n\n{release['page']}"
-        if not show_custom_dialog(self, self.t("update_button").format(version).rstrip("…"), msg, kind="confirm"):
+        if not show_custom_dialog(self, self.t("update_button").format(version).rstrip("…."), msg, kind="confirm"):
             return
         self.save()
         self.update_busy = True
@@ -6041,7 +6213,7 @@ class Launcher(tk.Tk):
         t = self.current_theme
         self.shortcuts_window = win = ModalSheet(
             self, f"{self.t('app_title')}  /  {self.t('shortcuts_title')}", self.t("shortcuts_title"),
-            lambda: self.current_theme, lambda: self.reduced_motion, tooltip_manager=self, width=520, height=440)
+            lambda: self.current_theme, lambda: self.reduced_motion, tooltip_manager=self, width=520)
         tk.Label(win.content, text=self.t("shortcuts_note"), bg=t["bg"], fg=t["muted"],
                  font=ui_font(10), anchor="w", justify="left", wraplength=460).pack(fill="x", pady=(0, 12))
         card = tk.Frame(win.content, bg=t["surface"], highlightthickness=1, highlightbackground=t["border"],
@@ -6062,6 +6234,7 @@ class Launcher(tk.Tk):
                      padx=8, pady=3).grid(row=idx, column=0, sticky="w", padx=(0, 14), pady=5)
             tk.Label(card, text=desc, bg=t["surface"], fg=t["text"], font=ui_font(10),
                      anchor="w").grid(row=idx, column=1, sticky="w", pady=5)
+        win.fit()
 
     def debug_text(self, text):
         table = DEBUG_TEXT if text in DEBUG_TEXT else CONTROL_TEXT
@@ -6128,7 +6301,7 @@ class Launcher(tk.Tk):
     def _switch_diag_subtab(self, sub):
         if sub != self.diag_subtab:
             self.diag_subtab = sub
-            self.build()
+            self.rebuild_view()
 
     def _build_live_diag(self, content, top_bar, width):
         t = self.current_theme
@@ -6229,7 +6402,7 @@ class Launcher(tk.Tk):
     def _switch_controls_subtab(self, sub):
         if sub != self.controls_subtab:
             self.controls_subtab = sub
-            self.build()
+            self.rebuild_view()
 
     def _build_pad_subtab(self, content, top_bar, mode, width):
         t = self.current_theme
@@ -6429,7 +6602,9 @@ class Launcher(tk.Tk):
                 view.shake(0.1)
             view.show(pressed, sticks, {"l2": l2, "r2": r2}, state["walk_speed"] if state["walking"] else None,
                       connected=bool(pad))
-            if state["reader"] is None or not state["reader"].ready:
+            if state.get("opening"):
+                text = ""
+            elif state["reader"] is None or not state["reader"].ready:
                 if sys.platform == "win32":
                     text = self.debug_text("Leitura do controle indisponível (SDL3.dll não encontrado).")
                 else:
@@ -6445,20 +6620,25 @@ class Launcher(tk.Tk):
             state["job"] = canvas.after(16, tick)
 
         def stop():
-            if state["job"]:
-                try:
-                    canvas.after_cancel(state["job"])
-                except tk.TclError:
-                    pass
-                state["job"] = None
+            for job in ("job", "opening"):
+                if state.get(job):
+                    try:
+                        canvas.after_cancel(state[job])
+                    except tk.TclError:
+                        pass
+                    state[job] = None
             if state["reader"]:
                 state["reader"].close()
                 state["reader"] = None
             state["held"].clear()
 
+        def open_reader():
+            state["opening"] = None
+            state["reader"] = GameReader(dinput.get())
+
         load_bindings()
-        state["reader"] = GameReader(dinput.get())
         self._pad_stop_cb = stop
+        state["opening"] = canvas.after(120, open_reader)   # SDL takes half a second: the tab is drawn first
         tick()
 
         def reset():
@@ -6826,9 +7006,9 @@ class Launcher(tk.Tk):
                         box.bind("<ButtonPress>", lambda e, a=action, s=slot: press_box(e, a, s))
                         boxes[action, slot] = box
 
-        self.bind("<KeyPress>", press_key, add="+")
-        self.bind("<ButtonPress>", lambda e: press_mouse(MOUSE_BUTTONS.get(e.num)), add="+")
-        self.bind("<MouseWheel>", lambda e: press_mouse("wheel_up" if e.delta > 0 else "wheel_down"), add="+")
+        self.bind("<KeyPress>", press_key)   # until leave_view()
+        self.bind("<ButtonPress>", lambda e: press_mouse(MOUSE_BUTTONS.get(e.num)))
+        self.bind("<MouseWheel>", lambda e: press_mouse("wheel_up" if e.delta > 0 else "wheel_down"))
         walk_toggle, walk_speed, save_walk = self.walk_options(content)
 
         def reset():
@@ -6980,7 +7160,7 @@ class Launcher(tk.Tk):
         title = self.t("post_effects").rstrip("….")
         self.post_window = window = ModalSheet(
             self, f"{self.t('tab_game')}  /  {title}", title,
-            lambda: self.current_theme, lambda: self.reduced_motion, tooltip_manager=self, width=490, height=480)
+            lambda: self.current_theme, lambda: self.reduced_motion, tooltip_manager=self, width=490)
         self.post_off = post_effects_off(read_ini(), self.switches())
         tk.Label(window.content, text=self.t("post_note"), bg=t["bg"], fg=t["muted"], font=ui_font(10),
                  justify="left", wraplength=430).pack(anchor="w", pady=(0, 10))
@@ -6999,6 +7179,7 @@ class Launcher(tk.Tk):
 
             self._switch_row(body, row, self.t("post_" + name), variable, command=changed)
             window.switches[name] = variable
+        window.fit()
 
     def open_light_options(self):
         if self.light_window is not None and self.light_window.winfo_exists():
@@ -7008,7 +7189,7 @@ class Launcher(tk.Tk):
         title = self.t("light_options").rstrip("….")
         self.light_window = window = ModalSheet(
             self, f"{self.t('tab_game')}  /  {title}", title,
-            lambda: self.current_theme, lambda: self.reduced_motion, tooltip_manager=self, width=520, height=470)
+            lambda: self.current_theme, lambda: self.reduced_motion, tooltip_manager=self, width=520)
         tk.Label(window.content, text=self.t("light_note"), bg=t["bg"], fg=t["muted"], font=ui_font(10),
                  justify="left", wraplength=460).pack(anchor="w", pady=(0, 10))
         card, body = self._card(window.content, title, icon="light")
@@ -7021,6 +7202,7 @@ class Launcher(tk.Tk):
                      justify="left", wraplength=430).grid(row=index * 2 + 1, column=0, columnspan=2, sticky="w",
                                                           pady=(0, 8))
         window.switches = variables
+        window.fit()
 
     def _build_folders_view(self, content, mode, width):
         t = self.current_theme
@@ -7062,7 +7244,6 @@ class Launcher(tk.Tk):
             tip.update_copy(self.t(text), shown.get(), "")
             self.save()
             if key == "game":
-                self.art = load_art(420, 220, game_folder(self.folders))
                 self.set_icon()
                 self.ready_message = self.check_install()
                 self.build()
@@ -7122,7 +7303,7 @@ class Launcher(tk.Tk):
         for idx, (label, command, icon, desc, var) in enumerate(actions):
             VectorButton(btns, text=label, icon=icon, variant=var, height=36, command=command,
                          theme_fn=lambda: self.current_theme, reduced_fn=lambda: self.reduced_motion,
-                         tooltip_title=label.rstrip("…"), tooltip_desc=desc,
+                         tooltip_title=label.rstrip("…."), tooltip_desc=desc,
                          tooltip_manager=self).pack(side="left", padx=(0 if idx == 0 else 6, 0))
         card.change = change
 
@@ -7137,6 +7318,13 @@ class Launcher(tk.Tk):
                     pass
         else:
             show_custom_dialog(self, self.t("log"), f"{self.t('log')}: {LOG}", kind="info")
+
+
+def close_window(window):
+    """Closes a look's window with nothing left to run: its timers would go on in the next one's loop."""
+    for job in window.tk.splitlist(window.tk.call("after", "info")):
+        window.tk.call("after", "cancel", job)   # after_cancel() deletes commands the widgets delete again
+    window.destroy()
 
 
 def main():
@@ -7155,16 +7343,23 @@ def main():
         tab = sys.argv[sys.argv.index("--tab") + 1]
     if "--modal" in sys.argv:
         modal = sys.argv[sys.argv.index("--modal") + 1]
-    app = Launcher(seconds, theme=theme, size=size, initial_tab=tab)
-    if modal == "post":
-        app.after(60, app.open_post_effects)
-    elif modal == "light":
-        app.after(60, app.open_light_options)
-    elif modal == "shortcuts":
-        app.after(60, app.open_shortcuts)
-    if "--close-after" in sys.argv:
-        app.after(int(sys.argv[sys.argv.index("--close-after") + 1]) * 1000, app.destroy)
-    app.mainloop()
+    close_after = int(sys.argv[sys.argv.index("--close-after") + 1]) * 1000 if "--close-after" in sys.argv else 0
+    windows = []   # kept until the end: Tk's windows must not be freed by the threads that look for the game
+    while not windows or windows[-1].next_look:
+        if read_look() == "classic":
+            import classic_look
+            app = classic_look.launcher(globals())(seconds)
+        else:
+            app = Launcher(seconds, theme=theme, size=size, initial_tab=tab)
+        if windows:   # the other look was open: the game it started goes on
+            app.process, app.disabled, app.was_running = windows[-1].process, windows[-1].disabled, windows[-1].was_running
+        elif modal and hasattr(app, "switch_tab"):
+            app.after(60, {"post": app.open_post_effects, "light": app.open_light_options,
+                           "shortcuts": app.open_shortcuts}[modal])
+        windows.append(app)
+        if close_after:
+            app.after(close_after, app.destroy)
+        app.mainloop()
 
 
 if __name__ == "__main__":

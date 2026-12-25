@@ -5,10 +5,12 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 import tkinter as tk
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from paths import ROOT
 
@@ -52,6 +54,17 @@ class LauncherUITests(unittest.TestCase):
         self.mod.SWITCHES = self.mod.USER / "launcher.json"
         self.mod.LOG = self.mod.USER.parent / "tlou" / "boot.log"
         self.mod.RUN_LOG = self.mod.USER.parent / "tlou" / "launcher-run.log"
+
+    def _need_display(self):
+        """Only this may skip a test: a TclError later on is a failure."""
+        try:
+            tk.Tk().destroy()
+        except tk.TclError as exc:
+            self.skipTest(f"Tk display unavailable: {exc}")
+
+    def _close(self, app):
+        app.update_idletasks()
+        self.mod.close_window(app)
 
     def _restore_env(self):
         if self.prev_data_dir is None:
@@ -112,11 +125,9 @@ class LauncherUITests(unittest.TestCase):
 
     def test_launcher_navigation_theme_toggle_and_modals(self):
         """Exercises real Launcher instantiation, tab switching, theme toggling, and modal sheets."""
-        try:
-            app = self.mod.Launcher(seconds=0, theme="dark", size="1024x768")
-        except tk.TclError as exc:
-            self.skipTest(f"Tk display unavailable: {exc}")
-        self.addCleanup(lambda: app.destroy() if app.winfo_exists() else None)
+        self._need_display()
+        app = self.mod.Launcher(seconds=0, theme="dark", size="1024x768")
+        self.addCleanup(self._close, app)
 
         app.update_idletasks()
         self.assertEqual(app.theme_name, "dark")
@@ -140,6 +151,86 @@ class LauncherUITests(unittest.TestCase):
         self.assertIsNotNone(app.light_window)
         self.assertEqual(set(app.light_window.switches), set(self.mod.LIGHT_OPTIONS))
         app.light_window.close()
+
+    def test_look_changes_and_keeps_every_setting(self):
+        """main() reopens in the look chosen, with the running game, and neither look's save drops what only
+        the other has (the theme, a key of a later version)."""
+        self._need_display()
+        mod = self.mod
+        mod.USER.mkdir(parents=True, exist_ok=True)
+        mod.SWITCHES.write_text(json.dumps({"ui_language": "en", "theme": "light", "reduced_motion": True, "later": 7}),
+                                encoding="utf-8")
+        mod.INI.write_text("fps_limit=45\nlater=1\n", encoding="utf-8")
+        self.assertEqual(mod.read_look(), "new")
+        import classic_look
+        Classic = classic_look.launcher(vars(mod))
+        opened, failures = [], []
+
+        class Game:
+            def poll(self):
+                return None
+
+        game = Game()
+
+        def drive(app):
+            app.report_callback_exception = lambda *error: failures.append(error[1])
+            opened.append((type(app), app.process, app.next_look))
+            if len(opened) == 1:
+                app.process = game
+                app.update_busy = True
+                app.look.set(app.t("look_classic"))
+                app.change_look()   # not while an update downloads
+                self.assertEqual((app.look.get(), app.next_look), (app.t("look_new"), False))
+                app.update_busy = False
+            if len(opened) < 3:
+                app.look.set(app.t("look_classic" if type(app) is mod.Launcher else "look_new"))
+                app.change_look()
+                self.assertEqual(mod.read_look(), "classic" if type(app) is mod.Launcher else "new")
+            else:
+                app.save()
+                mod.close_window(app)
+
+        with mock.patch.object(mod, "game_running", lambda: False), \
+                mock.patch.object(mod.updater, "installed_version", lambda root: None), \
+                mock.patch.object(sys, "argv", ["tlou_launcher"]):
+            for look in (mod.Launcher, Classic):
+                begin = look.__init__
+
+                def opening(app, *args, begin=begin, **kwargs):
+                    begin(app, *args, **kwargs)
+                    app.after(200, drive, app)
+
+                patcher = mock.patch.object(look, "__init__", opening)
+                patcher.start()
+                self.addCleanup(patcher.stop)
+            mod.main()
+        self.assertEqual(opened, [(mod.Launcher, None, False), (Classic, game, False), (mod.Launcher, game, False)])
+        self.assertEqual(failures, [])
+        saved = json.loads(mod.SWITCHES.read_text(encoding="utf-8"))
+        self.assertEqual([saved[key] for key in ("look", "theme", "reduced_motion", "later")], ["new", "light", True, 7])
+        self.assertEqual([mod.read_ini()[key] for key in ("fps_limit", "later")], ["45", "1"])
+
+    def test_look_texts_in_every_language(self):
+        for language in self.mod.UI_LANGUAGES:
+            texts = self.mod.TEXTS[language]
+            self.assertNotEqual(texts["look_new"], texts["look_classic"], language)
+            self.assertTrue(texts["look"] and self.mod.INFO_TEXT[language]["look"], language)
+
+    def test_leaving_the_controls_tab_ends_its_reader_and_bindings(self):
+        self._need_display()
+        app = self.mod.Launcher(seconds=0, size="1024x768")
+        self.addCleanup(self._close, app)
+        app.switch_tab("game")
+        game = app.views["game"]
+        app.switch_tab("controls")
+        self.assertIsNotNone(app._pad_stop_cb)
+        app._switch_controls_subtab("keys")
+        self.assertIsNone(app._pad_stop_cb)
+        self.assertTrue(app.bind("<ButtonPress>"))
+        app.switch_tab("game")
+        self.assertEqual([app.bind(event) for event in ("<KeyPress>", "<ButtonPress>", "<MouseWheel>")], [""] * 3)
+        self.assertNotIn("controls", app.views)
+        self.assertIs(app.views["game"], game)   # kept, not built again
 
 
 if __name__ == "__main__":
