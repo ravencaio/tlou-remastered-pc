@@ -37,7 +37,11 @@
 
 using namespace Xbyak::util;
 
-static Xbyak::CodeGenerator g_srt_codegen(32_MB);
+// gow3 22 Dec 2026: 32 MB ran out ("code is too big", a GPU library assertion) while the
+// background precompile loaded the walkers of the whole-game shader list (24,102 pipeline keys
+// on a fresh cache, GOW3_SHADER_PREP=1). The buffer is reserved, not committed: only the walkers
+// written take memory.
+static Xbyak::CodeGenerator g_srt_codegen(256_MB);
 static const u8* g_srt_codegen_start = nullptr;
 // gow3: the shader compiler and the background cache warm-up append walkers from different
 // threads.
