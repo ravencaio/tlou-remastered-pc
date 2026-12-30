@@ -15,7 +15,7 @@ curl -fL --retry 3 -o "$work/ffmpeg.tar.xz" "https://ffmpeg.org/releases/ffmpeg-
 echo "ffmpeg-$version.tar.xz sha256 $(sha256sum "$work/ffmpeg.tar.xz" | cut -d' ' -f1)"
 tar -xJf "$work/ffmpeg.tar.xz" -C "$work"
 cd "$work/ffmpeg-$version"
-./configure --prefix="$prefix" --enable-shared --disable-static --enable-pic \
+./configure --prefix=/usr --enable-shared --disable-static --enable-pic \
     --disable-programs --disable-doc --disable-autodetect --disable-network \
     --disable-everything --disable-avdevice --disable-avfilter \
     --enable-decoder=h264,hevc,aac,aac_fixed,mp3,mp3float \
@@ -23,7 +23,17 @@ cd "$work/ffmpeg-$version"
     --enable-demuxer=mov,mpegts,h264,hevc,aac,mp3 \
     --enable-protocol=file >/dev/null
 make -j"$(nproc)" >/dev/null
-make install >/dev/null
+make install DESTDIR="$prefix" >/dev/null
+mkdir -p "$prefix/lib" "$prefix/share" "$prefix/include"
+cp -a "$prefix/usr/lib/." "$prefix/lib/"
+if [[ -d "$prefix/usr/share" ]]; then cp -a "$prefix/usr/share/." "$prefix/share/"; fi
+if [[ -d "$prefix/usr/include" ]]; then cp -a "$prefix/usr/include/." "$prefix/include/"; fi
+rm -rf "$prefix/usr"
+# Keep pkg-config paths relative to this portable installation.
+for pc in "$prefix"/lib/pkgconfig/*.pc; do
+    [[ -f $pc ]] || continue
+    sed -i -e "s|^prefix=.*|prefix=$prefix|"        -e 's|^libdir=.*|libdir=${prefix}/lib|' -e 's|^includedir=.*|includedir=${prefix}/include|' "$pc"
+done
 # LGPL 2.1: its text ships with the libraries (package_linux.sh copies it to licenses/ffmpeg).
 mkdir -p "$prefix/share/licenses/ffmpeg"
 cp COPYING.LGPLv2.1 LICENSE.md "$prefix/share/licenses/ffmpeg/"

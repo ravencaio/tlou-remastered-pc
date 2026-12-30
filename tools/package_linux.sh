@@ -55,7 +55,7 @@ chmod 755 "$stage/gow3_pc/out/gow3-probe"
 # has few of Arch's current ones. The release workflow builds FFmpeg small
 # (tools/build_ffmpeg_min.sh) and the C++ runtime into libgow3gpu.so (GOW3_PORTABLE), so the
 # system's libstdc++ stays the one its Vulkan driver needs (libgcc_s, always there, too).
-system_lib='^(linux-vdso|ld-linux[a-z0-9-]*|libc|libm|libdl|libpthread|librt|libresolv|libutil|libmvec|libgcc_s|libvulkan|libX11|libX11-xcb|libxcb[a-z0-9-]*|libXau|libXdmcp|libXext|libbsd|libmd|libGL|libEGL|libGLX|libGLdispatch|libOpenGL|libgbm|libdrm[a-z_]*|libwayland-[a-z]*|libxkbcommon[a-z0-9-]*|libdecor-[0-9]*|libasound|libpulse[a-z-]*|libpipewire-[0-9.]*|libjack|libudev|libdbus-1)\.so'
+system_lib='^(linux-vdso|ld-linux[a-z0-9-]*|libc|libm|libdl|libpthread|librt|libresolv|libutil|libmvec|libgcc_s|libvulkan|libX11|libX11-xcb|libxcb[a-z0-9-]*|libXau|libXdmcp|libXext|libbsd|libmd|libGL|libEGL|libGLX|libGLdispatch|libOpenGL|libgbm|libdrm[a-z_]*|libwayland-[a-z]*|libxkbcommon[a-z0-9-]*|libdecor-[0-9]*|libasound|libpulse[a-z0-9.-]*|libpipewire-[0-9.]*|libjack|libudev|libdbus-1|libsystemd|libasyncns|libapparmor|libsndfile|libFLAC|libvorbis[a-z]*|libopus|libogg|libmpg123|libmp3lame|libcap|libgcrypt|liblz4|liblzma|libzstd|libgpg-error|libexpat|libffi)\.so'
 mkdir -p "$stage/gow3_pc/out/lib"
 # Where the build found its libraries outside the loader's paths (tools/build_ffmpeg_min.sh's
 # prefix): searched to copy them, never in the checks below.
@@ -193,7 +193,7 @@ system=$(echo "$libraries" | awk '$2 == "=>" && $3 ~ /^\// {print $1, $3}' | gre
 origins=
 for soname in $shipped; do
     # The Arch package of the system copy it was taken from.
-    source=$(ldconfig -p 2>/dev/null | awk -v n="$soname" '$1 == n {print $NF; exit}')
+    source=$(ldconfig -p 2>/dev/null | awk -v n="$soname" '$1 == n && !found {print $NF; found=1}')
     owner=
     if [[ -n $source ]] && command -v pacman >/dev/null; then
         owner=$({ pacman -Qo "$source" 2>/dev/null || true; } | awk '{print $(NF-1), $NF}')

@@ -17,6 +17,11 @@ from tkinter import filedialog, messagebox, ttk
 BG, PANEL, TEXT, MUTED, ACCENT, ACCENT_HOT = "#090909", "#141414", "#ece9e2", "#8f8f88", "#c8862a", "#e4a23f"
 DISABLED, ERROR, OK = "#2b2b2b", "#e06c5a", "#6cc070"
 
+FONT_UI = "Segoe UI" if sys.platform == "win32" else "Noto Sans"
+FONT_UI_LIGHT = "Segoe UI Light" if sys.platform == "win32" else "Noto Sans"
+FONT_UI_SEMIBOLD = "Segoe UI Semibold" if sys.platform == "win32" else "Noto Sans"
+FONT_MONO = "Consolas" if sys.platform == "win32" else "DejaVu Sans Mono"
+
 
 class PadView:
     """The Controller tab's drawing: a controller whose buttons light up, sticks move and triggers
@@ -49,8 +54,8 @@ class PadView:
         c.create_polygon([v + (6 if i % 2 == 0 else 8) for i, v in enumerate(flat)], smooth=True, splinesteps=24,
                          fill="#050505")
         c.create_polygon(flat, smooth=True, splinesteps=24, fill="#1c1c1c", outline="#303030", width=2)
-        small = ("Segoe UI Semibold", 8)
-        tiny = ("Segoe UI", 7)
+        small = (FONT_UI_SEMIBOLD, 8)
+        tiny = (FONT_UI, 7)
 
         # Triggers (a gauge that fills) and shoulder buttons.
         for side, x0 in (("l", 150), ("r", W - 250)):
@@ -325,13 +330,13 @@ class Launcher(tk.Tk):
         canvas.place(x=0, y=0, relwidth=1, relheight=1)
         self.art_item = canvas.create_image(self.view[0], 0, image=self.art, anchor="ne") if self.art else None
         x = self.PANEL_X
-        canvas.create_text(x, 30, text="THE LAST OF US", anchor="nw", fill=TEXT, font=("Segoe UI Light", 32))
+        canvas.create_text(x, 30, text="THE LAST OF US", anchor="nw", fill=TEXT, font=(FONT_UI_LIGHT, 32))
         subtitle = canvas.create_text(x + 2, 84, text=f"REMASTERED   ·   {self.t('subtitle')}", anchor="nw",
-                                      fill=ACCENT, font=("Segoe UI Semibold", 10))
+                                      fill=ACCENT, font=(FONT_UI_SEMIBOLD, 10))
         release = gow3_data.release_text(ROOT)
         if release:   # the port release in use, beside the subtitle
             canvas.create_text(canvas.bbox(subtitle)[2] + 14, 85, text=f"v{release}", anchor="nw", fill=MUTED,
-                               font=("Segoe UI", 9))
+                               font=(FONT_UI, 9))
 
         self.options = ScrollView(self, BG)   # placed by layout()
         panel = self.options.body
@@ -408,7 +413,7 @@ class Launcher(tk.Tk):
         if "post_effects_off" not in ini:    # once, from the old motion blur switch
             write_ini({"post_effects_off": ",".join(n for n in POST_EFFECTS if n in self.post_off) or "none"})
         tk.Button(panel, text=self.t("post_effects"), command=self.open_post_effects, bg=PANEL, fg=TEXT, bd=0,
-                  cursor="hand2", activebackground="#222", activeforeground=ACCENT, font=("Segoe UI", 10),
+                  cursor="hand2", activebackground="#222", activeforeground=ACCENT, font=(FONT_UI, 10),
                   anchor="w", padx=8).grid(row=row, column=0, columnspan=2, sticky="w", pady=2)
         self.job_sleep = self.check(panel, row + 1, self.t("job_sleep"), switches["job_sleep"])
         self.profile = self.check(panel, row + 2, self.t("profile"), switches["profile"])
@@ -418,7 +423,7 @@ class Launcher(tk.Tk):
         self.volumetric_rays = tk.BooleanVar(value=switches.get("volumetric_rays", False))
         self.extra_shadows = tk.BooleanVar(value=ini.get("fire_shadows", "0") == "1")
         tk.Button(panel, text=self.t("light_options"), command=self.open_light_options, bg=PANEL, fg=TEXT, bd=0,
-                  cursor="hand2", activebackground="#222", activeforeground=ACCENT, font=("Segoe UI", 10),
+                  cursor="hand2", activebackground="#222", activeforeground=ACCENT, font=(FONT_UI, 10),
                   anchor="w", padx=8).grid(row=row + 5, column=0, columnspan=2, sticky="w", pady=2)
         self.info(panel, row, "post_effects")
         self.info(panel, row + 1, "job_sleep")
@@ -429,14 +434,14 @@ class Launcher(tk.Tk):
 
         self.play_button = tk.Button(self, text=self.t("play"), command=self.play, bg=ACCENT, fg=BG,
                                      activebackground=ACCENT_HOT, activeforeground=BG, bd=0, relief="flat",
-                                     font=("Segoe UI Semibold", 15), cursor="hand2", disabledforeground="#77756f")
+                                     font=(FONT_UI_SEMIBOLD, 15), cursor="hand2", disabledforeground="#77756f")
         self.play_button.place(relx=1, rely=1, x=-300, y=-88, width=256, height=52)
         # Placed beside PLAY only once a newer release is found (sync_update_button).
         self.update_button = tk.Button(self, command=self.install_update, bg=PANEL, fg=ACCENT, activebackground="#222",
-                                       activeforeground=ACCENT_HOT, bd=0, relief="flat", font=("Segoe UI Semibold", 10),
+                                       activeforeground=ACCENT_HOT, bd=0, relief="flat", font=(FONT_UI_SEMIBOLD, 10),
                                        cursor="hand2", disabledforeground="#77756f", wraplength=170)
         # Above the button, wrapped to its width (layout()): the line below it holds the links.
-        self.status = canvas.create_text(0, 0, anchor="sw", width=256, fill=MUTED, font=("Segoe UI", 9))
+        self.status = canvas.create_text(0, 0, anchor="sw", width=256, fill=MUTED, font=(FONT_UI, 9))
         x = self.view[0] - 44
         for text, command in ((self.t("debug"), self.open_debug), (self.t("log"), self.open_log),
                               (self.t("folders"), self.open_folders), (self.t("controls"), self.open_controls)):
@@ -537,12 +542,12 @@ class Launcher(tk.Tk):
         self.option_add("*TCombobox*Listbox.selectForeground", BG)
 
     def section(self, parent, row, title):
-        tk.Label(parent, text=title.upper(), bg=BG, fg=ACCENT, font=("Segoe UI Semibold", 9)).grid(
+        tk.Label(parent, text=title.upper(), bg=BG, fg=ACCENT, font=(FONT_UI_SEMIBOLD, 9)).grid(
             row=row, column=0, columnspan=2, sticky="w", pady=(10, 3))
         return row + 1
 
     def choice(self, parent, row, text, values, current, command=None):
-        tk.Label(parent, text=text, bg=BG, fg=TEXT, font=("Segoe UI", 10)).grid(row=row, column=0, sticky="w", pady=2)
+        tk.Label(parent, text=text, bg=BG, fg=TEXT, font=(FONT_UI, 10)).grid(row=row, column=0, sticky="w", pady=2)
         variable = tk.StringVar(value=current)
         box = ttk.Combobox(parent, textvariable=variable, values=values, state="readonly", width=24)
         box.grid(row=row, column=1, sticky="e", pady=2)
@@ -552,7 +557,7 @@ class Launcher(tk.Tk):
     def check(self, parent, row, text, value):
         variable = tk.BooleanVar(value=value)
         tk.Checkbutton(parent, text=text, variable=variable, command=self.save, bg=BG, fg=TEXT, selectcolor=PANEL,
-                       activebackground=BG, activeforeground=TEXT, font=("Segoe UI", 10), bd=0,
+                       activebackground=BG, activeforeground=TEXT, font=(FONT_UI, 10), bd=0,
                        highlightthickness=0, anchor="w").grid(row=row, column=0, columnspan=2, sticky="w")
         return variable
 
@@ -562,7 +567,7 @@ class Launcher(tk.Tk):
         text = texts.get(key) or INFO_TEXT["en"].get(key)
         if not text:
             return
-        icon = tk.Label(parent, text="ⓘ", bg=BG, fg=MUTED, font=("Segoe UI", 10), cursor="question_arrow")
+        icon = tk.Label(parent, text="ⓘ", bg=BG, fg=MUTED, font=(FONT_UI, 10), cursor="question_arrow")
         icon.grid(row=row, column=2, sticky="e", padx=(6, 0))
         tip = {}
 
@@ -570,7 +575,7 @@ class Launcher(tk.Tk):
             window = tk.Toplevel(self)
             window.wm_overrideredirect(True)
             window.attributes("-topmost", True)
-            tk.Label(window, text=text, bg=PANEL, fg=TEXT, font=("Segoe UI", 9), justify="left",
+            tk.Label(window, text=text, bg=PANEL, fg=TEXT, font=(FONT_UI, 9), justify="left",
                      wraplength=320, padx=10, pady=7, bd=1, relief="solid").pack()
             window.update_idletasks()
             x = icon.winfo_rootx() + icon.winfo_width() + 8
@@ -593,7 +598,7 @@ class Launcher(tk.Tk):
 
     def link(self, canvas, x, text, command):
         item = canvas.create_text(x, self.view[1] - 26, text=text, anchor="e", fill=ACCENT, tags="links",
-                                  font=("Segoe UI", 9, "underline"))
+                                  font=(FONT_UI, 9, "underline"))
         canvas.tag_bind(item, "<Button-1>", lambda _: command())
         canvas.tag_bind(item, "<Enter>", lambda _: canvas.configure(cursor="hand2"))
         canvas.tag_bind(item, "<Leave>", lambda _: canvas.configure(cursor=""))
@@ -814,7 +819,7 @@ class Launcher(tk.Tk):
         self.debug_window = window = tk.Toplevel(self, bg=BG)
         window.title(self.t("debug"))
         self.place_window(window, 640, 640, 40, 20)
-        tk.Label(window, text=self.t("warn"), bg=BG, fg=ERROR, font=("Segoe UI", 10)).pack(anchor="w", padx=14, pady=(12, 8))
+        tk.Label(window, text=self.t("warn"), bg=BG, fg=ERROR, font=(FONT_UI, 10)).pack(anchor="w", padx=14, pady=(12, 8))
         tabs = ttk.Notebook(window)
         tabs.pack(fill="both", expand=True, padx=14)
         self.live_tab(tabs)
@@ -823,7 +828,7 @@ class Launcher(tk.Tk):
     def scroll_area(self, tabs, title, note):
         outer = tk.Frame(tabs, bg=PANEL)
         tabs.add(outer, text=title)
-        tk.Label(outer, text=note, bg=PANEL, fg=MUTED, font=("Segoe UI", 9), justify="left").pack(anchor="w", padx=10, pady=(8, 4))
+        tk.Label(outer, text=note, bg=PANEL, fg=MUTED, font=(FONT_UI, 9), justify="left").pack(anchor="w", padx=10, pady=(8, 4))
         canvas = tk.Canvas(outer, bg=PANEL, highlightthickness=0)
         bar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
         body = tk.Frame(canvas, bg=PANEL)
@@ -844,16 +849,16 @@ class Launcher(tk.Tk):
         return text
 
     def group(self, body, title):
-        tk.Label(body, text=self.debug_text(title), bg=PANEL, fg=ACCENT, font=("Segoe UI Semibold", 10)).pack(anchor="w", pady=(8, 2))
+        tk.Label(body, text=self.debug_text(title), bg=PANEL, fg=ACCENT, font=(FONT_UI_SEMIBOLD, 10)).pack(anchor="w", pady=(8, 2))
 
     def option(self, body, text, variable, command):
         tk.Checkbutton(body, text=self.debug_text(text), variable=variable, command=command, bg=PANEL, fg=TEXT, selectcolor=BG,
-                       activebackground=PANEL, activeforeground=TEXT, font=("Segoe UI", 10), bd=0,
+                       activebackground=PANEL, activeforeground=TEXT, font=(FONT_UI, 10), bd=0,
                        highlightthickness=0, anchor="w").pack(anchor="w")
 
     def reset_link(self, outer, command):
         button = tk.Button(outer, text=self.t("reset"), command=command, bg=BG, fg=TEXT, bd=0, cursor="hand2",
-                           activebackground=BG, activeforeground=ACCENT, font=("Segoe UI", 9))
+                           activebackground=BG, activeforeground=ACCENT, font=(FONT_UI, 9))
         button.place(relx=1.0, x=-30, y=6, anchor="ne")
 
     def live_tab(self, tabs):
@@ -937,16 +942,16 @@ class Launcher(tk.Tk):
         body = column.body
         tk.Label(body, text=self.debug_text("Mexa no controle ou aperte as teclas e os botões do mouse configurados: "
                                              "o desenho mostra cada comando."),
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=560, justify="left").pack(anchor="w", padx=10, pady=(8, 2))
+                 bg=PANEL, fg=MUTED, font=(FONT_UI, 9), wraplength=560, justify="left").pack(anchor="w", padx=10, pady=(8, 2))
         view = PadView(body)
         view.canvas.pack(padx=10, pady=(6, 0))
-        status = tk.Label(body, bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
+        status = tk.Label(body, bg=PANEL, fg=MUTED, font=(FONT_UI, 9))
         status.pack(pady=(2, 0))
 
         card = tk.Frame(body, bg=BG, highlightthickness=1, highlightbackground="#262626")
         card.pack(fill="x", padx=10, pady=(16, 0))
         tk.Label(card, text=self.debug_text("Vibração").upper(), bg=BG, fg=ACCENT,
-                 font=("Segoe UI Semibold", 9)).pack(anchor="w", padx=14, pady=(10, 2))
+                 font=(FONT_UI_SEMIBOLD, 9)).pack(anchor="w", padx=14, pady=(10, 2))
         row = tk.Frame(card, bg=BG)
         row.pack(anchor="w", fill="x", padx=12, pady=(0, 12))
         vibration = tk.BooleanVar(value=read_ini().get("vibration", "1") != "0")
@@ -963,14 +968,14 @@ class Launcher(tk.Tk):
             tester.config(state="normal" if vibration.get() else "disabled")
 
         tk.Checkbutton(row, text=self.debug_text("Vibração do controle"), variable=vibration, command=save, bg=BG,
-                       fg=TEXT, selectcolor=PANEL, activebackground=BG, activeforeground=TEXT, font=("Segoe UI", 10),
+                       fg=TEXT, selectcolor=PANEL, activebackground=BG, activeforeground=TEXT, font=(FONT_UI, 10),
                        bd=0, highlightthickness=0, takefocus=0).pack(side="left")
         tester = tk.Button(row, text=self.debug_text("Testar vibração"), command=test, bg=PANEL, fg=TEXT, bd=0,
-                           cursor="hand2", activebackground="#222", activeforeground=ACCENT, font=("Segoe UI", 9),
+                           cursor="hand2", activebackground="#222", activeforeground=ACCENT, font=(FONT_UI, 9),
                            padx=12, pady=3, takefocus=0, disabledforeground="#555")
         tester.pack(side="left", padx=(14, 0))
         tk.Label(row, text=self.debug_text("Vale na próxima vez que o jogo abrir."), bg=BG, fg=MUTED,
-                 font=("Segoe UI", 9)).pack(side="left", padx=(14, 0))
+                 font=(FONT_UI, 9)).pack(side="left", padx=(14, 0))
         tester.config(state="normal" if vibration.get() else "disabled")
 
         # Aim assist and the flashlight side by side: the tab fits in the window.
@@ -980,14 +985,14 @@ class Launcher(tk.Tk):
         aim_card = tk.Frame(pair, bg=BG, highlightthickness=1, highlightbackground="#262626")
         aim_card.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
         tk.Label(aim_card, text=self.debug_text("Mira").upper(), bg=BG, fg=ACCENT,
-                 font=("Segoe UI Semibold", 9)).pack(anchor="w", padx=14, pady=(10, 2))
+                 font=(FONT_UI_SEMIBOLD, 9)).pack(anchor="w", padx=14, pady=(10, 2))
         tk.Checkbutton(aim_card, text=self.debug_text("Assistência de mira"), variable=self.aim_assist,
                        command=self.save_aim_assist, bg=BG, fg=TEXT, selectcolor=PANEL, activebackground=BG,
-                       activeforeground=TEXT, font=("Segoe UI", 10), bd=0, highlightthickness=0,
+                       activeforeground=TEXT, font=(FONT_UI, 10), bd=0, highlightthickness=0,
                        takefocus=0).pack(anchor="w", padx=12)
         tk.Label(aim_card, text=self.debug_text("Desligada: o jogo não ajuda a mira a seguir os inimigos. "
                                                 "Vale na próxima vez que o jogo abrir."),
-                 bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=330, justify="left").pack(anchor="w", padx=14,
+                 bg=BG, fg=MUTED, font=(FONT_UI, 9), wraplength=330, justify="left").pack(anchor="w", padx=14,
                                                                                               pady=(0, 10))
 
         # Flashlight (flashlight_fix in tlou.ini; tools/probe_tlou.py applies the "Flashlight Does Not
@@ -1000,21 +1005,21 @@ class Launcher(tk.Tk):
         light_card = tk.Frame(pair, bg=BG, highlightthickness=1, highlightbackground="#262626")
         light_card.grid(row=0, column=1, sticky="nsew", padx=(5, 0))
         tk.Label(light_card, text=self.debug_text("Lanterna").upper(), bg=BG, fg=ACCENT,
-                 font=("Segoe UI Semibold", 9)).pack(anchor="w", padx=14, pady=(10, 2))
+                 font=(FONT_UI_SEMIBOLD, 9)).pack(anchor="w", padx=14, pady=(10, 2))
         tk.Checkbutton(light_card, text=self.debug_text("Lanterna nunca falha"), variable=flashlight,
                        command=save_flashlight, bg=BG, fg=TEXT, selectcolor=PANEL, activebackground=BG,
-                       activeforeground=TEXT, font=("Segoe UI", 10), bd=0, highlightthickness=0,
+                       activeforeground=TEXT, font=(FONT_UI, 10), bd=0, highlightthickness=0,
                        takefocus=0).pack(anchor="w", padx=12)
         tk.Label(light_card, text=self.debug_text("Ligada: a lanterna não pisca nem apaga, sem precisar agitar o "
                                                   "controle. Vale na próxima vez que o jogo abrir."),
-                 bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=330, justify="left").pack(anchor="w", padx=14,
+                 bg=BG, fg=MUTED, font=(FONT_UI, 9), wraplength=330, justify="left").pack(anchor="w", padx=14,
                                                                                               pady=(0, 10))
 
         # DirectInput controllers (dinput in tlou.ini; the buttons and sticks in open_dinput).
         dinput_card = tk.Frame(body, bg=BG, highlightthickness=1, highlightbackground="#262626")
         dinput_card.pack(fill="x", padx=10, pady=(10, 0))
         tk.Label(dinput_card, text=self.debug_text("Controle DirectInput").upper(), bg=BG, fg=ACCENT,
-                 font=("Segoe UI Semibold", 9)).pack(anchor="w", padx=14, pady=(10, 2))
+                 font=(FONT_UI_SEMIBOLD, 9)).pack(anchor="w", padx=14, pady=(10, 2))
         dinput_row = tk.Frame(dinput_card, bg=BG)
         dinput_row.pack(anchor="w", fill="x", padx=12)
         mode = read_ini().get("dinput", "1").strip().lower()
@@ -1030,14 +1035,14 @@ class Launcher(tk.Tk):
                             ("0", "Desligado")):
             tk.Radiobutton(dinput_row, text=self.debug_text(text), variable=dinput, value=value, command=save_dinput,
                            bg=BG, fg=TEXT, selectcolor=PANEL, activebackground=BG, activeforeground=TEXT,
-                           font=("Segoe UI", 10), bd=0, highlightthickness=0, takefocus=0).pack(side="left", padx=(0, 12))
+                           font=(FONT_UI, 10), bd=0, highlightthickness=0, takefocus=0).pack(side="left", padx=(0, 12))
         tk.Button(dinput_row, text=self.debug_text("Remapear…"), command=lambda: self.open_dinput(window), bg=PANEL,
-                  fg=TEXT, bd=0, cursor="hand2", activebackground="#222", activeforeground=ACCENT, font=("Segoe UI", 9),
+                  fg=TEXT, bd=0, cursor="hand2", activebackground="#222", activeforeground=ACCENT, font=(FONT_UI, 9),
                   padx=12, pady=3, takefocus=0).pack(side="right")
         tk.Label(dinput_card, text=self.debug_text("Para controles que o jogo não reconhece. \"Todos os controles\" usa "
                                                    "este mapeamento também nos reconhecidos (sem vibração). Vale na "
                                                    "próxima vez que o jogo abrir."),
-                 bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=560, justify="left").pack(anchor="w", padx=14,
+                 bg=BG, fg=MUTED, font=(FONT_UI, 9), wraplength=560, justify="left").pack(anchor="w", padx=14,
                                                                                               pady=(2, 10))
 
         # Button icons (prompts in tlou.ini, gow3_settings.cpp; the in-game menu has the same choice):
@@ -1045,7 +1050,7 @@ class Launcher(tk.Tk):
         icons_card = tk.Frame(body, bg=BG, highlightthickness=1, highlightbackground="#262626")
         icons_card.pack(fill="x", padx=10, pady=(10, 0))
         tk.Label(icons_card, text=self.debug_text("Ícones dos botões").upper(), bg=BG, fg=ACCENT,
-                 font=("Segoe UI Semibold", 9)).pack(anchor="w", padx=14, pady=(10, 2))
+                 font=(FONT_UI_SEMIBOLD, 9)).pack(anchor="w", padx=14, pady=(10, 2))
         icons_row = tk.Frame(icons_card, bg=BG)
         icons_row.pack(anchor="w", padx=12)
         known_icons = ("auto", "keyboard", "playstation", "xbox", "controller")
@@ -1057,12 +1062,12 @@ class Launcher(tk.Tk):
                             ("xbox", "Xbox"), ("controller", "Do controle conectado")):
             tk.Radiobutton(icons_row, text=self.debug_text(text), variable=icons, value=value,
                            command=lambda: write_ini({"prompts": icons.get()}), bg=BG, fg=TEXT, selectcolor=PANEL,
-                           activebackground=BG, activeforeground=TEXT, font=("Segoe UI", 10), bd=0,
+                           activebackground=BG, activeforeground=TEXT, font=(FONT_UI, 10), bd=0,
                            highlightthickness=0, takefocus=0).pack(side="left", padx=(0, 12))
         tk.Label(icons_card, text=self.debug_text(
                      'Automático troca entre teclado e controle conforme o que você usa. "Do controle conectado" segue o '
                      'tipo do controle (letras da Nintendo, por exemplo). Vale na próxima vez que o jogo abrir.'),
-                 bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=560, justify="left").pack(anchor="w", padx=14,
+                 bg=BG, fg=MUTED, font=(FONT_UI, 9), wraplength=560, justify="left").pack(anchor="w", padx=14,
                                                                                               pady=(2, 10))
 
         def shown():
@@ -1223,11 +1228,11 @@ class Launcher(tk.Tk):
         tk.Label(window, text=self.debug_text("Clique numa caixa e aperte o botão do controle, ou mova o stick. "
                                               "Esc cancela, Delete limpa. O direcional do controle é sempre o "
                                               "direcional."),
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=500, justify="left").pack(anchor="w", padx=14,
+                 bg=PANEL, fg=MUTED, font=(FONT_UI, 9), wraplength=500, justify="left").pack(anchor="w", padx=14,
                                                                                                 pady=(10, 4))
-        status = tk.Label(window, bg=PANEL, fg=TEXT, font=("Segoe UI", 9), wraplength=500, justify="left")
+        status = tk.Label(window, bg=PANEL, fg=TEXT, font=(FONT_UI, 9), wraplength=500, justify="left")
         status.pack(anchor="w", padx=14)
-        live = tk.Label(window, bg=PANEL, fg=MUTED, font=("Consolas", 9), justify="left")
+        live = tk.Label(window, bg=PANEL, fg=MUTED, font=(FONT_MONO, 9), justify="left")
         live.pack(anchor="w", padx=14, pady=(2, 6))
         column = ScrollView(window, PANEL)
         column.pack(fill="both", expand=True, padx=14)
@@ -1276,10 +1281,10 @@ class Launcher(tk.Tk):
             line = tk.Frame(parent_frame, bg=PANEL)
             line.pack(fill="x", pady=1)
             names[key] = tk.Label(line, text=self.debug_text(text), width=30, anchor="w", bg=PANEL, fg=TEXT,
-                                  font=("Segoe UI", 10))
+                                  font=(FONT_UI, 10))
             names[key].pack(side="left")
             boxes[key] = tk.Button(line, width=18, command=lambda: start(key), bg=BG, fg=TEXT, bd=0, cursor="hand2",
-                                   activebackground="#222", activeforeground=ACCENT, font=("Segoe UI", 9), takefocus=0)
+                                   activebackground="#222", activeforeground=ACCENT, font=(FONT_UI, 9), takefocus=0)
             boxes[key].pack(side="left")
 
         self.group(body, "Botões")
@@ -1490,9 +1495,9 @@ class Launcher(tk.Tk):
                 row = tk.Frame(body, bg=PANEL)
                 row.pack(anchor="w", pady=1)
                 tk.Label(row, text=self.debug_text(text), width=32, anchor="w", bg=PANEL, fg=TEXT,
-                         font=("Segoe UI", 10)).pack(side="left")
+                         font=(FONT_UI, 10)).pack(side="left")
                 for slot in range(CONTROL_SLOTS):
-                    box = tk.Label(row, width=26, bg=BG, fg=TEXT, font=("Segoe UI", 9), cursor="hand2", pady=2,
+                    box = tk.Label(row, width=26, bg=BG, fg=TEXT, font=(FONT_UI, 9), cursor="hand2", pady=2,
                                    highlightthickness=1, highlightbackground="#2c2c2c")
                     box.pack(side="left", padx=(6, 0))
                     box.bind("<ButtonPress>", lambda e, a=action, s=slot: press_box(e, a, s))
@@ -1540,15 +1545,15 @@ class Launcher(tk.Tk):
         for value, text in ((0, "Segurar a tecla"), (1, "Alternar ao apertar")):
             tk.Radiobutton(body, text=self.debug_text(text), variable=toggle, value=value, command=save, bg=PANEL,
                            fg=TEXT, selectcolor=BG, activebackground=PANEL, activeforeground=TEXT,
-                           font=("Segoe UI", 10), bd=0, highlightthickness=0, anchor="w").pack(anchor="w")
+                           font=(FONT_UI, 10), bd=0, highlightthickness=0, anchor="w").pack(anchor="w")
         self.group(body, "Velocidade ao andar (quanto o analógico esquerdo vai)")
         row = tk.Frame(body, bg=PANEL)
         row.pack(anchor="w")
         tk.Scale(row, from_=10, to=100, resolution=5, orient="horizontal", length=420, variable=speed,
                  showvalue=False, command=save_later, bg=PANEL, fg=TEXT, troughcolor=BG, activebackground=ACCENT,
                  highlightthickness=0, bd=0).pack(side="left")
-        tk.Label(row, textvariable=speed, width=5, anchor="e", bg=PANEL, fg=TEXT, font=("Segoe UI", 10)).pack(side="left")
-        tk.Label(row, text="%", bg=PANEL, fg=MUTED, font=("Segoe UI", 10)).pack(side="left")
+        tk.Label(row, textvariable=speed, width=5, anchor="e", bg=PANEL, fg=TEXT, font=(FONT_UI, 10)).pack(side="left")
+        tk.Label(row, text="%", bg=PANEL, fg=MUTED, font=(FONT_UI, 10)).pack(side="left")
         return toggle, speed, save
 
     def mouse_tab(self, tabs):
@@ -1592,11 +1597,11 @@ class Launcher(tk.Tk):
             tk.Scale(row, from_=bottom, to=top, resolution=5, orient="horizontal", length=420, variable=variable,
                      showvalue=False, command=save_later, bg=PANEL, fg=TEXT, troughcolor=BG, activebackground=ACCENT,
                      highlightthickness=0, bd=0).pack(side="left")
-            tk.Label(row, textvariable=variable, width=5, anchor="e", bg=PANEL, fg=TEXT, font=("Segoe UI", 10)).pack(side="left")
-            tk.Label(row, text="%", bg=PANEL, fg=MUTED, font=("Segoe UI", 10)).pack(side="left")
+            tk.Label(row, textvariable=variable, width=5, anchor="e", bg=PANEL, fg=TEXT, font=(FONT_UI, 10)).pack(side="left")
+            tk.Label(row, text="%", bg=PANEL, fg=MUTED, font=(FONT_UI, 10)).pack(side="left")
         self.option(body, "Sensibilidade própria com luneta", scope_on, save)
         tk.Label(body, text=self.debug_text("Desligada: a luneta usa a mesma sensibilidade de quando se mira."),
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=520, justify="left").pack(anchor="w", padx=(22, 0))
+                 bg=PANEL, fg=MUTED, font=(FONT_UI, 9), wraplength=520, justify="left").pack(anchor="w", padx=(22, 0))
         tk.Frame(body, bg=PANEL, height=8).pack()
         self.option(body, "Inverter eixo vertical", invert, save)
         self.option(body, "Inverter eixo horizontal", invert_x, save)
@@ -1605,12 +1610,12 @@ class Launcher(tk.Tk):
         self.option(body, "Direção antiga de pallets e lixeiras", push_classic, save)
         tk.Label(body, text=self.debug_text("Ligada: ao empurrar, o mouse vira o objeto e a câmera o segue (como antes). "
                                             "Desligada: a câmera fica livre e o objeto vira para onde ela olha, como no Part I."),
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=520, justify="left").pack(anchor="w", padx=(22, 0))
+                 bg=PANEL, fg=MUTED, font=(FONT_UI, 9), wraplength=520, justify="left").pack(anchor="w", padx=(22, 0))
         tk.Frame(body, bg=PANEL, height=8).pack()
         self.option(body, "Assistência de mira", self.aim_assist, self.save_aim_assist)
         tk.Label(body, text=self.debug_text("Desligada: o jogo não ajuda a mira a seguir os inimigos. "
                                             "Vale na próxima vez que o jogo abrir."),
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=520, justify="left").pack(anchor="w", padx=(22, 0))
+                 bg=PANEL, fg=MUTED, font=(FONT_UI, 9), wraplength=520, justify="left").pack(anchor="w", padx=(22, 0))
 
         def reset():
             enabled.set(True)
@@ -1643,7 +1648,7 @@ class Launcher(tk.Tk):
         body = column.body
         # The game may have changed them (PC SETTINGS) since the launcher started.
         self.post_off = post_effects_off(read_ini(), self.switches())
-        tk.Label(body, text=self.t("post_note"), bg=BG, fg=MUTED, font=("Segoe UI", 9), justify="left",
+        tk.Label(body, text=self.t("post_note"), bg=BG, fg=MUTED, font=(FONT_UI, 9), justify="left",
                  wraplength=420).grid(row=0, column=0, sticky="w", padx=16, pady=(14, 6))
         window.switches = {}
         for row, name in enumerate(POST_EFFECTS, start=1):
@@ -1657,7 +1662,7 @@ class Launcher(tk.Tk):
                 self.save_post_effects()
 
             tk.Checkbutton(body, text=self.t("post_" + name), variable=variable, command=changed, bg=BG, fg=TEXT,
-                           selectcolor=PANEL, activebackground=BG, activeforeground=TEXT, font=("Segoe UI", 10), bd=0,
+                           selectcolor=PANEL, activebackground=BG, activeforeground=TEXT, font=(FONT_UI, 10), bd=0,
                            highlightthickness=0, anchor="w").grid(row=row, column=0, sticky="w", padx=16)
             window.switches[name] = variable    # (tests)
         tk.Frame(body, bg=BG, height=12).grid(row=len(POST_EFFECTS) + 1, column=0)
@@ -1674,18 +1679,18 @@ class Launcher(tk.Tk):
         window.resizable(False, False)
         column = ScrollView(window, BG)
         body = column.body
-        tk.Label(body, text=self.t("light_note"), bg=BG, fg=MUTED, font=("Segoe UI", 9), justify="left",
+        tk.Label(body, text=self.t("light_note"), bg=BG, fg=MUTED, font=(FONT_UI, 9), justify="left",
                  wraplength=460).grid(row=0, column=0, sticky="w", padx=16, pady=(14, 6))
         infos = INFO_TEXT.get(self.language, INFO_TEXT["en"])
         variables = {"pro_shadows": self.pro_shadows, "volumetric_rays": self.volumetric_rays,
                      "extra_shadows": self.extra_shadows}
         for index, name in enumerate(LIGHT_OPTIONS):
             tk.Checkbutton(body, text=self.t(name), variable=variables[name], command=self.save, bg=BG, fg=TEXT,
-                           selectcolor=PANEL, activebackground=BG, activeforeground=TEXT, font=("Segoe UI", 10), bd=0,
+                           selectcolor=PANEL, activebackground=BG, activeforeground=TEXT, font=(FONT_UI, 10), bd=0,
                            highlightthickness=0, anchor="w").grid(row=1 + 2 * index, column=0, sticky="w", padx=16,
                                                                   pady=(6, 0))
             tk.Label(body, text=infos.get(name) or INFO_TEXT["en"].get(name, ""), bg=BG, fg=MUTED,
-                     font=("Segoe UI", 9), justify="left", wraplength=460).grid(row=2 + 2 * index, column=0,
+                     font=(FONT_UI, 9), justify="left", wraplength=460).grid(row=2 + 2 * index, column=0,
                                                                                 sticky="w", padx=(40, 16))
         window.switches = variables    # (tests)
         tk.Frame(body, bg=BG, height=12).grid(row=2 + 2 * len(LIGHT_OPTIONS), column=0)
@@ -1703,7 +1708,7 @@ class Launcher(tk.Tk):
         body.columnconfigure(0, weight=1)
         for row, (key, (text, default)) in enumerate(FOLDERS.items()):
             self.folder_row(window, body, row, key, text, default)
-        tk.Label(body, text=self.t("folders_note"), bg=BG, fg=MUTED, font=("Segoe UI", 9), justify="left",
+        tk.Label(body, text=self.t("folders_note"), bg=BG, fg=MUTED, font=(FONT_UI, 9), justify="left",
                  wraplength=640).grid(row=len(FOLDERS), column=0, columnspan=3, sticky="w", padx=16, pady=(4, 14))
         self.fit_window(window, column)
 
@@ -1711,11 +1716,11 @@ class Launcher(tk.Tk):
         area = tk.Frame(body, bg=BG)
         area.grid(row=row, column=0, sticky="ew", padx=16, pady=(12, 4))
         area.columnconfigure(0, weight=1)
-        tk.Label(area, text=text and self.t(text), bg=BG, fg=ACCENT, font=("Segoe UI Semibold", 9)).grid(row=0, column=0, sticky="w")
+        tk.Label(area, text=text and self.t(text), bg=BG, fg=ACCENT, font=(FONT_UI_SEMIBOLD, 9)).grid(row=0, column=0, sticky="w")
         shown = tk.StringVar(value=self.folders.get(key) or str(default))
         tk.Entry(area, textvariable=shown, state="readonly", readonlybackground=PANEL, fg=TEXT, bd=0, width=70,
-                 font=("Segoe UI", 10)).grid(row=1, column=0, sticky="ew", ipady=4)
-        error = tk.Label(area, bg=BG, fg=ERROR, font=("Segoe UI", 9), justify="left", wraplength=560)
+                 font=(FONT_UI, 10)).grid(row=1, column=0, sticky="ew", ipady=4)
+        error = tk.Label(area, bg=BG, fg=ERROR, font=(FONT_UI, 9), justify="left", wraplength=560)
         error.grid(row=2, column=0, sticky="w")
 
         def change(value):
@@ -1737,7 +1742,7 @@ class Launcher(tk.Tk):
                 window.game_status()
 
         if key == "game":
-            status = tk.Label(area, font=("Segoe UI Semibold", 9), bg=BG, justify="left", wraplength=560)
+            status = tk.Label(area, font=(FONT_UI_SEMIBOLD, 9), bg=BG, justify="left", wraplength=560)
             status.grid(row=3, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
             def game_status():
@@ -1772,7 +1777,7 @@ class Launcher(tk.Tk):
             buttons.append((self.t("clear_cache"), clear))
         for column, (label, command) in enumerate(buttons):
             tk.Button(area, text=label, command=command, bg=PANEL, fg=TEXT, bd=0, cursor="hand2", activebackground="#222",
-                      activeforeground=ACCENT, font=("Segoe UI", 9), padx=10).grid(row=1, column=column + 1, padx=(6, 0), ipady=2)
+                      activeforeground=ACCENT, font=(FONT_UI, 9), padx=10).grid(row=1, column=column + 1, padx=(6, 0), ipady=2)
         area.change = change    # (tests)
 
     def open_log(self):
