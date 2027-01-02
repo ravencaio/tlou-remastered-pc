@@ -216,14 +216,20 @@ the update recompiles the materials' shaders once.
   **Video memory: 2-3 GB (saving mode)** automatically (`GOW3_LOW_VRAM`): smaller reserves, old
   textures dropped sooner and, when the card is full, data in system memory instead of a crash.
   Pair it with 1280x720 or 1600x900 (or an upscaler) and without PS4 Pro shadows.
-- About 6 GB of free RAM for the game.
+- About 6 GB of free RAM for the game, and about 8 GB of free Windows memory (RAM plus page file).
+  A PC with 8 GB of RAM needs the page file on "Automatically manage paging file size for all
+  drives" (the default). With a small fixed page file the game closes as it starts, and the
+  launcher then says so and opens the setting.
 
 ## 🎮 Playing
 
 ### From a release
 
 Extract the zip, open `TLOU Launcher.exe`, choose the game folder under Folders
-and press Play. Nothing else needs installing. After that, a shortcut with the game's icon appears
+and press Play. Nothing else needs installing. If your copy is in PKG files, use **Unpack PKG
+files** in Folders on Windows: choose the folder with the PKGs of the game, its update and its DLCs,
+and the launcher unpacks them, checks them and selects the game folder. When the game or the
+launcher stops with an error, a message says what happened and what to do. After that, a shortcut with the game's icon appears
 beside the launcher. `TLOU Game.exe` starts the game directly with the last settings selected in
 the launcher.
 
@@ -233,8 +239,11 @@ Needs Python 3.10 or newer.
 
 1. Put the game folder `CUSA00552` next to this repository's folder, and the update next to it as
    `CUSA00552-patch` (or choose another update folder in the launcher's Folders window, or with
-   `TLOU_UPDATE=<folder>`; that folder is optional when the update is merged into the game folder). An update you
-   only have as a PKG unpacks there with `python tools/install_update.py <update.pkg> <game folder>`.
+   `TLOU_UPDATE=<folder>`; that folder is optional when the update is merged into the game folder). A
+   game or an update you only have as PKGs unpacks with **Unpack PKG files** in the launcher's Folders
+   (Windows), or from a terminal with
+   `python tools/extract_tlou_pkgs.py <folder with PKGs> <output folder> [--english-only]` and
+   `python tools/install_update.py <update.pkg> <game folder>`.
 2. Build the runtime (below), then start the game with `launcher/TLOU Launcher.exe`,
    `Start-TLOU.cmd`, or `python tools/probe_tlou.py --boot --seconds 0 [--game <game folder>]`.
 3. Saves and settings stay in `analysis/tlou-user`; the log is `analysis/tlou/boot.log`. Each
@@ -440,6 +449,7 @@ checkout: `python3 -m pip install --no-cache-dir --target gow3_pc/out/pydeps ice
 | `tools/tlou_replay.py`, `tools/tlou_compare_shots.py` | A recorded route replayed on a copy of the player's saves, reporting a lost device, with frames saved at the same moments (and two runs' frames compared). |
 | `tools/tlou_find_shader.py` | The game file a shader comes from, by the hash the logs name it by (or shaders by file name). |
 | `tools/decode_dump.py`, other `tools/` | Image dump decoding and other diagnostics. |
+| `tools/extract_tlou_pkgs.py` | Unpacks and checks the player's PKGs of the game, its update and its DLCs (`--dry-run` lists them, `--verify-only` checks folders already unpacked). |
 | `tools/install_update.py` | Unpacks an update PKG next to the game folder (PkgTool, `tools/pkgtool`). |
 
 ## 🙏 Credits and license

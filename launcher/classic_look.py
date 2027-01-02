@@ -253,6 +253,7 @@ class Launcher(tk.Tk):
         self.language = read_ui_language()
         self.folders = read_folders()
         self.title("The Last of Us Remastered")
+        self.protocol("WM_DELETE_WINDOW", self.close_launcher)
         self.configure(bg=BG)
         # On a screen the window does not fit in, it opens as large as fits and the options scroll.
         x, y, width, height = work_area(self)
@@ -667,7 +668,7 @@ class Launcher(tk.Tk):
         def check():
             running = self.process is not None and self.process.poll() is None or game_running()
             try:
-                self.after(0, lambda: self.show_state(running))
+                self.after(0, lambda: self.state_checked(running))
             except (tk.TclError, RuntimeError):
                 pass   # the window closed meanwhile
         threading.Thread(target=check, daemon=True).start()
@@ -730,12 +731,15 @@ class Launcher(tk.Tk):
             try:
                 result.append(updater.latest_release(current))
             except Exception:   # offline, rate limit, a bad answer: try again next start
-                result.append(None)
+                result.append(False)
 
         def done():
             if not result:
                 self.after(250, done)
                 return
+            if result[0] is False and not self.update_busy:
+                self.update_note = ("no_updates",)
+                self.show_state(self.process is not None and self.process.poll() is None)
             if result[0] and not self.update_busy:
                 self.update_release = result[0]
                 self.update_note = ("update_available", updater.version_text(result[0]["version"]))
@@ -1707,6 +1711,14 @@ class Launcher(tk.Tk):
                  wraplength=640).grid(row=len(FOLDERS), column=0, columnspan=3, sticky="w", padx=16, pady=(4, 14))
         self.fit_window(window, column)
 
+    def change_game(self, folder):
+        """The game folder the unpacking made."""
+        self.folders["game"] = folder
+        self.save()
+        self.art = load_art(*self.view, game_folder(self.folders))
+        self.set_icon()
+        self.build()
+
     def folder_row(self, window, body, row, key, text, default):
         area = tk.Frame(body, bg=BG)
         area.grid(row=row, column=0, sticky="ew", padx=16, pady=(12, 4))
@@ -1768,23 +1780,18 @@ class Launcher(tk.Tk):
             error.config(text=self.t("clear_done" if ok else "clear_failed"), fg=MUTED if ok else ERROR)
 
         buttons = [(self.t("browse"), browse), (self.t("default_folder"), lambda: change(""))]
+        if key == "game" and sys.platform == "win32":   # PkgTool is a Windows program
+
+            def unpack():
+                window.destroy()   # its game folder is the one chosen before
+                self.unpack_pkgs(self.change_game)
+            buttons.insert(0, (self.t("unpack") + "…", unpack))
         if key == "cache":
             buttons.append((self.t("clear_cache"), clear))
         for column, (label, command) in enumerate(buttons):
             tk.Button(area, text=label, command=command, bg=PANEL, fg=TEXT, bd=0, cursor="hand2", activebackground="#222",
                       activeforeground=ACCENT, font=("Segoe UI", 9), padx=10).grid(row=1, column=column + 1, padx=(6, 0), ipady=2)
         area.change = change    # (tests)
-
-    def open_log(self):
-        if LOG.is_file():
-            if sys.platform == "win32":
-                os.startfile(LOG)
-            else:
-                try:
-                    subprocess.Popen(["xdg-open", str(LOG)], stdout=subprocess.DEVNULL,
-                                     stderr=subprocess.DEVNULL)
-                except OSError:
-                    pass   # no xdg-open (a bare console): the log stays at analysis/tlou/boot.log
 
 
 OWN = frozenset(globals())
@@ -1795,4 +1802,10 @@ def launcher(shared):
     imported, so they cannot be imported from here)."""
     globals().update({name: value for name, value in shared.items() if name not in OWN and name != "OWN"
                       and name != "launcher" and not name.startswith("__")})
+    # The messages and the unpacking window are the new look's (GameReports), in its dark theme.
+    for name, value in vars(shared["GameReports"]).items():
+        if not name.startswith("__"):
+            setattr(Launcher, name, value)
+    Launcher.current_theme, Launcher.reduced_motion = shared["THEMES"]["dark"], False
+    Launcher._active_tooltip, Launcher.set_active_tooltip = None, shared["Launcher"].set_active_tooltip
     return Launcher

@@ -14,6 +14,8 @@ from unittest import mock
 
 from paths import ROOT
 
+sys.path.insert(0, str(ROOT.parent / "tools"))
+
 REPO = ROOT.parent
 LAUNCHER_PATH = REPO / "launcher/tlou_launcher.pyw"
 
@@ -40,6 +42,7 @@ class LauncherUITests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.mod = _load_launcher()
+        cls.windows = []   # as main() does: the threads that look for the game must not free Tk's windows
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="tlou-ui-test-"))
@@ -259,6 +262,72 @@ class LauncherUITests(unittest.TestCase):
         self.assertEqual([app.bind(event) for event in ("<KeyPress>", "<ButtonPress>", "<MouseWheel>")], [""] * 3)
         self.assertNotIn("controls", app.views)
         self.assertIs(app.views["game"], game)   # kept, not built again
+
+    def _looks(self):
+        """Each look's window, without a game running."""
+        import classic_look
+        mod = self.mod
+        for look in (mod.Launcher, classic_look.launcher(vars(mod))):
+            with self.subTest(look=look.__module__), mock.patch.object(mod, "game_running", lambda: False):
+                app = look(0)
+                self.windows.append(app)
+                errors = []
+                app.report_callback_exception = lambda *error: errors.append(error)
+                try:
+                    yield app
+                    self.assertEqual(errors, [])
+                finally:
+                    self._close(app)
+
+    def test_a_game_that_failed_is_explained_and_a_normal_end_is_not(self):
+        self._need_display()
+        mod = self.mod
+        for app in self._looks():
+            mod.RUN_LOG.parent.mkdir(parents=True, exist_ok=True)
+            mod.RUN_LOG.write_text('{"exit_code": 3}', encoding="utf-8")
+            mod.LOG.write_text("cannot commit 2588 MiB", encoding="utf-8")
+            with mock.patch.object(mod, "show_custom_dialog") as dialog:
+                app.process = mock.Mock(**{"poll.return_value": 3})
+                app.withdraw()        # closed while the game ran: it comes back to say so
+                app.closing = True
+                app.state_checked(False)
+                app.state_checked(False)
+                dialog.assert_called_once()
+                self.assertEqual(dialog.call_args.args[1], mod.failures.TEXT[app.language]["memory"][0])
+                self.assertEqual(app.state(), "normal")
+                app.process = mock.Mock(**{"poll.return_value": 0})
+                app.state_checked(False)
+                dialog.assert_called_once()
+                mod.LOG.write_text("Fault: read of 0x10", encoding="utf-8")
+                app.process = mock.Mock(**{"poll.return_value": 3})
+                app.state_checked(False)     # no game folder to judge: not blamed on the update
+                self.assertEqual(dialog.call_args.args[1], mod.failures.TEXT[app.language]["crash"][0])
+
+    def test_unpacking_reports_its_end_and_its_failure(self):
+        self._need_display()
+        import install_update
+        mod = self.mod
+        found = {"gd": [mock.Mock(title_id="CUSA00557", path=LAUNCHER_PATH)], "gp": [], "ac": []}
+        for app in self._looks():
+            for outcome in ([self.tmp / "CUSA00557/uroot"], install_update.UpdateError("disk is full")):
+                extract = mock.Mock(**{"inspect_folder.return_value": found, "unpack.side_effect": [outcome]})
+                chosen = []
+                with mock.patch.object(mod, "tool", {"extract_tlou_pkgs": extract,
+                                                     "install_update": install_update}.get):
+                    app.unpack_pkgs(chosen.append)
+                sheet = app.unpack_window
+                for step in (lambda: sheet.look(self.tmp), sheet.start):
+                    step()
+                    while sheet.worker:
+                        app.update()
+                if isinstance(outcome, list):
+                    self.assertEqual(chosen, [str(outcome[0])])
+                    self.assertEqual(sheet.status.cget("text"), app.t("unpack_done"))
+                else:
+                    self.assertEqual(chosen, [])
+                    self.assertIn("disk is full", sheet.status.cget("text"))
+                sheet.close()
+                self.assertFalse(sheet.winfo_exists())
 
 
 if __name__ == "__main__":

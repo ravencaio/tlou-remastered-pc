@@ -18,12 +18,14 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import tkinter as tk
 from tkinter import filedialog
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import updater  # noqa: E402  (launcher/updater.py: updates from the GitHub releases)
+import failures  # noqa: E402  (launcher/failures.py: why the game stopped, in the player's words)
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import gow3_data  # noqa: E402  (tools/gow3_data.py: the player data's root folder, GOW3_DATA_DIR)
@@ -40,6 +42,7 @@ LOG = DATA / "tlou" / "boot.log"
 RUN_LOG = DATA / "tlou" / "launcher-run.log"
 GAME_RUN_LOG = DATA / "tlou" / "game-run.log"
 GAME = ROOT.parent / "CUSA00552"
+MEMORY_SETTINGS = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "SystemPropertiesPerformance.exe")
 
 FPS = ["30", "40", "45", "50", "55", "60", "75", "90", "100", "120"]
 DISPLAY = {"borderless": "borderless", "fullscreen": "fullscreen", "windowed": "windowed"}   # text key: value
@@ -2336,6 +2339,10 @@ for _code, _value in MERGED_TEXT.items():
     TEXTS[_code]["merged_old_exe"] = _value
 
 
+for _code, _texts in failures.TEXT.items():
+    TEXTS[_code].update({_key: _value for _key, _value in _texts.items() if isinstance(_value, str)})
+
+
 def merged_with_base_executable(game):
     """tools/probe_tlou.py's check; False when it can't be loaded."""
     try:
@@ -2376,7 +2383,7 @@ for _code, _values in GAME_UPDATE_TEXT.items():
 
 
 def tool(name):
-    """A module of tools/ (probe_tlou, install_update)."""
+    """A module of tools/ (probe_tlou, install_update, extract_tlou_pkgs)."""
     sys.path.insert(0, str(ROOT / "tools"))
     try:
         return __import__(name)
@@ -2386,7 +2393,7 @@ def tool(name):
 
 def sfo_values(path):
     """The entries of a param.sfo (strings and integers); tools/install_update.py's reader, kept here
-    because the release package does not ship that tool."""
+    because the Linux package does not ship that tool."""
     data = Path(path).read_bytes()
     magic, _, keys, values, count = struct.unpack_from("<IIIII", data)
     if magic != 0x46535000:
@@ -2448,7 +2455,9 @@ def found_update(game):
     """The update tools/probe_tlou.py finds next to the game folder without a chosen one (the folder
     or its uroot, as a PKG extracts it), or None."""
     game = Path(game)
-    return next(filter(None, (update_root(game.parent / (game.name + s)) for s in ("-patch", "-update"))), None)
+    titles = [game, game.parent] if game.name.lower() == "uroot" else [game]
+    return next(filter(None, (update_root(title.parent / (title.name + s)) for title in titles
+                              for s in ("-patch", "-update"))), None)
 
 
 def game_has_update(folders):
@@ -5126,12 +5135,13 @@ class ModalSheet(tk.Toplevel):
                 pass
 
 
-def show_custom_dialog(parent, title, message, kind="info", confirm_label=None, cancel_label=None):
-    """Themed focus-trapped modal dialog for errors, confirmations, and notices."""
+def show_custom_dialog(parent, title, message, kind="info", confirm_label=None, cancel_label=None, extra=()):
+    """Themed focus-trapped modal dialog for errors, confirmations, and notices. `extra`: (label, icon, command)
+    buttons that leave it open."""
     t = parent.current_theme
     result = {"ok": False}
     dlg = ModalSheet(parent, "", title, lambda: parent.current_theme, lambda: parent.reduced_motion,
-                     tooltip_manager=parent, width=480)
+                     tooltip_manager=parent, width=580 if extra else 480)
     row = tk.Frame(dlg.content, bg=t["bg"])
     row.pack(fill="both", expand=True)
     ico = tk.Canvas(row, width=28, height=28, bg=t["bg"], highlightthickness=0)
@@ -5141,7 +5151,7 @@ def show_custom_dialog(parent, title, message, kind="info", confirm_label=None, 
     draw_icon(ico, icon_name, 14, 14, 22, icon_col)
 
     tk.Label(row, text=message, bg=t["bg"], fg=t["text"], font=ui_font(11), justify="left",
-             wraplength=380).pack(side="left", fill="both", expand=True, anchor="n")
+             wraplength=480 if extra else 380).pack(side="left", fill="both", expand=True, anchor="n")
 
     actions = tk.Frame(dlg.content, bg=t["bg"])
     actions.pack(fill="x", pady=(16, 0))
@@ -5163,11 +5173,301 @@ def show_custom_dialog(parent, title, message, kind="info", confirm_label=None, 
                               command=accept, theme_fn=lambda: parent.current_theme,
                               reduced_fn=lambda: parent.reduced_motion)
         ok_btn.pack(side="right")
+    for idx, (label, icon, command) in enumerate(extra):
+        VectorButton(actions, text=label, icon=icon, variant="secondary", height=38, command=command,
+                     theme_fn=lambda: parent.current_theme,
+                     reduced_fn=lambda: parent.reduced_motion).pack(side="left", padx=(0 if idx == 0 else 8, 0))
     dlg.fit()
-    dlg.bind("<Return>", lambda _: accept())
+    dlg.bind("<Return>", lambda event: accept() if event.widget in (dlg, ok_btn) else None)
     dlg.after_idle(ok_btn.focus_set)
     parent.wait_window(dlg)
     return result["ok"]
+
+
+class UnpackSheet(ModalSheet):
+    """Unpacks the player's PKGs (tools/extract_tlou_pkgs.py) without a command line: choose the folder with
+    them and where the game goes. `done(folder)` gets the game folder."""
+
+    def __init__(self, parent, done):
+        super().__init__(parent, parent.t("folders"), parent.t("unpack"), lambda: parent.current_theme,
+                         lambda: parent.reduced_motion, tooltip_manager=parent, width=640)
+        self.done = done
+        self.tools = tool("extract_tlou_pkgs"), tool("install_update")
+        self.worker = None
+        self.found = None
+        self.target_chosen = False
+        self.source, self.target = tk.StringVar(self), tk.StringVar(self)
+        self.english = tk.BooleanVar(self, False)
+        t = parent.current_theme
+        tk.Label(self.content, text=parent.t("unpack_note"), bg=t["bg"], fg=t["muted"], font=ui_font(10),
+                 justify="left", wraplength=590).pack(anchor="w", pady=(0, 10))
+        self.inputs = [self.folder_row("unpack_from", self.source, self.choose_source),
+                       self.folder_row("unpack_to", self.target, self.choose_target)]
+        SwitchControl(self.content, parent.t("unpack_english"), self.english, theme_fn=self.theme_fn,
+                      reduced_fn=self.reduced_fn, tooltip_manager=parent, bg_key="bg").pack(fill="x", pady=(4, 10))
+        self.bar = tk.Canvas(self.content, height=8, bg=t["surface_alt"], highlightthickness=0)
+        self.bar.pack(fill="x")
+        self.status = tk.Label(self.content, bg=t["bg"], fg=t["muted"], font=ui_font(10), justify="left",
+                               anchor="w", wraplength=590)
+        self.status.pack(fill="x", pady=(8, 12))
+        self.button = VectorButton(self.content, text=parent.t("unpack_start"), variant="primary", height=40,
+                                   min_width=130, command=self.start, theme_fn=self.theme_fn,
+                                   reduced_fn=self.reduced_fn, state="disabled")
+        self.button.pack(anchor="e")
+        self.bind("<Destroy>", lambda event: event.widget is self and self.tools[1].cancel.set())
+        self.fit()
+
+    def folder_row(self, label, variable, command):
+        t, parent = self.theme_fn(), self.parent_win
+        tk.Label(self.content, text=parent.t(label), bg=t["bg"], fg=t["text"], font=ui_font(10, "bold"),
+                 anchor="w").pack(fill="x")
+        row = tk.Frame(self.content, bg=t["bg"])
+        row.pack(fill="x", pady=(4, 10))
+        button = VectorButton(row, text=parent.t("browse"), icon="folders", variant="secondary", height=36,
+                              command=command, theme_fn=self.theme_fn, reduced_fn=self.reduced_fn,
+                              tooltip_title=parent.t(label), tooltip_desc=parent.t("tip_browse"), tooltip_manager=parent)
+        button.pack(side="right", padx=(8, 0))
+        tk.Entry(row, textvariable=variable, state="readonly", readonlybackground=t["surface_alt"], fg=t["text"],
+                 bd=0, highlightthickness=1, highlightbackground=t["border"], highlightcolor=t["accent"],
+                 font=ui_font(10)).pack(side="left", fill="x", expand=True, ipady=7)
+        return button
+
+    def say(self, text, color="muted"):
+        self.status.config(text=text, fg=self.theme_fn()[color])
+
+    def choose_source(self):
+        chosen = filedialog.askdirectory(parent=self, title=self.parent_win.t("unpack_from"))
+        if chosen:
+            self.look(Path(chosen))
+
+    def choose_target(self):
+        chosen = filedialog.askdirectory(parent=self, title=self.parent_win.t("unpack_to"), initialdir=self.target.get())
+        if chosen:
+            self.target.set(str(Path(chosen)))
+            self.target_chosen = True
+
+    def look(self, source):
+        """Lists the PKGs of the folder."""
+        self.source.set(str(source))
+        if not self.target_chosen:
+            self.target.set(str(source))
+        self.found = None
+        self.say(self.parent_win.t("unpack_looking"))
+
+        def listed(found):
+            counts = [len(found[category]) for category in ("gd", "gp", "ac")]
+            if not counts[0] and not counts[1]:
+                self.say(self.parent_win.t("unpack_none"), "danger")
+                return
+            self.found = found
+            self.say(self.parent_win.t("unpack_found").format(*counts), "text")
+
+        self.run(lambda: self.tools[0].inspect_folder(source), listed)
+
+    def start(self):
+        if self.worker:
+            self.close()
+            return
+        extract, install = self.tools
+        found, target, english = self.found, Path(self.target.get()), self.english.get()
+        game = game_folder(self.parent_win.folders)
+        update_only = not found["gd"] and (game / "eboot.bin").is_file()
+
+        def work():
+            if update_only:   # beside the game folder in use
+                install.install(found["gp"][0].path, game, log=lambda _: None)
+                return game
+            return extract.unpack(found, target, english_only=english, log=lambda _: None)[0]
+
+        def unpacked(folder):
+            self.say(self.parent_win.t("unpack_done"), "success")
+            self.show_progress(1)
+            self.done(str(folder))
+
+        home = install.title_folder(game).parent if update_only else target
+        packages = [] if update_only else [
+            (target / f"{item.title_id}{suffix}", item.path.stat().st_size)
+            for category, suffix in (("gd", ""), ("gp", "-patch")) for item in found[category]]
+        if update_only:
+            packages = [(home / f"{install.title_folder(game).name}-patch", found["gp"][0].path.stat().st_size)]
+        self.run(work, unpacked, lambda: self.progress(packages))
+
+    def progress(self, packages):
+        """How much of the PKGs' size is on the disk."""
+        written = 0
+        for folder, size in packages:
+            partial = folder.with_name(folder.name + ".partial")
+            if partial.is_dir():
+                written += min(size, folder_bytes(partial))
+            elif folder.is_dir():
+                written += size
+        part = min(0.99, written / max(1, sum(size for _, size in packages)))
+        self.show_progress(part)
+        self.say(self.parent_win.t("unpack_busy").format(int(part * 100)))
+
+    def show_progress(self, part):
+        self.bar.delete("all")
+        self.bar.create_rectangle(0, 0, self.bar.winfo_width() * part, 8, fill=self.theme_fn()["accent"], width=0)
+
+    def run(self, work, finished, progress=None):
+        """work() on a thread, so the window stays alive; finished(result) or the reason it failed."""
+        cancel, cancelled = self.tools[1].cancel, self.tools[1].Cancelled
+        cancel.clear()
+        outcome = []
+
+        def thread():
+            try:
+                outcome.append((work(), None))
+            except Exception as error:
+                if not isinstance(error, self.tools[1].UpdateError):
+                    failures.log_error(LOG.parent, traceback.format_exc())
+                outcome.append((None, error))
+
+        # Not a daemon: a closed launcher still deletes the unfinished files before it ends.
+        self.worker = threading.Thread(target=thread)
+        self.worker.start()
+        for button in self.inputs:
+            button.config(state="disabled")
+        self.button.config(state="normal" if progress else "disabled",
+                           text=self.parent_win.t("unpack_stop" if progress else "unpack_start"))
+        ticks = [0]
+
+        def tick():
+            if not self.winfo_exists():
+                return
+            if not outcome:
+                if progress and not cancel.is_set() and ticks[0] % 5 == 0:
+                    progress()
+                ticks[0] += 1
+                self.after(200, tick)
+                return
+            self.worker = None
+            result, error = outcome[0]
+            if error is None:
+                finished(result)
+            else:
+                self.show_progress(0)
+                if isinstance(error, cancelled):
+                    self.say(self.parent_win.t("unpack_stopped"))
+                else:
+                    self.say(f"{self.parent_win.t('unpack_failed')}\n\n{self.parent_win.t('details')}: {error}", "danger")
+            for button in self.inputs:
+                button.config(state="normal")
+            self.button.config(text=self.parent_win.t("unpack_start"), state="normal" if self.found else "disabled")
+
+        tick()
+
+    def close(self):
+        if self.worker:
+            stop = show_custom_dialog(self.parent_win, self.parent_win.t("unpack"),
+                                      self.parent_win.t("unpack_confirm_stop"), kind="confirm",
+                                      confirm_label=self.parent_win.t("unpack_stop"))
+            if self.winfo_exists():
+                self.grab_set()
+                if stop and self.worker:
+                    self.tools[1].cancel.set()
+                    self.say(self.parent_win.t("unpack_stopping"))
+            return
+        super().close()
+
+
+def folder_bytes(folder):
+    total = 0
+    for path, _, names in os.walk(folder):
+        for name in names:
+            try:
+                total += os.path.getsize(os.path.join(path, name))
+            except OSError:
+                continue   # being written or just renamed
+    return total
+
+
+class GameReports:
+    """Nothing fails silently: what both looks do when the game or the launcher itself stops. The old look
+    (classic_look.py) takes these methods in its launcher()."""
+    _error_seen = ("", 0.0)
+    closing = False        # closed while the game runs: kept hidden to say so if it fails
+    unpack_window = None
+
+    def show_failure(self, kind, line="", log=None):
+        title, text = failures.message(self.language, kind, line, sys.platform == "win32")
+        extra = []
+        if kind == "memory" and sys.platform == "win32":
+            extra.append((self.t("memory_settings"), None, self.open_memory_settings))
+        if log and Path(log).is_file():
+            extra.append((self.t("log"), "log", lambda: self.open_log(log)))
+        show_custom_dialog(self, title, text, kind="error", extra=extra)
+
+    def report_callback_exception(self, kind, error, trace):
+        """Tk's hook for an error in a button or a timer: without it pythonw drops the message."""
+        text = "".join(traceback.format_exception(kind, error, trace))
+        log = failures.log_error(LOG.parent, text)
+        if sys.stderr is not None:   # started from a terminal
+            print(text, file=sys.stderr, flush=True)
+        seen, when = self._error_seen
+        self._error_seen = (text, time.monotonic())
+        if text == seen and time.monotonic() - when < 5:   # a timer that fails each time: said once
+            return
+        full = isinstance(error, OSError) and (error.errno == 28 or getattr(error, "winerror", None) == 112)
+        self.show_failure("disk_full" if full else "access" if isinstance(error, PermissionError) else "launcher",
+                          f"{kind.__name__}: {error}", log)
+        self._error_seen = (text, time.monotonic())
+
+    def state_checked(self, running):
+        """refresh()'s answer: the button and the status, and the reason when the game it started failed."""
+        self.show_state(running)
+        code = self.process.poll() if self.process is not None else None
+        if code is None:
+            return
+        self.process = None
+        problem = failures.diagnose(code, RUN_LOG, LOG)
+        if problem:
+            self.closing = False
+            self.deiconify()
+            self.lift()
+            kind, line = problem
+            if (kind == "crash" and base_executable(game_folder(self.folders) / "eboot.bin")
+                    and not game_has_update(self.folders)):
+                kind = "old_exe"
+            started = '"exit_code"' in failures.read_log(RUN_LOG)
+            self.show_failure(kind, line, LOG if started else RUN_LOG)
+        elif self.closing:
+            self.destroy()
+
+    def close_launcher(self):
+        if self.unpack_window is not None and self.unpack_window.winfo_exists() and self.unpack_window.worker:
+            self.unpack_window.close()
+        elif self.process is not None and self.process.poll() is None:
+            self.closing = True
+            self.withdraw()
+        else:
+            self.destroy()
+
+    def open_file(self, path):
+        try:
+            if sys.platform == "win32":
+                try:
+                    os.startfile(path)
+                except OSError:   # no program is set for .log files
+                    subprocess.Popen(["notepad.exe", str(path)])
+            else:
+                subprocess.Popen(["xdg-open", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            show_custom_dialog(self, self.title(), self.t("no_open").format(path), kind="error")
+
+    def open_log(self, path=None):
+        path = Path(path or LOG)
+        if path.is_file():
+            self.open_file(path)
+        else:
+            show_custom_dialog(self, self.t("log"), self.t("no_log").format(path), kind="info")
+
+    def open_memory_settings(self):
+        """Windows' Performance Options, whose Advanced tab holds the page file."""
+        self.open_file(MEMORY_SETTINGS)
+
+    def unpack_pkgs(self, done):
+        self.unpack_window = UnpackSheet(self, done)
 
 
 class PadView:
@@ -5341,7 +5641,7 @@ class PadView:
         c.itemconfigure(self.light_bar, fill=t["pad_light_bar"] if connected else t["border"])
 
 
-class Launcher(tk.Tk):
+class Launcher(GameReports, tk.Tk):
     WIDTH, HEIGHT = 1160, 800
 
     def __init__(self, seconds=0, theme=None, size=None, initial_tab="video"):
@@ -5379,6 +5679,7 @@ class Launcher(tk.Tk):
         self._last_width = 0
 
         self.title("The Last of Us Remastered")
+        self.protocol("WM_DELETE_WINDOW", self.close_launcher)
         self.configure(bg=self.current_theme["bg"])
         self.resizable(True, True)
 
@@ -6044,7 +6345,7 @@ class Launcher(tk.Tk):
             running = self.process is not None and self.process.poll() is None or game_running()
             if self._alive:
                 try:
-                    self.after(0, lambda: self.show_state(running))
+                    self.after(0, lambda: self.state_checked(running))
                 except (tk.TclError, RuntimeError):
                     pass
 
@@ -6119,7 +6420,7 @@ class Launcher(tk.Tk):
             try:
                 result.append(updater.latest_release(current))
             except Exception:
-                result.append(None)
+                result.append(False)
 
         def done():
             if not self._alive or not self.winfo_exists():
@@ -6127,6 +6428,9 @@ class Launcher(tk.Tk):
             if not result:
                 self.after(250, done)
                 return
+            if result[0] is False and not self.update_busy:
+                self.update_note = ("no_updates",)
+                self.show_state(self.process is not None and self.process.poll() is None)
             if result[0] and not self.update_busy:
                 self.update_release = result[0]
                 self.update_note = ("update_available", updater.version_text(result[0]["version"]))
@@ -7299,6 +7603,9 @@ class Launcher(tk.Tk):
 
         actions = [(self.t("browse"), browse, "folders", self.t("tip_browse"), "secondary"),
                    (self.t("default_folder"), lambda: change(""), "reset", self.t("tip_default_folder"), "secondary")]
+        if key == "game" and sys.platform == "win32":   # PkgTool is a Windows program
+            actions.insert(0, (self.t("unpack") + "…", lambda: self.unpack_pkgs(change), None,
+                               self.t("unpack_tip"), "primary"))
         if key == "cache":
             actions.append((self.t("clear_cache"), clear, "clear", self.t("tip_clear_cache"), "danger"))
         for idx, (label, command, icon, desc, var) in enumerate(actions):
@@ -7307,18 +7614,6 @@ class Launcher(tk.Tk):
                          tooltip_title=label.rstrip("…."), tooltip_desc=desc,
                          tooltip_manager=self).pack(side="left", padx=(0 if idx == 0 else 6, 0))
         card.change = change
-
-    def open_log(self):
-        if LOG.is_file():
-            if sys.platform == "win32":
-                os.startfile(LOG)
-            else:
-                try:
-                    subprocess.Popen(["xdg-open", str(LOG)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                except OSError:
-                    pass
-        else:
-            show_custom_dialog(self, self.t("log"), f"{self.t('log')}: {LOG}", kind="info")
 
 
 def classic_launcher():
@@ -7373,5 +7668,19 @@ def main():
         app.mainloop()
 
 
+def run():
+    """main(), with a message when the launcher cannot even open: pythonw has no console."""
+    threading.excepthook = lambda args: failures.log_error(LOG.parent, "".join(
+        traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)))
+    try:
+        main()
+    except Exception as error:
+        log = failures.log_error(LOG.parent, traceback.format_exc())
+        if sys.platform != "win32":
+            raise
+        title, text = failures.message(read_ui_language(), "launcher", f"{type(error).__name__}: {error}")
+        ctypes.windll.user32.MessageBoxW(None, text + (f"\n\n{log}" if log else ""), title, 0x10)
+
+
 if __name__ == "__main__":
-    main()
+    run()

@@ -50,7 +50,12 @@ cp gow3_pc/scripts/*.py "$stage/gow3_pc/scripts/"
 # The shader preparation's list and location index (no game code: gow3_pc/shaders/README.md).
 cp -r gow3_pc/shaders "$stage/gow3_pc/"
 cp tools/probe_tlou.py tools/run_game.py tools/apply_update.py tools/gow3_data.py tools/tlou_render_settings.py "$stage/tools/"
-cp launcher/tlou_launcher.pyw launcher/classic_look.py launcher/updater.py "$stage/launcher/"
+# Indexes the shaders of a copy the shipped index does not fit (gow3_pc/shaders/README.md).
+cp tools/tlou_shader_index.py tools/tlou_shader_locations.py tools/tlou_find_shader.py "$stage/tools/"
+cp launcher/tlou_launcher.pyw launcher/classic_look.py launcher/updater.py launcher/failures.py "$stage/launcher/"
+# Folders > "Unpack PKG files": PkgTool (LibOrbisPkg, LGPL-3.0) as its own program, with its license.
+cp tools/extract_tlou_pkgs.py tools/install_update.py "$stage/tools/"
+cp -r tools/pkgtool "$stage/tools/"
 # The starters, without the icon: the icon is the game's cover.
 bash launcher/build-starters.sh "$stage/TLOU Launcher.exe" "$stage/TLOU Game.exe"
 # The package's version: the launcher's updates (launcher/updater.py) compare it with the releases.

@@ -24,6 +24,12 @@ Neither file holds game code or translated shaders:
   offset, length, footer) and the bits the game changes in some pixel shaders when it loads them
   (`p=<dword>:<xor>`). For The Last of Us Remastered with update 1.11.
 
+Another release of the game, or a copy without the update, holds the same shaders in other places
+(CUSA00557 1.00: 3,503 of the 29,789). At a start with the preparation on, `tools/probe_tlou.py`
+checks a sample of the index against the player's packages. When it does not fit, it reads them once,
+writes an index for that copy (`shader_locations.txt` in the player data's `tlou-user` folder) and has
+the cache prepared again (`tools/tlou_shader_index.py`).
+
 The current list (23 Dec 2026) holds every material of the campaign and of Left Behind, read from
 the game's packages (`tools/tlou_static_list.py`): 31,582 variants of 29,788 shaders and 40,060
 pipelines. What the packages do not say (the state of each pass, the textures the engine binds, the

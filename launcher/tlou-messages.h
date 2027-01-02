@@ -17,79 +17,103 @@ static const char *const LANGUAGE_CODES[] = {"pt", "en", "es", "fr", "de", "it",
 static const wchar_t *const MESSAGES[LANGUAGE_COUNT][MSG_COUNT] = {
     {   /* pt */
         L"tlou_launcher.pyw não foi encontrado ao lado deste arquivo.",
-        L"O launcher não abriu. Confira se o Python está instalado e no PATH.",
+        L"O launcher não abriu. Extraia o download inteiro de novo em uma pasta nova e veja se o "
+        L"antivírus não removeu arquivos. Se você usa o código-fonte, instale o Python e adicione-o ao "
+        L"PATH.",
         L"tools\\run_game.py não foi encontrado ao lado deste arquivo.",
-        L"O jogo não abriu. Confira se o Python está instalado e no PATH; "
-        L"o log é analysis\\tlou\\launcher-run.log.",
+        L"O jogo não abriu. Extraia o download inteiro de novo em uma pasta nova e veja se o antivírus "
+        L"não removeu arquivos. Se você usa o código-fonte, instale o Python e adicione-o ao PATH."
+        L"\n\nLog: analysis\\tlou\\launcher-run.log",
     },
     {   /* en */
         L"tlou_launcher.pyw was not found beside this file.",
-        L"The launcher did not open. Check that Python is installed and on the PATH.",
+        L"The launcher did not open. Extract the whole download again to a new folder and check that "
+        L"your antivirus did not remove files. If you use the source code, install Python and add it to "
+        L"the PATH.",
         L"tools\\run_game.py was not found beside this file.",
-        L"The game did not open. Check that Python is installed and on the PATH; "
-        L"the log is analysis\\tlou\\launcher-run.log.",
+        L"The game did not open. Extract the whole download again to a new folder and check that your "
+        L"antivirus did not remove files. If you use the source code, install Python and add it to the "
+        L"PATH."
+        L"\n\nLog: analysis\\tlou\\launcher-run.log",
     },
     {   /* es */
         L"No se encontró tlou_launcher.pyw junto a este archivo.",
-        L"El launcher no se abrió. Comprueba que Python esté instalado y en el PATH.",
+        L"El launcher no se abrió. Extrae de nuevo toda la descarga en una carpeta nueva y comprueba que "
+        L"el antivirus no haya eliminado archivos. Si usas el código fuente, instala Python y añádelo al "
+        L"PATH.",
         L"No se encontró tools\\run_game.py junto a este archivo.",
-        L"El juego no se abrió. Comprueba que Python esté instalado y en el PATH; "
-        L"el registro está en analysis\\tlou\\launcher-run.log.",
+        L"El juego no se abrió. Extrae de nuevo toda la descarga en una carpeta nueva y comprueba que el "
+        L"antivirus no haya eliminado archivos. Si usas el código fuente, instala Python y añádelo al "
+        L"PATH."
+        L"\n\nLog: analysis\\tlou\\launcher-run.log",
     },
     {   /* fr */
         L"tlou_launcher.pyw est introuvable à côté de ce fichier.",
-        L"Le launcher ne s'est pas ouvert. Vérifiez que Python est installé et dans le PATH.",
+        L"Le launcher ne s'est pas ouvert. Extrayez de nouveau tout le téléchargement dans un nouveau "
+        L"dossier et vérifiez que l'antivirus n'a pas supprimé de fichiers. Si vous utilisez le code "
+        L"source, installez Python et ajoutez-le au PATH.",
         L"tools\\run_game.py est introuvable à côté de ce fichier.",
-        L"Le jeu ne s'est pas ouvert. Vérifiez que Python est installé et dans le PATH ; "
-        L"le journal est analysis\\tlou\\launcher-run.log.",
+        L"Le jeu ne s'est pas ouvert. Extrayez de nouveau tout le téléchargement dans un nouveau dossier "
+        L"et vérifiez que l'antivirus n'a pas supprimé de fichiers. Si vous utilisez le code source, "
+        L"installez Python et ajoutez-le au PATH."
+        L"\n\nLog: analysis\\tlou\\launcher-run.log",
     },
     {   /* de */
         L"tlou_launcher.pyw wurde neben dieser Datei nicht gefunden.",
-        L"Der Launcher wurde nicht geöffnet. Prüfe, ob Python installiert und im PATH ist.",
+        L"Der Launcher wurde nicht geöffnet. Entpacke den ganzen Download noch einmal in einen neuen "
+        L"Ordner und prüfe, ob der Virenscanner Dateien entfernt hat. Wenn du den Quellcode nutzt, "
+        L"installiere Python und füge es zum PATH hinzu.",
         L"tools\\run_game.py wurde neben dieser Datei nicht gefunden.",
-        L"Das Spiel wurde nicht gestartet. Prüfe, ob Python installiert und im PATH ist; "
-        L"das Protokoll ist analysis\\tlou\\launcher-run.log.",
+        L"Das Spiel wurde nicht gestartet. Entpacke den ganzen Download noch einmal in einen neuen "
+        L"Ordner und prüfe, ob der Virenscanner Dateien entfernt hat. Wenn du den Quellcode nutzt, "
+        L"installiere Python und füge es zum PATH hinzu."
+        L"\n\nLog: analysis\\tlou\\launcher-run.log",
     },
     {   /* it */
         L"tlou_launcher.pyw non è stato trovato accanto a questo file.",
-        L"Il launcher non si è aperto. Controlla che Python sia installato e nel PATH.",
+        L"Il launcher non si è aperto. Estrai di nuovo tutto il download in una cartella nuova e "
+        L"controlla che l'antivirus non abbia rimosso dei file. Se usi il codice sorgente, installa "
+        L"Python e aggiungilo al PATH.",
         L"tools\\run_game.py non è stato trovato accanto a questo file.",
-        L"Il gioco non si è aperto. Controlla che Python sia installato e nel PATH; "
-        L"il log è analysis\\tlou\\launcher-run.log.",
+        L"Il gioco non si è aperto. Estrai di nuovo tutto il download in una cartella nuova e controlla "
+        L"che l'antivirus non abbia rimosso dei file. Se usi il codice sorgente, installa Python e "
+        L"aggiungilo al PATH."
+        L"\n\nLog: analysis\\tlou\\launcher-run.log",
     },
     {   /* pl */
         L"Nie znaleziono tlou_launcher.pyw obok tego pliku.",
-        L"Launcher się nie otworzył. Sprawdź, czy Python jest zainstalowany i w zmiennej PATH.",
+        L"Launcher się nie otworzył. Wypakuj ponownie całe pobrane archiwum do nowego folderu i sprawdź, "
+        L"czy antywirus nie usunął plików. Jeśli używasz kodu źródłowego, zainstaluj Pythona i dodaj go "
+        L"do zmiennej PATH.",
         L"Nie znaleziono tools\\run_game.py obok tego pliku.",
-        L"Gra się nie uruchomiła. Sprawdź, czy Python jest zainstalowany i w zmiennej PATH; "
-        L"log znajduje się w analysis\\tlou\\launcher-run.log.",
+        L"Gra się nie uruchomiła. Wypakuj ponownie całe pobrane archiwum do nowego folderu i sprawdź, "
+        L"czy antywirus nie usunął plików. Jeśli używasz kodu źródłowego, zainstaluj Pythona i dodaj go "
+        L"do zmiennej PATH."
+        L"\n\nLog: analysis\\tlou\\launcher-run.log",
     },
     {   /* ru */
         L"Файл tlou_launcher.pyw не найден "
         L"рядом с этим файлом.",
-        L"Лаунчер не открылся. "
-        L"Проверьте, что Python "
-        L"установлен и добавлен "
-        L"в PATH.",
+        L"Лаунчер не открылся. Распакуйте весь архив заново в новую папку и проверьте, не удалил ли "
+        L"антивирус файлы. Если вы используете исходный код, установите Python и добавьте его в PATH.",
         L"Файл tools\\run_game.py не найден "
         L"рядом с этим файлом.",
-        L"Игра не запустилась. "
-        L"Проверьте, что Python "
-        L"установлен и добавлен "
-        L"в PATH; журнал: analysis\\tlou\\launcher-run.log.",
+        L"Игра не запустилась. Распакуйте весь архив заново в новую папку и проверьте, не удалил ли "
+        L"антивирус файлы. Если вы используете исходный код, установите Python и добавьте его в PATH."
+        L"\n\nLog: analysis\\tlou\\launcher-run.log",
     },
     {   /* ja */
         L"このファイルの隣に tlou_launcher.pyw "
         L"が見つかりません。",
-        L"ランチャーを開けませんでした。"
-        L"Python がインストールされ、PATH "
-        L"に含まれているか確認してください。",
+        L"ランチャーを開けませんでした。ダウンロードしたファイル全体を新しいフォルダーにもう一度展開し、ウイル"
+        L"ス対策ソフトがファイルを削除していないか確認してください。ソースコードを使う場合は、Python を"
+        L"インストールして PATH に追加してください。",
         L"このファイルの隣に tools\\run_game.py "
         L"が見つかりません。",
-        L"ゲームを開始できませんでした。"
-        L"Python がインストールされ、PATH "
-        L"に含まれているか確認してください。"
-        L"ログ: analysis\\tlou\\launcher-run.log",
+        L"ゲームを開始できませんでした。ダウンロードしたファイル全体を新しいフォルダーにもう一度展開し、ウイル"
+        L"ス対策ソフトがファイルを削除していないか確認してください。ソースコードを使う場合は、Python を"
+        L"インストールして PATH に追加してください。"
+        L"\n\nLog: analysis\\tlou\\launcher-run.log",
     },
 };
 

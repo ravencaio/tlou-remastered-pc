@@ -12,10 +12,12 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOL = ROOT / "tools" / "pkgtool" / "PkgTool.exe"
+FAKE_PASSCODE = "0" * 32
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 # The update's metadata outside its file system (the PKG's entries), as sce_sys files.
 METADATA = {"PARAM_SFO": "param.sfo", "PLAYGO_CHUNK_DAT": "playgo-chunk.dat",
@@ -28,6 +30,13 @@ UPDATE_SUFFIXES = ("-patch", "-update", "_patch", "_update")
 
 class UpdateError(Exception):
     """A reason the update can't be installed, worded for the player."""
+
+
+class Cancelled(UpdateError):
+    """The player stopped the unpacking."""
+
+
+cancel = threading.Event()   # set by the launcher's Stop button: ends the PkgTool that is running
 
 
 def sfo_values(path):
@@ -49,16 +58,48 @@ def sfo_values(path):
 def run_tool(*arguments):
     if not TOOL.is_file():
         raise UpdateError(f"PkgTool is missing ({TOOL}). Reinstall the port.")
+    if cancel.is_set():
+        raise Cancelled("Stopped.")
     try:
-        result = subprocess.run([str(TOOL), *map(str, arguments)], capture_output=True, text=True,
-                                encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
+        process = subprocess.Popen([str(TOOL), *map(str, arguments)], stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                   encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
     except OSError as error:
         raise UpdateError(f"PkgTool could not start: {error}. It needs the .NET Framework of Windows "
                           f"10/11.") from error
-    if result.returncode != 0:
-        detail = (result.stderr or result.stdout).strip().splitlines()
-        raise UpdateError("PkgTool could not read this file" + (f": {detail[-1]}" if detail else "."))
-    return result.stdout
+    try:
+        while True:
+            try:
+                output, errors = process.communicate(timeout=0.3)
+                break
+            except subprocess.TimeoutExpired:
+                if cancel.is_set():
+                    raise Cancelled("Stopped.") from None
+    finally:
+        if process.poll() is None:   # stopped, or this program is closing: PkgTool would go on alone
+            process.kill()
+            process.communicate()
+    if process.returncode != 0:
+        detail = (errors or output).strip().splitlines()
+        # A .NET crash names its reason first and ends in the stack.
+        reason = next((line for line in detail if "Exception: " in line), detail[-1] if detail else "")
+        raise UpdateError("PkgTool could not read this file" + (f": {reason.strip()}" if reason else "."))
+    return output
+
+
+def extract_pkg(pkg, destination, passcode=None):
+    """Unpacks a PKG's files. PkgTool finds the key of most fake PKGs itself; for some (a merged
+    repack of CUSA00557) that key is wrong and it stops at "inode 0 is corrupt", while the passcode
+    of fake PKGs, 32 zeros, opens them."""
+    if passcode:
+        run_tool("pkg_extract", "--passcode", passcode, pkg, destination)
+        return
+    try:
+        run_tool("pkg_extract", pkg, destination)
+    except UpdateError as error:
+        if "is corrupt" not in str(error):   # a full disk, for example: the same again would not help
+            raise
+        run_tool("pkg_extract", "--passcode", FAKE_PASSCODE, pkg, destination)
 
 
 def entries(pkg):
@@ -214,7 +255,7 @@ def install(pkg, game, log=print):
     shutil.rmtree(partial, ignore_errors=True)
     try:
         log(f"Unpacking update {update.get('APP_VER', '?')}...")
-        run_tool("pkg_extract", pkg, partial)
+        extract_pkg(pkg, partial)
         uroot = partial / "uroot"
         if not uroot.is_dir():
             raise UpdateError("The PKG held no game files (no uroot folder).")
@@ -285,7 +326,7 @@ def install_game(pkg, parent, log=print):
     shutil.rmtree(partial, ignore_errors=True)
     try:
         log(f"Unpacking {values.get('TITLE', 'the game')} ({title}), a few minutes...")
-        run_tool("pkg_extract", pkg, partial)
+        extract_pkg(pkg, partial)
         uroot = partial / "uroot"
         if not uroot.is_dir():
             raise UpdateError("The PKG held no game files (no uroot folder).")

@@ -146,7 +146,9 @@ cp gow3_pc/scripts/*.py "$stage/gow3_pc/scripts/"
 # The shader preparation's list and location index (no game code: gow3_pc/shaders/README.md).
 cp -r gow3_pc/shaders "$stage/gow3_pc/"
 cp tools/probe_tlou.py tools/run_game.py tools/apply_update.py tools/gow3_data.py tools/tlou_render_settings.py "$stage/tools/"
-cp launcher/tlou_launcher.pyw launcher/classic_look.py launcher/updater.py "$stage/launcher/"
+# Indexes the shaders of a copy the shipped index does not fit (gow3_pc/shaders/README.md).
+cp tools/tlou_shader_index.py tools/tlou_shader_locations.py tools/tlou_find_shader.py "$stage/tools/"
+cp launcher/tlou_launcher.pyw launcher/classic_look.py launcher/updater.py launcher/failures.py "$stage/launcher/"
 
 # The starters: the package's Python on the launcher and on run_game.py (TLOU Game.exe's job).
 cat > "$stage/TLOU-Launcher" <<'EOF'

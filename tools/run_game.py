@@ -10,18 +10,21 @@ Usage: run_game.py [--print] [--seconds N] [probe_tlou.py arguments...]
   --print     show the environment and command line instead of running the game
   --seconds   time limit for the game (0: none), as the launcher's --seconds
 
-TLOU Game.exe (launcher/tlou-game.c) runs this file with pythonw, so no console window appears.
+TLOU Game.exe (launcher/tlou-game.c) runs this file without a console window: a failure is then
+said in a message box (launcher/failures.py has the texts). TLOU_NO_DIALOGS=1 turns the boxes off.
 """
 import argparse
 import importlib.machinery
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 LAUNCHER = ROOT / "launcher/tlou_launcher.pyw"
+MB_YESNO, MB_ICONERROR, IDYES = 0x04, 0x10, 6
 
 
 def launcher_module():
@@ -35,16 +38,43 @@ def launcher_module():
     return module
 
 
-def notify(message, title="The Last of Us Remastered"):
-    """pythonw (TLOU Game.exe) has no console: tell the player with a message box."""
+def has_dialogs():
+    """Started by TLOU Game.exe (its output goes to a file) rather than from a terminal."""
+    return (sys.platform == "win32" and not os.environ.get("TLOU_NO_DIALOGS")
+            and not (sys.stderr is not None and sys.stderr.isatty()))
+
+
+def notify(message, title="The Last of Us Remastered", flags=MB_ICONERROR):
+    """Tells the player: a message box without a terminal, else a line in it. The box's answer."""
     if sys.stderr is not None:
-        print(message, file=sys.stderr)
-        return
-    try:
-        import ctypes
-        ctypes.windll.user32.MessageBoxW(None, str(message), title, 0x10)
-    except Exception:
-        pass
+        print(message, file=sys.stderr, flush=True)
+    if not has_dialogs():
+        return None
+    import ctypes
+    return ctypes.windll.user32.MessageBoxW(None, str(message), title, flags)
+
+
+def exit_code(code):
+    """What to end with once the player was told: 0, or TLOU Game.exe adds its own message.
+    RecompLauncher (RECOMPLAUNCHER=1) needs the real code."""
+    return 0 if has_dialogs() and os.environ.get("RECOMPLAUNCHER") != "1" else code
+
+
+def report_game(launcher, code, log):
+    """Says why the game stopped, when it did not end well."""
+    failures = launcher.failures
+    problem = failures.diagnose(code, log, launcher.LOG) if log else ("crash", f"(exit code {code})")
+    if code == 0 or problem is None:
+        return code
+    kind, line = problem
+    language = launcher.read_ui_language()
+    title, text = failures.message(language, kind, line, sys.platform == "win32", button=False)
+    if kind != "memory":
+        notify(f"{text}\n\n{log or ''}".rstrip(), title)
+    elif notify(f"{text}\n\n{failures.TEXT[language]['memory_question']}", title,
+                MB_YESNO | MB_ICONERROR) == IDYES:
+        os.startfile(launcher.MEMORY_SETTINGS)
+    return exit_code(code)
 
 
 def game_running():
@@ -113,22 +143,23 @@ def main():
     if switches["profile"]:
         Path(launcher.PROFILE_ENV["GOW3_DUMP_DIR"]).mkdir(parents=True, exist_ok=True)
     if game_running():
-        notify("The game is already running. Close it before starting another one.")
-        return 2
+        title, text = launcher.failures.message(launcher.read_ui_language(), "running")
+        notify(text, title)
+        return exit_code(2)
     log, output = open_run_log(launcher)
     if output is None:
-        return subprocess.call(command, cwd=ROOT, env=env, stdin=subprocess.DEVNULL)
+        return report_game(launcher, subprocess.call(command, cwd=ROOT, env=env, stdin=subprocess.DEVNULL), None)
     with output:
         if sys.stderr is not None:   # pythonw (TLOU Game.exe) has no console
             print(f"Running: {' '.join(command)}", file=sys.stderr)
             print(f"Log: {log}", file=sys.stderr)
-        return subprocess.call(command, cwd=ROOT, env=env, stdout=output,
+        code = subprocess.call(command, cwd=ROOT, env=env, stdout=output,
                                stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
-
+    return report_game(launcher, code, log)
 
 
 def report_failure(error):
-    """pythonw has no console: leave a reason where the launcher's run log is."""
+    """Leaves the reason where the launcher's run log is, and tells the player."""
     import traceback
     path = ROOT / "analysis/tlou/launcher-run.log"
     try:
@@ -138,13 +169,18 @@ def report_failure(error):
             traceback.print_exc(file=output)
     except OSError:
         pass
+    notify(f"The game could not start. Extract the whole download again to a new folder.\n\n"
+           f"{type(error).__name__}: {error}\n{path}")
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except SystemExit:
+    except SystemExit as stop:
+        if isinstance(stop.code, str):   # a missing launcher file
+            notify(stop.code)
+            sys.exit(exit_code(1))
         raise
     except BaseException as error:
         report_failure(error)
-        raise
+        sys.exit(exit_code(1))
